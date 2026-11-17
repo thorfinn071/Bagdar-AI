@@ -55,23 +55,6 @@ class StatusPanel extends StatelessWidget {
             String dirText = '—';
             String distM = '';
 
-            if (top == null) {
-              switch (mode) {
-                case AppMode.street:
-                  label = S.get('status_analysis_active');
-                  distText = '—';
-                  dirText = S.get('straight');
-                case AppMode.cane:
-                  label = S.get('status_analysis_active');
-                  distText = '—';
-                  dirText = S.get('straight');
-                case AppMode.scan:
-                  label = S.get('status_scanning');
-                  distText = S.get('status_waiting');
-                  dirText = '—';
-              }
-            }
-
             if (top != null && imgH > 0 && imgW > 0) {
               label = S.label(top.label);
               distText = _distLabel(top.dist);
@@ -200,6 +183,7 @@ class StatusPanel extends StatelessWidget {
   }
 
   static BagdarStatusLevel _distLevel(String? d) {
+    if (d == null) return BagdarStatusLevel.info;
     if (d == 'very close') return BagdarStatusLevel.danger;
     if (d == 'close') return BagdarStatusLevel.caution;
     return BagdarStatusLevel.clear;

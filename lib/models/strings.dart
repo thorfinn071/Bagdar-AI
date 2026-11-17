@@ -64,9 +64,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'synth_event_stop_right': 'Стоп! Справа',
     'synth_event_stop_center': 'Стоп! Прямо',
     'sign': 'Знак',
-    'path_clear': 'Анализ активен.',
-    'path_clear_cane': 'Анализ активен.',
-    'path_clear_label': 'Анализ активен',
     'no_change': 'Обстановка не изменилась.',
     'nothing_seen': 'Ничего не вижу.',
     'nothing_here': 'Ничего нет',
@@ -136,6 +133,25 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'inspection_camera': 'Камера',
     'inspection_objects': 'Распознавание объектов',
     'inspection_geometry': 'Анализ пространства',
+    'inspection_relative_depth': 'Относительная глубина',
+    'inspection_metric_depth': 'Глубина в метрах',
+    'inspection_earcons': 'Звуковые сигналы',
+    'inspection_state_paused': 'приостановлено',
+    'inspection_state_unsupported': 'недоступно в этом режиме',
+    'observation_camera_unavailable': 'Камера недоступна.',
+    'observation_camera_image_unavailable':
+        'Нет пригодного изображения с камеры.',
+    'observation_camera_limited':
+        'Камера получает нечёткое или тёмное изображение.',
+    'observation_objects_unavailable':
+        'Обнаружение объектов временно недоступно.',
+    'observation_objects_limited':
+        'Обнаружение объектов работает с ограничениями.',
+    'observation_depth_unavailable': 'Анализ глубины недоступен.',
+    'observation_depth_limited': 'Анализ глубины работает с ограничениями.',
+    'observation_depth_paused': 'Анализ глубины приостановлен.',
+    'observation_geometry_limited':
+        'Анализ поверхности и препятствий ограничен.',
     'inspection_audio': 'Звук',
     'inspection_haptics': 'Вибрация',
     'inspection_state_unchecked': 'не проверено',
@@ -756,7 +772,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
 
     'lang_switched': 'Язык изменён.',
 
-    'pref_clear_path_announce': 'Озвучка «Путь свободен»',
     'pref_battery_announce': 'Озвучка заряда батареи',
     'pref_mode_announce': 'Озвучка смены режима',
 
@@ -791,7 +806,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'settings_earcon_test': 'Тест звуковых сигналов',
     'settings_sos_not_set': 'Не задан',
 
-    'path_clear_minimal': 'Анализ активен.',
     'hazard_stairs_down_minimal': 'Лестница. Стоп.',
     'hazard_overhead_minimal': 'Препятствие. Стоп.',
     'camera_blocked_minimal': 'Камера закрыта.',
@@ -1008,9 +1022,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'synth_event_stop_right': 'Тоқта! Оң жақтан',
     'synth_event_stop_center': 'Тоқта! Тура алдыңда',
     'sign': 'Белгі',
-    'path_clear': 'Талдау белсенді.',
-    'path_clear_cane': 'Талдау белсенді.',
-    'path_clear_label': 'Талдау белсенді',
     'no_change': 'Жағдай өзгерген жоқ.',
     'nothing_seen': 'Ештеңе көрінбейді.',
     'nothing_here': 'Ештеңе жоқ',
@@ -1080,6 +1091,23 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'inspection_camera': 'Камера',
     'inspection_objects': 'Нысандарды тану',
     'inspection_geometry': 'Кеңістікті талдау',
+    'inspection_relative_depth': 'Салыстырмалы тереңдік',
+    'inspection_metric_depth': 'Метрмен өлшенетін тереңдік',
+    'inspection_earcons': 'Дыбыстық белгілер',
+    'inspection_state_paused': 'уақытша тоқтатылған',
+    'inspection_state_unsupported': 'бұл режимде қолжетімсіз',
+    'observation_camera_unavailable': 'Камера қолжетімсіз.',
+    'observation_camera_image_unavailable':
+        'Камерадан жарамды кескін келмей тұр.',
+    'observation_camera_limited': 'Камера кескіні бұлыңғыр немесе қараңғы.',
+    'observation_objects_unavailable':
+        'Нысандарды анықтау уақытша қолжетімсіз.',
+    'observation_objects_limited': 'Нысандарды анықтау шектеулі.',
+    'observation_depth_unavailable': 'Тереңдікті талдау қолжетімсіз.',
+    'observation_depth_limited': 'Тереңдікті талдау шектеулі.',
+    'observation_depth_paused': 'Тереңдікті талдау уақытша тоқтатылды.',
+    'observation_geometry_limited':
+        'Жер бетін және кедергілерді талдау шектеулі.',
     'inspection_audio': 'Дыбыс',
     'inspection_haptics': 'Діріл',
     'inspection_state_unchecked': 'тексерілмеген',
@@ -1695,7 +1723,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
 
     'lang_switched': 'Тіл өзгертілді.',
 
-    'pref_clear_path_announce': '«Жол бос» хабарламасы',
     'pref_battery_announce': 'Заряд деңгейі хабарламасы',
     'pref_mode_announce': 'Режим ауыстыру хабарламасы',
 
@@ -1730,7 +1757,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'settings_earcon_test': 'Дыбыстық сигналдар тесті',
     'settings_sos_not_set': 'Белгіленбеген',
 
-    'path_clear_minimal': 'Талдау белсенді.',
     'hazard_stairs_down_minimal': 'Баспалдақ. Тоқта.',
     'hazard_overhead_minimal': 'Кедергі. Тоқта.',
     'camera_blocked_minimal': 'Камера жабық.',
@@ -1953,9 +1979,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'synth_event_stop_right': 'Stop! From the right',
     'synth_event_stop_center': 'Stop! Straight ahead',
     'sign': 'Sign',
-    'path_clear': 'Analysis active.',
-    'path_clear_cane': 'Analysis active.',
-    'path_clear_label': 'Analysis active',
     'no_change': 'No changes.',
     'nothing_seen': 'I see nothing.',
     'nothing_here': 'Nothing here',
@@ -2023,6 +2046,22 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'inspection_camera': 'Camera',
     'inspection_objects': 'Object recognition',
     'inspection_geometry': 'Spatial analysis',
+    'inspection_relative_depth': 'Relative depth',
+    'inspection_metric_depth': 'Metric depth',
+    'inspection_earcons': 'Sound cues',
+    'inspection_state_paused': 'paused',
+    'inspection_state_unsupported': 'unavailable in this mode',
+    'observation_camera_unavailable': 'Camera unavailable.',
+    'observation_camera_image_unavailable': 'No usable camera image.',
+    'observation_camera_limited': 'The camera image is unclear or dark.',
+    'observation_objects_unavailable':
+        'Object detection is temporarily unavailable.',
+    'observation_objects_limited': 'Object detection is limited.',
+    'observation_depth_unavailable': 'Depth analysis is unavailable.',
+    'observation_depth_limited': 'Depth analysis is limited.',
+    'observation_depth_paused': 'Depth analysis is paused.',
+    'observation_geometry_limited':
+        'Surface and obstacle geometry analysis is limited.',
     'inspection_audio': 'Audio',
     'inspection_haptics': 'Vibration',
     'inspection_state_unchecked': 'not checked',
@@ -2626,7 +2665,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
 
     'lang_switched': 'Language changed.',
 
-    'pref_clear_path_announce': 'Announce "Path clear"',
     'pref_battery_announce': 'Battery level announcements',
     'pref_mode_announce': 'Mode change announcements',
 
@@ -2661,7 +2699,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'settings_earcon_test': 'Earcon sound test',
     'settings_sos_not_set': 'Not set',
 
-    'path_clear_minimal': 'Analysis active.',
     'hazard_stairs_down_minimal': 'Stairs. Stop.',
     'hazard_overhead_minimal': 'Obstacle. Stop.',
     'camera_blocked_minimal': 'Camera blocked.',

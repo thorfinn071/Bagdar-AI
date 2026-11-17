@@ -17,6 +17,7 @@ import 'models/app_mode.dart';
 import 'models/strings.dart';
 import 'models/speech_job.dart';
 import 'models/constants.dart';
+import 'models/frame_packet.dart';
 import 'services/settings_service.dart';
 import 'models/a11y_prefs.dart';
 import 'services/foreground_service.dart';
@@ -25,8 +26,6 @@ import 'services/haptic_service.dart';
 import 'services/earcon_service.dart';
 import 'services/navigation_service.dart' show NavState;
 import 'models/nav_models.dart';
-import 'tracker/appearance.dart';
-import 'tracker/raw_det.dart';
 import 'tracker/track.dart';
 import 'tracker/tracker.dart' show isVehicle;
 import 'widgets/status_panel.dart';
@@ -48,11 +47,13 @@ import 'services/voice_command_service.dart' show VoiceCommand;
 import 'widgets/sos_contact_dialog.dart';
 import 'widgets/inspection_utility_routes.dart';
 import 'camera/inspection_system_status.dart';
+import 'camera/inspection_observation_warnings.dart';
 import 'widgets/a11y/voice_layer.dart';
 import 'viewmodels/camera_view_model.dart';
 import 'services/model_service.dart';
 import 'services/battery_monitor.dart';
 import 'services/device_capability.dart';
+import 'services/depth_provider.dart';
 import 'services/motion_prealert.dart'
     show MotionIntrusionEvent, MotionIntrusionSide;
 import 'services/traffic_light_analyzer.dart' show TrafficLightKind;
@@ -70,6 +71,8 @@ import 'services/misalignment_watchdog.dart';
 import 'services/phone_abandoned_detector.dart';
 import 'camera/frame_quality_guard.dart';
 import 'camera/depth_pipeline_controller.dart';
+import 'camera/yolo_detection.dart';
+import 'camera/yuv420_frame.dart';
 import 'camera/inspection_scene_status.dart';
 import 'camera/stall_watchdog.dart';
 import 'camera/fall_countdown_controller.dart';
@@ -90,6 +93,7 @@ import 'theme/bagdar_theme.dart';
 import 'theme/bagdar_tokens.dart';
 
 import 'core/performance/perception_performance.dart';
+import 'core/performance/observation_freshness.dart';
 import 'core/performance/perception_scheduler.dart';
 import 'core/performance/feedback_delivery_performance.dart';
 import 'services/ncnn_depth_provider.dart';
@@ -129,11 +133,29 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   int _numThreads = 2;
 
   Duration _detectInterval = const Duration(milliseconds: 140);
-  DateTime _lastDetectAt = DateTime.fromMillisecondsSinceEpoch(0);
+  int? _lastDetectStartUs;
+  int? _lastDepthStartUs;
+  final Stopwatch _observationClock = Stopwatch()..start();
+  final DateTime _cadenceEpoch = DateTime.now();
+  late final _observations = ObservationFreshness(
+    () => _observationClock.elapsedMicroseconds,
+  );
+  late final _observationWarnings = InspectionObservationWarnings(
+    _observations,
+  );
+  ({Duration? interval, String? reason})? _scheduledDepth;
+  DepthProvider? _observationDepthProvider;
+  DepthTier? _observationDepthTier;
+  int _depthBackendRevision = 0;
+  int _observedYoloBackendRevision = 0;
+  final Map<CoreComponent, ComponentHealth?> _publishedOutputHealth = {};
   DateTime _lastUiAt = DateTime.fromMillisecondsSinceEpoch(0);
 
-  int _imgW = 0, _imgH = 0;
-  double _viewportAspect = 1.0;
+  FrameTransform? _frameTransform;
+  int get _imgW => _frameTransform?.uprightSize.width ?? 0;
+  int get _imgH => _frameTransform?.uprightSize.height ?? 0;
+  StreamSubscription<Object?>? _displayRotationSubscription;
+  int? _displayRotationDegrees;
   bool _isCalibrated = false;
   bool _isCalibrating = false;
   Timer? _calibrationTimeoutTimer;
@@ -185,7 +207,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   late final EventLoopLagProbe _eventLoopLag = EventLoopLagProbe(
     (us) => _performance.record(PerceptionStage.eventLoopLag, us),
   );
-  int _lowFpsStreak = 0;
   Timer? _resourceLogTimer;
   Timer? _spatialSafetyTickTimer;
   static const Duration _kSpatialSafetyTickPeriod = Duration(milliseconds: 250);
@@ -221,7 +242,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   static const Duration _kNarrationCooldown = Duration(seconds: 5);
 
   int _frameCount = 0;
-  late final FrameQualityGuard _qualityGuard;
+  late FrameQualityGuard _qualityGuard;
   late final DepthPipelineController _depthController;
   final _inspectionScene = ValueNotifier<InspectionSceneStatus>(
     const InspectionSceneStatus.notChecked(),
@@ -231,23 +252,12 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   Timer? _indoorPollTimer;
   static const Duration _kIndoorPollPeriod = Duration(seconds: 5);
 
-  final List<RawDet> _rawDetBuffer = <RawDet>[];
-
-  final List<Uint8List> _planeBytesBuffer = List<Uint8List>.filled(
-    3,
-    Uint8List(0),
-    growable: true,
-  );
-
   int _blurryStreak = 0;
   DateTime _lastShakeWarnAt = DateTime.fromMillisecondsSinceEpoch(0);
   static const int _kShakeWarnStreak = 15;
   static const Duration _kShakeWarnCooldown = Duration(seconds: 6);
 
-  DateTime _lastStallWarnTtsAt = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _stallStartedAt = DateTime.fromMillisecondsSinceEpoch(0);
-  static const Duration _kStallTtsCooldown = Duration(seconds: 60);
-  static const Duration _kStallTtsMinDuration = Duration(seconds: 4);
   DateTime _initCompletedAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   /// V4.2: Timestamp of the most recent audio-route interruption (Bluetooth
@@ -259,19 +269,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
 
   final Map<FrameQualityEventType, DateTime> _lastQualityTtsAt = {};
   static const Duration _kQualityEventCooldown = Duration(seconds: 30);
-
-  /// Safety audit D-1: AE transitions blind the motion-prealert safety net
-  /// entirely (MotionPreAlert.feed returns null while aeTransitioning), so
-  /// unlike the other quality events, an AE start must be surfaced far more
-  /// often than the shared 30 s [_kQualityEventCooldown] — a second doorway
-  /// transition inside 30 s must not be silent.
-  DateTime _lastAeTransitionEarconAt = DateTime.fromMillisecondsSinceEpoch(0);
-  DateTime _lastAeTransitionTtsAt = DateTime.fromMillisecondsSinceEpoch(0);
-  static const Duration _kAeTransitionEarconCooldown = Duration(seconds: 5);
-  static const Duration _kAeTransitionTtsCooldown = Duration(seconds: 10);
-
-  DateTime _lastMidasModeAnnounceAt = DateTime.fromMillisecondsSinceEpoch(0);
-  static const Duration _kMidasModeAnnounceCooldown = Duration(seconds: 30);
 
   final MisalignmentWatchdog _misalignmentWatchdog = MisalignmentWatchdog();
   Timer? _misalignmentTickTimer;
@@ -287,14 +284,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   );
   static const Duration _kWeatherDepthHeartbeatInterval = Duration(seconds: 60);
 
-  // Safety audit 2026-06 fix A-1: YOLO unavailability tracking
-  Timer? _yoloRetryTimer;
-  DateTime _yoloDownSince = DateTime.fromMillisecondsSinceEpoch(0);
-  DateTime _lastYoloUnavailWarnAt = DateTime.fromMillisecondsSinceEpoch(0);
-  static const Duration _kYoloDetectorWarnDelay = Duration(seconds: 10);
-  static const Duration _kYoloRetryInterval = Duration(seconds: 30);
-  static const Duration _kYoloDetectorWarnCooldown = Duration(seconds: 30);
-
   DateTime _lastGyroDegradedAnnounceAt = DateTime.fromMillisecondsSinceEpoch(0);
   static const Duration _kGyroDegradedAnnounceCooldown = Duration(seconds: 60);
 
@@ -305,7 +294,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   @override
   void initState() {
     super.initState();
-    _vm = CameraViewModel();
+    _vm = CameraViewModel(cadenceClock: _cadenceNow);
     _qualityGuard = FrameQualityGuard(weatherGate: _vm.weatherGate);
     _depthController = DepthPipelineController(vm: _vm, models: _models);
     _depthController.onPerformanceSample = (sample) {
@@ -322,9 +311,16 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     WidgetsBinding.instance.addTimingsCallback(_onUiFrameTimings);
 
     _depthController.onStatusChanged = _onDepthStatusChanged;
-    // Safety audit 2026-06 fix A-1: subscribe to YOLO unavailability
-    _models.onYoloUnavailable = _onYoloUnavailable;
-    _vm.throttler.onMidasPauseChanged = _onMidasPauseChanged;
+    _vm.tts.onPlaybackStarted = () => _noteOutputHealth(
+      CoreComponent.alertAudio,
+      ComponentState.available,
+      'tts_start_observed',
+    );
+    _vm.tts.onPlaybackFailed = () => _noteOutputHealth(
+      CoreComponent.alertAudio,
+      ComponentState.unavailable,
+      'tts_playback_failed',
+    );
     _lifecycle = CameraLifecycleController(
       host: this,
       tts: _vm.tts,
@@ -350,23 +346,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         _fieldLog.logCameraStall(
           stalled: true,
           thresholdMs: threshold.inMilliseconds,
-        );
-
-        final stallCooldown =
-            (_vm.mode == AppMode.street || _vm.mode == AppMode.cane)
-            ? const Duration(seconds: 15)
-            : _kStallTtsCooldown;
-        if (now.difference(_lastStallWarnTtsAt) < stallCooldown) {
-          return;
-        }
-        _vm.alertMgr.markCameraStall(now);
-        _lastStallWarnTtsAt = now;
-        _vm.submitCameraSafety(
-          speechKey: 'camera_stalled',
-          replaceKey: 'camera_stall',
-          now: now,
-          critical: _vm.fallDetector.motionState != MotionState.stationary,
-          urgency: 0.9,
         );
       },
     );
@@ -445,19 +424,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       if (newMode != _lastObservedMode) {
         final transitioningIntoSafetyMode =
             (newMode == AppMode.street || newMode == AppMode.cane) &&
-            (_lastObservedMode == null ||
-                !(_lastObservedMode == AppMode.street ||
-                    _lastObservedMode == AppMode.cane));
-        if (transitioningIntoSafetyMode &&
-            _initCompletedAt.millisecondsSinceEpoch != 0 &&
-            !_depthController.providerReady) {
-          _vm.tts.say(
-            S.get('depth_unavailable_street'),
-            SpeechPriority.warning,
-            pan: 0.0,
-          );
-        }
-
+            _lastObservedMode != AppMode.street &&
+            _lastObservedMode != AppMode.cane;
         if (transitioningIntoSafetyMode &&
             _initCompletedAt.millisecondsSinceEpoch != 0 &&
             Settings.instance.disclaimerNeedsReprompt) {
@@ -503,11 +471,26 @@ class _AiCameraScreenState extends State<AiCameraScreen>
 
   Future<void> _initSimulation() async {
     final session = widget.simulation!;
+    _vm.alertMgr.onObjectAlertCandidate = (candidate, sourceTime) {
+      session.record('yolo_alert_candidate', {
+        'sourceTimestampUs': sourceTime.microsecondsSinceEpoch,
+        'trackId': candidate.trackId,
+        'category': candidate.category.name,
+        'priority': candidate.priority.name,
+        'pan': candidate.pan,
+        'distanceM': candidate.distanceM,
+      });
+    };
     session.runtimeSnapshot = () => {
       'activeModelLanes': _perceptionScheduler.activeCount,
       'queuedCameraFrames': _perceptionScheduler.queuedFrames,
       'yoloBusy': _perceptionScheduler.isBusy(PerceptionLane.yolo),
       'depthBusy': _perceptionScheduler.isBusy(PerceptionLane.depth),
+      'depthWorkerOwnedInputs': _models.depthProvider is NcnnDepthProvider
+          ? (_models.depthProvider as NcnnDepthProvider).queuedInputs
+          : null,
+      'depthWorkerQueueScope':
+          'Dart owner active plus newest pending, not native internal queue',
       'nativeInferenceQueue': 'not_instrumented',
     };
     try {
@@ -579,12 +562,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       if (mounted) _vm.setStatus('Ошибка симуляции: $error');
       if (mounted && widget.simulationAutoClose) Navigator.of(context).pop();
     }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _viewportAspect = MediaQuery.sizeOf(context).aspectRatio;
   }
 
   void _onTracksUpdatedForWatchdog() {
@@ -715,6 +692,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _inspectionUtilities.dispose();
     widget.simulation?.noteHostDisposal('voice_and_utilities_disposed');
     _perceptionScheduler.suspend();
+    _observations.suspend();
+    _observationWarnings.reset();
     _eventLoopLag.stop();
     WidgetsBinding.instance.removeTimingsCallback(_onUiFrameTimings);
     _stopNativeWatchdog();
@@ -734,13 +713,13 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _indoorPollTimer?.cancel();
     _misalignmentTickTimer?.cancel();
     _calibrationTimeoutTimer?.cancel();
-    _yoloRetryTimer?.cancel();
     _vm.tracksNotifier.removeListener(_onTracksUpdatedForWatchdog);
     _vm.sos.cancelQueuedFollowUp();
     _lifecycle.dispose();
     widget.simulation?.noteHostDisposal('timers_and_lifecycle_disposed');
-    _controller?.dispose();
-    _controller = null;
+    final ctrl = _controller;
+    cameraController = null;
+    ctrl?.dispose();
     VisionForegroundService.stop();
     unawaited(_fieldLog.stopSession());
     unawaited(FeatureUsageTracker.instance.flush());
@@ -781,7 +760,18 @@ class _AiCameraScreenState extends State<AiCameraScreen>
 
   @override
   set cameraController(CameraController? value) {
+    unawaited(_displayRotationSubscription?.cancel());
+    _displayRotationSubscription = null;
+    _displayRotationDegrees = null;
     _controller = value;
+    if (value == null) return;
+    _displayRotationSubscription =
+        const EventChannel(
+          'bagdar/camera_display_rotation',
+        ).receiveBroadcastStream().listen(
+          (rotation) => _syncCameraOrientation(value, rotation),
+          onError: (Object _) => _syncCameraOrientation(value, null),
+        );
   }
 
   @override
@@ -796,6 +786,23 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     } else {
       _isCameraReady = value;
     }
+    final now = DateTime.now();
+    _vm.health.note(
+      component: CoreComponent.cameraSession,
+      state: value ? ComponentState.available : ComponentState.unavailable,
+      reasonCode: value ? 'camera_stream_started' : 'camera_stream_stopped',
+      now: now,
+      announce: false,
+    );
+    if (value) {
+      _vm.health.note(
+        component: CoreComponent.cameraPermission,
+        state: ComponentState.available,
+        reasonCode: 'camera_permission_granted',
+        now: now,
+        announce: false,
+      );
+    }
   }
 
   @override
@@ -808,10 +815,13 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   void onBackgroundEntered() {
     unawaited(_interruptVoiceInputs());
     _perceptionScheduler.suspend();
+    _observations.suspend();
+    _observationWarnings.reset();
     _lastDepthHazards = [];
     _eventLoopLag.stop();
     _stopSpatialSafetyCadence();
     _vm.endCameraSession(DateTime.now());
+    _publishObservationHealth(DateTime.now(), warn: false);
     _refreshInspectionScene(DateTime.now());
     _stallWatchdog.stop();
     _stopNativeWatchdog();
@@ -824,9 +834,19 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _eventLoopLag.start();
     final sessionGeneration = _vm.beginCameraSession(DateTime.now());
     _perceptionScheduler.beginSession(sessionGeneration);
+    _observations.beginSession(sessionGeneration);
+    _observationWarnings.reset();
     _lastDepthHazards = [];
-    _lastDetectAt = DateTime.fromMillisecondsSinceEpoch(0);
+    _frameTransform = null;
+    _vm.motionPreAlert.reset();
+    _vm.updateTracks(const []);
+    _lastDetectStartUs = _lastDepthStartUs = null;
+    _qualityGuard = FrameQualityGuard(weatherGate: _vm.weatherGate)
+      ..setMode(scanModeActive: _vm.mode == AppMode.scan);
     _depthController.beginSession(sessionGeneration);
+    final now = DateTime.now();
+    _configureObservations();
+    _publishObservationHealth(now, warn: false);
     _refreshInspectionScene(DateTime.now());
   }
 
@@ -838,6 +858,46 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       _startNativeWatchdog();
       _startSpatialSafetyCadence();
     }
+  }
+
+  Future<void> _loadInspectionYolo() async {
+    final timer = Stopwatch()..start();
+    Object? failure;
+    try {
+      await _models.loadYolo(useGpu: _useGpu, numThreads: _numThreads);
+    } catch (error) {
+      failure = error;
+    }
+    if (!mounted || _exitingInspection) return;
+    _fieldLog.logModelLoad(
+      model: 'yolo',
+      loadMs: timer.elapsedMilliseconds,
+      success: failure == null && _models.yoloLoaded,
+      tier: _models.currentYoloTier.name,
+      gpu: _useGpu,
+      threads: _numThreads,
+      error: failure?.toString(),
+    );
+  }
+
+  Future<void> _loadInspectionDepth() async {
+    final timer = Stopwatch()..start();
+    var ready = false;
+    Object? failure;
+    try {
+      ready = await _models.loadMidas(numThreads: _numThreads);
+    } catch (error) {
+      failure = error;
+    }
+    if (!mounted || _exitingInspection) return;
+    _fieldLog.logModelLoad(
+      model: 'midas',
+      loadMs: timer.elapsedMilliseconds,
+      success: ready,
+      tier: _models.depthProvider?.tier.name,
+      threads: _numThreads,
+      error: failure?.toString(),
+    );
   }
 
   Future<void> _initAll() async {
@@ -852,7 +912,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       loadFocalLength();
 
       _vm.battery.onThrottleChanged = (level) {
-        _recomputeCadence();
+        _configureObservations();
         _fieldLog.logBatteryThrottle(level.name, _vm.battery.batteryLevel);
         if (mounted) setState(() {});
         if (Settings.instance.batteryAnnounce &&
@@ -953,65 +1013,9 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         );
       }
 
-      final midasSw = Stopwatch()..start();
-      bool ok = false;
-      try {
-        ok = await _models.loadMidas(numThreads: _numThreads);
-        midasSw.stop();
-        _fieldLog.logModelLoad(
-          model: 'midas',
-          loadMs: midasSw.elapsedMilliseconds,
-          success: ok,
-          tier: _models.depthProvider?.tier.name,
-          threads: _numThreads,
-        );
-      } catch (e) {
-        midasSw.stop();
-        _fieldLog.logModelLoad(
-          model: 'midas',
-          loadMs: midasSw.elapsedMilliseconds,
-          success: false,
-          threads: _numThreads,
-          error: e.toString(),
-        );
-        rethrow;
-      }
       if (!mounted || _exitingInspection) return;
-
-      final hasDepthAi =
-          ok &&
-          _models.depthProvider != null &&
-          _models.depthProvider!.tier != DepthTier.focalLength;
-      _depthController.setProviderReady(hasDepthAi);
-      if (mounted) setState(() {});
-
-      _vm.setStatus('Загрузка ИИ модели YOLO...');
-      final yoloSw = Stopwatch()..start();
-      try {
-        await _models.loadYolo(useGpu: _useGpu, numThreads: _numThreads);
-        yoloSw.stop();
-        _fieldLog.logModelLoad(
-          model: 'yolo',
-          loadMs: yoloSw.elapsedMilliseconds,
-          success: true,
-          tier: _models.currentYoloTier.name,
-          gpu: _useGpu,
-          threads: _numThreads,
-        );
-      } catch (e) {
-        yoloSw.stop();
-        _fieldLog.logModelLoad(
-          model: 'yolo',
-          loadMs: yoloSw.elapsedMilliseconds,
-          success: false,
-          gpu: _useGpu,
-          threads: _numThreads,
-          error: e.toString(),
-        );
-        rethrow;
-      }
-
-      if (!mounted || _exitingInspection) return;
+      unawaited(_loadInspectionDepth());
+      unawaited(_loadInspectionYolo());
       _vm.setStatus('Запуск камеры...');
       await _initCamera();
       if (!mounted || _exitingInspection) return;
@@ -1079,6 +1083,11 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       };
 
       _vm.tts.onAudioRouteInterrupted = () {
+        _noteOutputHealth(
+          CoreComponent.alertAudio,
+          ComponentState.unavailable,
+          'audio_route_interrupted',
+        );
         final elapsed = DateTime.now().difference(_initCompletedAt);
         if (elapsed < const Duration(seconds: 15)) return;
         if (CoreFeaturePolicy.current.mayInitialize(CoreFeature.sonar)) {
@@ -1091,6 +1100,11 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         _routeChangeAt = DateTime.now();
       };
       _vm.tts.onAudioRouteResumed = () {
+        _noteOutputHealth(
+          CoreComponent.alertAudio,
+          ComponentState.degraded,
+          'audio_route_resumed_awaiting_playback',
+        );
         _fieldLog.logTtsEvent('audio_resumed');
         // V4.2: Insert 50 ms silence so the audio path can stabilize, then
         // replay any critical alert that was in progress or queued during the
@@ -1111,6 +1125,11 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         _routeChangeAt = null;
       };
       _vm.tts.onTtsStall = () {
+        _noteOutputHealth(
+          CoreComponent.alertAudio,
+          ComponentState.unavailable,
+          'tts_stalled',
+        );
         _vm.earcon.play(Earcon.cameraBlocked);
         HapticService.vibrate(
           kHapticTtsStallPattern,
@@ -1123,6 +1142,11 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       };
 
       _vm.tts.onTtsUnavailable = () {
+        _noteOutputHealth(
+          CoreComponent.alertAudio,
+          ComponentState.unavailable,
+          'tts_unavailable',
+        );
         try {
           _vm.earcon.play(Earcon.cameraBlocked);
         } catch (_) {}
@@ -1167,22 +1191,12 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         );
       };
 
-      if (!_depthController.providerReady && _vm.mode == AppMode.street) {
-        _vm.tts.say(
-          S.get('depth_unavailable_street'),
-          SpeechPriority.warning,
-          pan: 0.0,
-        );
-      }
       if (!_vm.tts.languageAvailable || _vm.tts.usingEnglishFallback) {
         _vm.tts.say(S.get('tts_fallback_en'), SpeechPriority.warning, pan: 0.0);
       } else if (_vm.tts.activeKkEngine == KkTtsEngine.russianFallback) {
         _vm.tts.say(S.get('tts_fallback_ru'), SpeechPriority.warning, pan: 0.0);
       }
 
-      // Capability health owns the ready announcement. Camera-init failure
-      // already spoke critical TTS; we still record component state so UI
-      // and tests never infer a second "ready" from YOLO or TTS alone.
       final healthNow = DateTime.now();
       _vm.health.note(
         component: CoreComponent.cameraPermission,
@@ -1191,6 +1205,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
             : ComponentState.available,
         reasonCode: _cameraPermissionDenied ? 'denied' : 'granted',
         now: healthNow,
+        announce: false,
       );
       _vm.health.note(
         component: CoreComponent.cameraSession,
@@ -1199,48 +1214,9 @@ class _AiCameraScreenState extends State<AiCameraScreen>
             : ComponentState.unavailable,
         reasonCode: _isCameraReady ? 'session_ok' : 'session_failed',
         now: healthNow,
-      );
-      _vm.health.note(
-        component: CoreComponent.imageStream,
-        state: _isCameraReady
-            ? ComponentState.available
-            : ComponentState.unavailable,
-        reasonCode: _isCameraReady ? 'stream_ok' : 'stream_failed',
-        now: healthNow,
-      );
-      _vm.health.note(
-        component: CoreComponent.alertAudio,
-        state: ComponentState.available,
-        reasonCode: 'tts_init',
-        now: healthNow,
-      );
-      _vm.health.note(
-        component: CoreComponent.haptics,
-        state: ComponentState.available,
-        reasonCode: 'haptic_init',
-        now: healthNow,
-      );
-      _vm.health.note(
-        component: CoreComponent.semanticObjects,
-        state: _models.yoloLoaded
-            ? ComponentState.available
-            : ComponentState.degraded,
-        reasonCode: _models.yoloLoaded ? 'yolo_ok' : 'yolo_not_loaded',
-        now: healthNow,
         announce: false,
       );
-      _vm.health.note(
-        component: CoreComponent.genericGeometry,
-        state: _depthController.providerReady
-            ? ComponentState.available
-            : ComponentState.degraded,
-        reasonCode: _depthController.providerReady
-            ? 'depth_ok'
-            : 'depth_not_ready',
-        now: healthNow,
-        announce: false,
-      );
-      _vm.publishHealth(healthNow);
+      _publishObservationHealth(healthNow, warn: false);
       _initCompletedAt = healthNow;
     } catch (e) {
       if (!mounted || _exitingInspection) return;
@@ -1295,6 +1271,19 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     } catch (_) {}
 
     final performanceWindow = _performance.takeWindow();
+    performanceWindow['observationFreshness'] = _observations.takeWindow();
+    performanceWindow['observationRuntime'] = {
+      'yoloLoaded': _models.yoloLoaded,
+      'yoloQuarantined': _models.yoloQuarantined,
+      'yoloLateReplies': _models.yoloLateReplies,
+      'yoloPeriodUs': _detectInterval.inMicroseconds,
+      'depthTier': _models.depthProvider?.tier.name,
+      'depthProviderReady': _depthController.providerReady,
+      'depthPeriodUs': _scheduledDepth?.interval?.inMicroseconds,
+      'depthPolicy': _scheduledDepth?.reason,
+      if (_models.depthProvider case final NcnnDepthProvider ncnn)
+        'depthLateReplies': ncnn.lateReplyCount,
+    };
     final effFps = performanceWindow['yoloCompletionFps'] as double? ?? 0.0;
     _fieldLog.log('perception_performance_window', performanceWindow);
     _fieldLog.log(
@@ -1308,18 +1297,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       'thermal': _vm.thermal.severity.name,
       'completions': (performanceWindow['counts'] as Map)['yoloCompleted'],
     });
-
-    final isSafetyMode = _vm.mode == AppMode.street || _vm.mode == AppMode.cane;
-    final notThermalCritical = _vm.thermal.severity != ThermalSeverity.critical;
-    if (effFps < 3.0 && isSafetyMode && notThermalCritical) {
-      _lowFpsStreak++;
-      if (_lowFpsStreak >= 2) {
-        _vm.tts.say(S.get('camera_stalled'), SpeechPriority.warning, pan: 0.0);
-        _lowFpsStreak = 0;
-      }
-    } else {
-      _lowFpsStreak = 0;
-    }
 
     final desired = _currentHeartbeatInterval();
     if (_heartbeatTimer == null || _heartbeatTimer!.tick == 0) return;
@@ -1691,24 +1668,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       switch (e.type) {
         case FrameQualityEventType.aeTransitionStarted:
           _fieldLog.logAeTransition(started: true);
-          // D-1: dedicated, much shorter cooldowns than the generic quality
-          // events above — the motion-prealert fallback is fully dark for
-          // the duration of every AE transition, so the user must be told
-          // every time, not just once per 30 s.
-          if (now.difference(_lastAeTransitionEarconAt) >=
-              _kAeTransitionEarconCooldown) {
-            _lastAeTransitionEarconAt = now;
-            _vm.earcon.play(Earcon.cameraBlocked);
-          }
-          if (now.difference(_lastAeTransitionTtsAt) >=
-              _kAeTransitionTtsCooldown) {
-            _lastAeTransitionTtsAt = now;
-            _vm.tts.say(
-              S.alert('camera_ae_transition'),
-              SpeechPriority.warning,
-              pan: 0.0,
-            );
-          }
           break;
         case FrameQualityEventType.aeTransitionEnded:
           _fieldLog.logAeTransition(started: false, frames: e.frames);
@@ -1743,14 +1702,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           break;
         case FrameQualityEventType.cameraBlocked:
           _fieldLog.logCameraQuality('blocked');
-          if (_qualityCooldownOk(e.type, now)) {
-            _vm.tts.say(
-              S.alert('camera_blocked'),
-              SpeechPriority.critical,
-              pan: 0.0,
-            );
-            HapticService.vibrate([0, 300, 100, 300]);
-          }
           break;
         case FrameQualityEventType.cameraPartiallyBlocked:
           _fieldLog.logCameraQuality('partial_block');
@@ -1784,14 +1735,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           break;
         case FrameQualityEventType.cameraFrozen:
           _fieldLog.logFrozenFrame();
-          if (_qualityCooldownOk(e.type, now)) {
-            _vm.tts.say(
-              S.get('camera_frozen'),
-              SpeechPriority.critical,
-              pan: 0.0,
-            );
-            HapticService.vibrate([0, 500, 200, 500]);
-          }
           break;
       }
     }
@@ -1814,13 +1757,12 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     final simulation = widget.simulation;
     if (simulation != null) {
       onCameraSessionStarting();
-      setState(() => _isCameraReady = true);
+      isCameraReady = true;
       _vm.setStatus('Симуляция · ${simulation.sequence.id}');
       final at = DateTime.now();
       for (final component in [
         CoreComponent.cameraPermission,
         CoreComponent.cameraSession,
-        CoreComponent.imageStream,
         CoreComponent.orientation,
         CoreComponent.accelerometer,
         CoreComponent.gyroscope,
@@ -1833,13 +1775,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           announce: false,
         );
       }
-      _vm.health.note(
-        component: CoreComponent.semanticObjects,
-        state: ComponentState.available,
-        reasonCode: 'live_yolo_simulation_input',
-        now: at,
-        announce: false,
-      );
       _vm.health.note(
         component: CoreComponent.emergencySms,
         state: ComponentState.unavailable,
@@ -1908,11 +1843,9 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         await ctrl.dispose();
         return;
       }
-      _controller = ctrl;
-
       _vm.ocr.sensorOrientationDeg = back.sensorOrientation;
-      _vm.cameraSensorRotationDeg = back.sensorOrientation;
       _vm.cameraMirrored = back.lensDirection == CameraLensDirection.front;
+      cameraController = ctrl;
       // Establish the generation before the callback can deliver its first
       // frame. Results from a provider call owned by an older camera are then
       // rejected before they can reach fusion or alerts.
@@ -1923,10 +1856,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       unawaited(_vm.tts.preClaimAudioFocus());
 
       if (mounted) {
-        setState(() {
-          _isCameraReady = true;
-          _vm.setStatus(S.get('camera_started'));
-        });
+        isCameraReady = true;
+        _vm.setStatus(S.get('camera_started'));
       }
       _stallWatchdog.start();
       _startSpatialSafetyCadence();
@@ -1974,6 +1905,36 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     }
   }
 
+  void _syncCameraOrientation(CameraController owner, Object? degrees) {
+    if (!mounted || !identical(_controller, owner)) return;
+    if (degrees is! int || degrees < 0 || degrees > 270 || degrees % 90 != 0) {
+      _displayRotationDegrees = null;
+      _invalidateFrameGeometry();
+      return;
+    }
+    _displayRotationDegrees = degrees;
+    final rotation = cameraBufferRotation(
+      owner.description.sensorOrientation,
+      degrees,
+    );
+    if (_vm.cameraSensorRotationDeg == rotation) return;
+    _vm.cameraSensorRotationDeg = rotation;
+    _invalidateFrameGeometry();
+  }
+
+  void _invalidateFrameGeometry() {
+    if (_frameTransform == null) return;
+    _observations.invalidateTransform();
+    _frameTransform = null;
+    _vm.motionPreAlert.clearFrameHistory();
+    _vm.tracker.clear();
+    _vm.trafficLight.reset();
+    _lastAnnouncedLight = null;
+    _depthController.resetFusion();
+    _lastDepthHazards = [];
+    _vm.updateTracks(const []);
+  }
+
   Future<void> _onFrame(CameraImage image) async {
     if (!mounted ||
         _exclusiveDepthTransition ||
@@ -1981,39 +1942,90 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       return;
     }
 
+    final receivedUs = _observationClock.elapsedMicroseconds;
     final receivedAt = DateTime.now();
     final now = image is SimulationImage ? image.capturedAt : receivedAt;
-    final timing = image is SimulationImage
-        ? CallbackFrameTiming.withInitialAge(
-            now.microsecondsSinceEpoch,
-            receivedAt.difference(now).inMicroseconds,
-          )
-        : CallbackFrameTiming(now.microsecondsSinceEpoch);
+    final timing = CallbackFrameTiming.onClock(
+      callbackTimestampUs: now.microsecondsSinceEpoch,
+      receivedUs: receivedUs,
+      nowUs: _observations.nowUs,
+      captureTimestampUs: image is SimulationImage
+          ? now.microsecondsSinceEpoch
+          : null,
+      captureAgeAtReceiptUs: receivedAt.difference(now).inMicroseconds,
+    );
+    _observations.callbackReceived(receivedUs);
     _performance.increment(PerceptionCounter.cameraCallbacks);
-    _stallWatchdog.notifyFrameArrived(now: now);
+    _stallWatchdog.notifyFrameArrived(now: receivedAt);
     if (_stallWatchdog.isWarned) {
       _stallWatchdog.clearWarning();
-      final stallFor = now.difference(_stallStartedAt);
+      final stallFor = receivedAt.difference(_stallStartedAt);
 
       debugPrint('[BAGDAR_STALL] resumed after ${stallFor.inMilliseconds}ms');
       _fieldLog.logCameraStall(
         stalled: false,
         durationMs: stallFor.inMilliseconds,
       );
-      if (stallFor >= _kStallTtsMinDuration &&
-          _stallStartedAt.millisecondsSinceEpoch != 0) {
-        _vm.earcon.play(Earcon.success);
-        _vm.tts.say(S.get('camera_resumed'), SpeechPriority.warning, pan: 0.0);
-      }
       _stallStartedAt = DateTime.fromMillisecondsSinceEpoch(0);
     }
     _lifecycle.cancelReinitHeartbeat();
 
     _frameCount++;
-    _imgW = image.width;
-    _imgH = image.height;
+    PerceptionFrameIdentity frameIdentity() => PerceptionFrameIdentity(
+      generation: _vm.cameraSession.generation,
+      frameNumber: _frameCount,
+      width: image.width,
+      height: image.height,
+      rotationDegrees:
+          _frameTransform?.sensorRotationDeg ?? _vm.cameraSensorRotationDeg,
+      mirrored: _vm.cameraMirrored,
+      timing: timing,
+      transformRevision: _observations.transformRevision,
+      yoloBackendRevision: _models.yoloBackendRevision,
+      depthBackendRevision: _depthBackendRevision,
+    );
+    void noteImage(ObservationValidation validation, String reason) =>
+        _observations.record(
+          ObservationSource.rgb,
+          frameIdentity(),
+          validation,
+          reason,
+        );
 
     final frameSw = Stopwatch()..start();
+    if (widget.simulation == null && _displayRotationDegrees == null) {
+      noteImage(ObservationValidation.invalid, 'camera_rotation_unavailable');
+      _finalizeFramePerf(now: now, frameSw: frameSw);
+      return;
+    }
+    final Yuv420Frame yuv;
+    try {
+      yuv = Yuv420Frame(image);
+    } on FormatException catch (error) {
+      noteImage(ObservationValidation.invalid, 'camera_frame_layout');
+      final diagnostic = {
+        if (image is SimulationImage) 'frameId': image.sourceFrameId,
+        'sourceTimestampUs': now.microsecondsSinceEpoch,
+        'reason': error.message,
+      };
+      _fieldLog.log('yolo_frame_rejected', diagnostic);
+      widget.simulation?.record('yolo_frame_rejected', diagnostic);
+      _finalizeFramePerf(now: now, frameSw: frameSw);
+      return;
+    }
+    final previous = _frameTransform;
+    if (previous != null &&
+        (previous.sourceSize.width != image.width ||
+            previous.sourceSize.height != image.height ||
+            previous.sensorRotationDeg != _vm.cameraSensorRotationDeg ||
+            previous.mirrored != _vm.cameraMirrored)) {
+      _invalidateFrameGeometry();
+    }
+    final transform = _frameTransform ??= FrameTransform.forSensor(
+      sensorRotationDeg: _vm.cameraSensorRotationDeg,
+      mirrored: _vm.cameraMirrored,
+      sourceSize: FrameSize(image.width, image.height),
+    );
 
     final yPlane = image.planes[0];
     final qualityReport = _qualityGuard.evaluate(
@@ -2027,19 +2039,22 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _handleQualityEvents(qualityReport.events);
     _vm.tracker.weatherDegraded = qualityReport.weatherDegraded;
 
-    if (qualityReport.aePipelineFrozen) {
+    final qualityRejection = qualityReport.aePipelineFrozen
+        ? 'exposure_transition'
+        : _qualityGuard.cameraBlockedWarned
+        ? 'camera_blocked'
+        : _qualityGuard.cameraFrozenWarned
+        ? 'camera_frozen'
+        : null;
+    if (qualityRejection != null) {
+      noteImage(ObservationValidation.invalid, qualityRejection);
       widget.simulation?.record('quality_skip', {
-        'reason': 'exposure_transition',
+        'reason': qualityRejection,
         if (image is SimulationImage) 'frameId': image.sourceFrameId,
       });
       _performance.increment(PerceptionCounter.skippedQuality);
-      // D-1: MotionPreAlert.feed() short-circuits to null the instant
-      // aeTransitioning is true (motion_prealert.dart), so calling it here
-      // was dead code that gave the false impression of a motion-intrusion
-      // safety net during AE blindness. The FrameQualityEventType
-      // .aeTransitionStarted branch in _handleQualityEvents (above) now
-      // carries the user notification instead. Do not run YOLO/depth on an
-      // AE-blind frame (unchanged from before).
+      // The observation warning follows the usable image state. Suppressed
+      // frames feed neither motion pre-alerts nor either model.
       _finalizeFramePerf(now: now, frameSw: frameSw);
       return;
     }
@@ -2052,6 +2067,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       stride: 8,
     );
     if (BlurDetector.isBlurry(sharpness)) {
+      noteImage(ObservationValidation.invalid, 'blur');
       widget.simulation?.record('quality_skip', {
         'reason': 'blur',
         'sharpness': sharpness,
@@ -2076,13 +2092,20 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       return;
     }
     _blurryStreak = 0;
+    if (timing.ageUs < 0 ||
+        timing.ageUs >= _perceptionScheduler.maximumAge.inMicroseconds) {
+      noteImage(ObservationValidation.stale, 'stale_camera_frame');
+      _finalizeFramePerf(now: now, frameSw: frameSw);
+      return;
+    }
+    noteImage(ObservationValidation.usable, 'rgb_observation_ok');
 
     if (_vm.mode == AppMode.street || _vm.mode == AppMode.cane) {
       final event = _vm.motionPreAlert.feed(
-        image,
+        yuv,
         now,
+        transform: transform,
         weatherDegraded: _vm.weatherGate.degraded,
-        aeTransitioning: false,
         indoor: _vm.isIndoor,
         rainActive: _vm.weatherGate.degraded,
         lowLight: _vm.weatherGate.degraded,
@@ -2101,36 +2124,25 @@ class _AiCameraScreenState extends State<AiCameraScreen>
 
     _vm.objectMemoryFeed(image, now);
 
-    final currentDetectInterval = _detectInterval;
-    final shouldRunDetect =
-        now.difference(_lastDetectAt) >= currentDetectInterval;
-
-    final normalDepthDue = _depthController.shouldRun(now);
-    final groundDepthDue = _vm.throttler.isGroundSafetyMidasDue(now);
+    final depthInterval = _configureObservations();
+    final shouldRunDetect = _inferenceDue(
+      receivedUs,
+      _lastDetectStartUs,
+      _detectInterval,
+    );
     final ticket = _perceptionScheduler.tryStart(
-      frame: PerceptionFrameIdentity(
-        generation: _vm.cameraSession.generation,
-        frameNumber: _frameCount,
-        width: image.width,
-        height: image.height,
-        rotationDegrees: _vm.cameraSensorRotationDeg,
-        mirrored: _vm.cameraMirrored,
-        timing: timing,
-      ),
-      yoloDue: shouldRunDetect && _models.yoloLoaded,
+      frame: frameIdentity(),
+      yoloDue: shouldRunDetect && _models.canInferYolo,
       depthDue:
-          !_stallWatchdog.isWarned &&
-          (normalDepthDue ||
-              (_depthController.providerReady && groundDepthDue)),
+          depthInterval != null &&
+          _inferenceDue(receivedUs, _lastDepthStartUs, depthInterval),
     );
     _performance.record(
       PerceptionStage.callbackPreDispatch,
       frameSw.elapsedMicroseconds,
     );
     if (ticket?.lane == PerceptionLane.depth) {
-      if (!normalDepthDue && groundDepthDue) {
-        _vm.throttler.markGroundSafetyMidasDone(now);
-      }
+      _lastDepthStartUs = _observationClock.elapsedMicroseconds;
       unawaited(
         _processDepthAnalysis(image, now, ticket: ticket!, timing: timing),
       );
@@ -2146,24 +2158,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
             ? PerceptionCounter.skippedStaggered
             : PerceptionCounter.skippedCadence,
       );
-      // Safety audit 2026-06 fix A-1: warn if YOLO is down in street/cane mode
-      if (!_models.yoloLoaded &&
-          (_vm.mode == AppMode.street || _vm.mode == AppMode.cane)) {
-        final warnNow = DateTime.now();
-        if (_yoloDownSince.millisecondsSinceEpoch == 0) {
-          _yoloDownSince = warnNow;
-        } else if (warnNow.difference(_yoloDownSince) >=
-                _kYoloDetectorWarnDelay &&
-            warnNow.difference(_lastYoloUnavailWarnAt) >=
-                _kYoloDetectorWarnCooldown) {
-          _lastYoloUnavailWarnAt = warnNow;
-          _vm.tts.say(
-            S.get('yolo_detector_not_responding'),
-            SpeechPriority.warning,
-            pan: 0.0,
-          );
-        }
-      }
       final predictedTracks = _vm.tracker.predict();
       if (predictedTracks.isNotEmpty) {
         final uiNow = DateTime.now();
@@ -2177,12 +2171,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     }
 
     final yoloTicket = ticket!;
-    _lastDetectAt = now;
-    // Safety audit 2026-06 fix A-1: YOLO is running — reset downtime tracker
-    if (_yoloDownSince.millisecondsSinceEpoch != 0) {
-      _yoloDownSince = DateTime.fromMillisecondsSinceEpoch(0);
-    }
-
     Stopwatch? yoloTimer;
     var yoloCompleted = false;
     try {
@@ -2200,24 +2188,38 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         }
       }
 
+      final upright = yuv.toUpright(transform);
       if (!_acceptPerceptionResult(yoloTicket, beforeDispatch: true)) return;
-      final planeBytes = _reusePlaneBytes(image);
+      _lastDetectStartUs = _observationClock.elapsedMicroseconds;
+      _vm.throttler.noteDetectionStarted();
 
       yoloTimer = Stopwatch()..start();
       _performance.increment(PerceptionCounter.yoloStarted);
       _performance.record(PerceptionStage.callbackToYoloDispatch, timing.ageUs);
-      final raw = await _models.vision.yoloOnFrame(
-        bytesList: planeBytes,
-        imageHeight: image.height,
-        imageWidth: image.width,
-        iouThreshold: 0.45,
-        confThreshold: kDetConfThreshold,
-        classThreshold: kDetConfThreshold,
-      );
+      final YoloDecodeResult decoded;
+      try {
+        decoded = await _models.inferYolo(upright);
+      } on PlatformException catch (error) {
+        _handleYoloFrameError(yoloTicket, now, error.code);
+        return;
+      } on MissingPluginException {
+        _handleYoloFrameError(yoloTicket, now, 'missing_plugin');
+        return;
+      } on FormatException {
+        _handleYoloFrameError(yoloTicket, now, 'invalid_wire_envelope');
+        return;
+      }
       widget.simulation?.record('yolo_result', {
         if (image is SimulationImage) 'frameId': image.sourceFrameId,
         'sourceTimestampUs': now.microsecondsSinceEpoch,
-        'detections': raw,
+        'detections': decoded.detections
+            .map((d) => d.toDiagnosticMap())
+            .toList(),
+        'decodeStatus': decoded.status.name,
+        'decodeRejections': decoded.rejections
+            .map((r) => {'row': r.row, 'issue': r.issue.name})
+            .toList(),
+        'transform': transform.toDiagnosticMap(),
         'captureToResultUs': timing.ageUs,
       });
       yoloTimer.stop();
@@ -2228,35 +2230,44 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         yoloTimer.elapsedMicroseconds,
       );
       if (!_acceptPerceptionResult(yoloTicket)) return;
-      _vm.throttler.update(
-        yoloTimer.elapsedMicroseconds / 1000,
-        DateTime.now(),
-      );
+      _vm.throttler.update(yoloTimer.elapsedMicroseconds / 1000, _cadenceNow());
 
       // Give queued feedback callbacks a turn after the native executor
       // replies. YOLO inference itself already runs off the Dart UI isolate.
       await Future<void>.delayed(Duration.zero);
       if (!_acceptPerceptionResult(yoloTicket)) return;
 
-      final yPlaneBytes = planeBytes.isNotEmpty ? planeBytes[0] : null;
-      final yStride = image.planes.isNotEmpty
-          ? image.planes[0].bytesPerRow
-          : null;
-      final dets = _buildRawDets(
-        raw,
-        image.width,
-        image.height,
-        yPlane: yPlaneBytes,
-        yRowStride: yStride,
+      final dets = buildYoloRawDetections(
+        decoded.detections,
+        upright,
+        lowLight: _vm.weatherGate.degraded,
       );
       final inferenceMs = yoloTimer.elapsedMilliseconds;
       if (!_acceptPerceptionResult(yoloTicket)) return;
+      _recordLaneObservation(
+        yoloTicket,
+        decoded.complete
+            ? ObservationValidation.usable
+            : ObservationValidation.invalid,
+        decoded.complete
+            ? 'yolo_observation_ok'
+            : 'yolo_decode_${decoded.status.name}',
+      );
+      if (!decoded.complete) {
+        _depthController.clearYoloTracks();
+        _fieldLog.log('yolo_decode_rejected', {
+          'frame': yoloTicket.frame.frameNumber,
+          'status': decoded.status.name,
+          'issues': decoded.rejections.map((r) => r.issue.name).toList(),
+        });
+        if (dets.isEmpty) {
+          _performance.increment(PerceptionCounter.yoloRejected);
+          return;
+        }
+      }
       _performance.increment(PerceptionCounter.yoloAccepted);
       if (_isCalibrating) {
-        final personDet = dets.cast<RawDet?>().firstWhere(
-          (d) => d != null && d.label == 'person',
-          orElse: () => null,
-        );
+        final personDet = dets.where((d) => d.label == 'person').firstOrNull;
         if (personDet != null) {
           _isCalibrating = false;
           _calibrationTimeoutTimer?.cancel();
@@ -2303,7 +2314,35 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       _vm.tracker.isCalibrated = _isCalibrated;
       _vm.tracker.depthProviderAvailable =
           _models.depthProvider?.isReady ?? false;
-      final tracks = _vm.tracker.update(dets, image.width, image.height, now);
+      final tracks = _vm.tracker.update(
+        dets,
+        upright.width,
+        upright.height,
+        now,
+      );
+      widget.simulation?.record('yolo_tracks', {
+        if (image is SimulationImage) 'frameId': image.sourceFrameId,
+        'sourceTimestampUs': now.microsecondsSinceEpoch,
+        'rawDets': [
+          for (final det in dets)
+            {
+              'label': det.label,
+              'box': [det.x1, det.y1, det.x2, det.y2],
+              'confidence': det.conf,
+            },
+        ],
+        'tracks': [
+          for (final track in tracks)
+            {
+              'id': track.id,
+              'label': track.label,
+              'box': [track.x1, track.y1, track.x2, track.y2],
+              'confidence': track.avgConf,
+              'distance': track.dist,
+              'age': track.age,
+            },
+        ],
+      });
       _performance.record(PerceptionStage.callbackToYoloTracks, timing.ageUs);
       _fieldLog.logDetection(
         frameCount: yoloTicket.frame.frameNumber,
@@ -2317,35 +2356,35 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       final uiNow = DateTime.now();
       if (uiNow.difference(_lastUiAt) >= _vm.throttler.uiInterval()) {
         _lastUiAt = uiNow;
-        _vm.updateTracks(tracks, imgW: image.width, imgH: image.height);
+        _vm.updateTracks(tracks, imgW: upright.width, imgH: upright.height);
       }
 
       final criticalAtBefore = _vm.alertMgr.lastCriticalAt;
       final signTrack = _vm.alertMgr.processFrame(
         tracks: tracks,
-        imgW: image.width,
-        imgH: image.height,
-        viewportAspect: _viewportAspect,
+        imgW: upright.width,
+        imgH: upright.height,
         now: now,
         mode: _vm.mode,
         isCalibrated: _isCalibrated,
         frameCount: yoloTicket.frame.frameNumber,
+        completeObservation: decoded.complete,
       );
 
       final criticalAtAfter = _vm.alertMgr.lastCriticalAt;
       if (criticalAtAfter.isAfter(criticalAtBefore)) {
-        _vm.throttler.noteCriticalAlert(now: criticalAtAfter);
+        _vm.throttler.noteCriticalAlert();
       }
 
       _vm.tts.reverseVehicleSuspected = _detectReverseVehicle(
         tracks,
-        image.width,
-        image.height,
+        upright.width,
+        upright.height,
       );
 
       if (signTrack != null) {
         final color = _vm.trafficLight.analyze(
-          image,
+          upright,
           signTrack.x1.toInt(),
           signTrack.y1.toInt(),
           signTrack.x2.toInt(),
@@ -2394,13 +2433,10 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         _lastAnnouncedLight = null;
       }
 
-      _depthController.updateYoloTracks(
+      _depthController.updateUprightYoloTracks(
         tracks,
-        imgW: image.width,
-        imgH: image.height,
+        transform: transform,
         now: now,
-        rotationDegrees: yoloTicket.frame.rotationDegrees,
-        mirrored: yoloTicket.frame.mirrored,
       );
     } finally {
       if (yoloTimer != null && !yoloCompleted) {
@@ -2416,21 +2452,50 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     }
   }
 
+  void _handleYoloFrameError(
+    PerceptionTicket ticket,
+    DateTime now,
+    String code,
+  ) {
+    final timedOut = code == 'YOLO_INFERENCE_TIMEOUT';
+    if (timedOut) {
+      _recordLaneObservation(ticket, ObservationValidation.timeout, code);
+    }
+    if (!_acceptPerceptionResult(ticket, recordRejection: !timedOut)) return;
+    if (!timedOut) {
+      _recordLaneObservation(ticket, ObservationValidation.invalid, code);
+    }
+    _depthController.clearYoloTracks();
+    final diagnostic = {
+      'frame': ticket.frame.frameNumber,
+      'sourceTimestampUs': now.microsecondsSinceEpoch,
+      'code': code,
+    };
+    _fieldLog.log('yolo_inference_failed', diagnostic);
+    widget.simulation?.record('yolo_inference_failed', diagnostic);
+  }
+
   bool _acceptPerceptionResult(
     PerceptionTicket ticket, {
     bool beforeDispatch = false,
+    bool recordRejection = true,
   }) {
-    final reason = !mounted
-        ? 'screen_disposed'
-        : _perceptionScheduler.rejectionFor(
-            ticket,
-            generation: _vm.cameraSession.generation,
-            width: _imgW,
-            height: _imgH,
-            rotationDegrees: _vm.cameraSensorRotationDeg,
-            mirrored: _vm.cameraMirrored,
-          );
+    final ageAtCheckStartUs = ticket.frame.timing.ageUs;
+    final reason = _perceptionRejection(ticket);
+    widget.simulation?.record('perception_acceptance', {
+      'accepted': reason == null,
+      'reason': reason,
+      'beforeDispatch': beforeDispatch,
+      'lane': ticket.lane.name,
+      'sourceTimestampUs': ticket.frame.timing.callbackTimestampUs,
+      'ageAtCheckStartUs': ageAtCheckStartUs,
+      'maximumAgeUs': _perceptionScheduler.maximumAge.inMicroseconds,
+      'ageUs': ticket.frame.timing.ageUs,
+    });
     if (reason == null) return true;
+    if (recordRejection && mounted) {
+      _recordLaneObservation(ticket, ObservationValidation.stale, reason);
+    }
     if (ticket.lane == PerceptionLane.yolo) {
       _performance.increment(
         beforeDispatch
@@ -2448,6 +2513,50 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     return false;
   }
 
+  String? _perceptionRejection(
+    PerceptionTicket ticket, {
+    bool checkAge = true,
+  }) {
+    if (!mounted) return 'screen_disposed';
+    if (ticket.lane == PerceptionLane.depth &&
+        (!identical(_observationDepthProvider, _models.depthProvider) ||
+            _observationDepthTier != _models.depthProvider?.tier)) {
+      return 'backend_mismatch';
+    }
+    return _perceptionScheduler.rejectionFor(
+      ticket,
+      generation: _vm.cameraSession.generation,
+      width: _frameTransform?.sourceSize.width ?? 0,
+      height: _frameTransform?.sourceSize.height ?? 0,
+      rotationDegrees: _vm.cameraSensorRotationDeg,
+      mirrored: _vm.cameraMirrored,
+      transformRevision: _observations.transformRevision,
+      yoloBackendRevision: _models.yoloBackendRevision,
+      depthBackendRevision: _depthBackendRevision,
+      checkAge: checkAge,
+    );
+  }
+
+  void _recordLaneObservation(
+    PerceptionTicket ticket,
+    ObservationValidation validation,
+    String reason, {
+    ObservationSource? source,
+  }) {
+    final frame = ticket.frame;
+    final yolo = ticket.lane == PerceptionLane.yolo;
+    _observations.record(
+      source ??
+          (yolo ? ObservationSource.semantic : ObservationSource.relativeDepth),
+      frame,
+      validation,
+      reason,
+      backendRevision: yolo
+          ? frame.yoloBackendRevision
+          : frame.depthBackendRevision,
+    );
+  }
+
   Future<void> _processDepthAnalysis(
     CameraImage image,
     DateTime now, {
@@ -2459,8 +2568,48 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         PerceptionStage.callbackToDepthDispatch,
         ticket.frame.timing.ageUs,
       );
-      final alerts = await _depthController.analyze(image, now, timing: timing);
-      if (!_acceptPerceptionResult(ticket)) return;
+      late DepthObservationEvidence evidence;
+      final alerts = await _depthController.analyze(
+        image,
+        now,
+        timing: timing,
+        ownershipRejection: () => _perceptionRejection(ticket, checkAge: false),
+        onObservation: (value) => evidence = value,
+      );
+      final timedOut = evidence.reason == 'worker_timeout';
+      if (timedOut) {
+        _recordLaneObservation(
+          ticket,
+          ObservationValidation.timeout,
+          'worker_timeout',
+        );
+      }
+      if (!_acceptPerceptionResult(ticket, recordRejection: !timedOut)) return;
+      if (!timedOut) {
+        final source = evidence.semantics == DepthValueSemantics.metricMeters
+            ? ObservationSource.metricDepth
+            : ObservationSource.relativeDepth;
+        _recordLaneObservation(
+          ticket,
+          evidence.depthUsable
+              ? ObservationValidation.usable
+              : ObservationValidation.invalid,
+          evidence.reason ?? 'depth_observation_ok',
+          source: source,
+        );
+        _recordLaneObservation(
+          ticket,
+          evidence.geometryUsable
+              ? ObservationValidation.usable
+              : ObservationValidation.invalid,
+          evidence.geometryUsable
+              ? 'geometry_observation_ok'
+              : evidence.geometryReason ??
+                    evidence.reason ??
+                    'invalid_geometry',
+          source: ObservationSource.geometry,
+        );
+      }
       if (mounted) {
         _lastDepthHazards = alerts.map((a) => a.hazard).toList();
       }
@@ -2490,6 +2639,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       _runSpatialSafetyRuntime(DateTime.now());
       if (!mounted || alerts.isEmpty) return;
       for (final alert in alerts) {
+        if (!_acceptPerceptionResult(ticket, recordRejection: false)) return;
         final hazard = alert.hazard;
         if (hazard.type == DepthHazardType.escalatorRiding) {
           HapticService.vibrate(const [0, 50, 120, 50]);
@@ -2588,6 +2738,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       return;
     }
     final now = DateTime.now();
+    _configureObservations();
+    _publishObservationHealth(now);
     final orientationValid =
         !_vm.orientation.isRollExcessive &&
         _vm.orientation.state == DevicePitch.optimal;
@@ -2608,125 +2760,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   void _onDepthStatusChanged(DepthPipelineStatus from, DepthPipelineStatus to) {
     if (!mounted) return;
     _misalignmentWatchdog.noteDepthStatus(to);
-
-    String? key;
-    SpeechPriority priority = SpeechPriority.warning;
-    switch (to) {
-      case DepthPipelineStatus.lowConfidence:
-      case DepthPipelineStatus.planeFitFailed:
-        key = 'depth_degraded';
-        priority = SpeechPriority.warning;
-        break;
-      case DepthPipelineStatus.unalignedStale:
-      case DepthPipelineStatus.providerUnavailable:
-      case DepthPipelineStatus.legacyOnlyDegraded:
-        key = 'spatial_analysis_limited';
-        priority = SpeechPriority.warning;
-        break;
-      case DepthPipelineStatus.ok:
-      case DepthPipelineStatus.healthyMetric:
-      case DepthPipelineStatus.healthyRelative:
-        if (from.isDegraded) {
-          key = 'depth_recovered';
-          priority = SpeechPriority.info;
-        }
-        break;
-    }
-
-    final geomState = to.isHealthy
-        ? ComponentState.available
-        : (to == DepthPipelineStatus.providerUnavailable
-              ? ComponentState.unavailable
-              : ComponentState.degraded);
-    _vm.health.note(
-      component: CoreComponent.genericGeometry,
-      state: geomState,
-      reasonCode: 'depth_${to.name}',
-      now: DateTime.now(),
-      announce: false,
-    );
-
     _fieldLog.log('depth_pipeline_status', {'from': from.name, 'to': to.name});
-
-    if (key != null) {
-      final recovered = priority == SpeechPriority.info;
-      _vm.submitCameraSafety(
-        speechKey: key,
-        replaceKey: 'depth_pipeline',
-        now: DateTime.now(),
-        recovered: recovered,
-        urgency: recovered ? 0.2 : 0.75,
-      );
-    }
-  }
-
-  // Safety audit 2026-06 fix A-1: handle permanent YOLO failure
-  void _onYoloUnavailable() {
-    if (!mounted) return;
-    _yoloDownSince = DateTime.now();
-    _vm.health.note(
-      component: CoreComponent.semanticObjects,
-      state: ComponentState.unavailable,
-      reasonCode: 'yolo_reload_failed',
-      now: _yoloDownSince,
-      sessionTerminal: true,
-      announce: false,
-    );
-    _vm.health.note(
-      component: CoreComponent.movingThreats,
-      state: ComponentState.unavailable,
-      reasonCode: 'yolo_reload_failed',
-      now: _yoloDownSince,
-      announce: false,
-    );
-    _lastYoloUnavailWarnAt = DateTime.now();
-    _vm.submitCameraSafety(
-      speechKey: 'yolo_unavailable',
-      replaceKey: 'yolo_unavailable',
-      now: _lastYoloUnavailWarnAt,
-      critical: true,
-      urgency: 0.95,
-    );
-    _yoloRetryTimer?.cancel();
-    _yoloRetryTimer = Timer.periodic(_kYoloRetryInterval, (_) {
-      if (!mounted || _models.yoloLoaded) {
-        _yoloRetryTimer?.cancel();
-        _yoloRetryTimer = null;
-        return;
-      }
-      _vm.submitCameraSafety(
-        speechKey: 'yolo_unavailable',
-        replaceKey: 'yolo_unavailable',
-        now: DateTime.now(),
-        critical: true,
-        urgency: 0.95,
-      );
-    });
-  }
-
-  void _onMidasPauseChanged(bool paused) {
-    if (!mounted) return;
-    final now = DateTime.now();
-    if (now.difference(_lastMidasModeAnnounceAt) <
-        _kMidasModeAnnounceCooldown) {
-      _fieldLog.log('midas_pause_changed_suppressed', {
-        'paused': paused,
-        'reason': 'cooldown',
-      });
-      return;
-    }
-    _lastMidasModeAnnounceAt = now;
-
-    final key = paused ? 'depth_paused_explicit' : 'hazard_detection_resumed';
-    final priority = paused ? SpeechPriority.warning : SpeechPriority.info;
-    _fieldLog.log('midas_pause_changed', {'paused': paused});
-    _vm.submitCameraSafety(
-      speechKey: key,
-      replaceKey: 'depth_pause',
-      now: now,
-      recovered: priority == SpeechPriority.info,
-      urgency: paused ? 0.7 : 0.2,
-    );
   }
 
   void _handleMotionIntrusion(MotionIntrusionEvent event) {
@@ -2761,7 +2795,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         }
         final now = DateTime.now();
         _vm.alertMgr.updateLastCriticalAt(now);
-        _vm.throttler.noteCriticalAlert(now: now);
+        _vm.throttler.noteCriticalAlert();
         _fieldLog.log('synth_event_critical', {
           'side': event.side.name,
           'vx': event.vxPxS,
@@ -2825,81 +2859,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     return false;
   }
 
-  List<RawDet> _buildRawDets(
-    List<dynamic> raw,
-    int imgW,
-    int imgH, {
-    Uint8List? yPlane,
-    int? yRowStride,
-  }) {
-    final out = _rawDetBuffer..clear();
-    final frameArea = (imgW * imgH).toDouble();
-    final canExtractAppearance =
-        yPlane != null && yRowStride != null && yRowStride > 0;
-    for (final r in raw) {
-      final label = (r['tag'] ?? '').toString();
-
-      if (!kAlertClassWhitelist.contains(label)) continue;
-      final conf = (r['confidence'] as num?)?.toDouble() ?? 0.0;
-
-      // V5.2: In low-light conditions, lower the confidence floor for
-      // safety-critical classes (vehicles, pedestrians) to reduce missed
-      // detections at the cost of slightly more false positives.
-      final isLowLight = _vm.weatherGate.degraded;
-      final isSafetyCriticalClass = isVehicle(label) || label == 'person';
-      final confFloor = (isLowLight && isSafetyCriticalClass)
-          ? math.max(0.20, minConfFor(label) - kLowLightClassMinConfReduction)
-          : minConfFor(label);
-      if (conf < confFloor) continue;
-      final box = r['box'] as List<dynamic>?;
-      if (box == null || box.length < 4) continue;
-      final x1 = (box[0] as num).toDouble();
-      final y1 = (box[1] as num).toDouble();
-      final x2 = (box[2] as num).toDouble();
-      final y2 = (box[3] as num).toDouble();
-      final bw = x2 - x1;
-      final bh = y2 - y1;
-      final areaRatio = frameArea > 0 ? (bw * bh) / frameArea : 0.0;
-      final heightRatio = imgH > 0 ? bh / imgH : 0.0;
-      final bottomRatio = imgH > 0 ? y2 / imgH : 0.0;
-      final distM = focalDistM(label, x1, y1, x2, y2);
-      final boxCat = distByBox(areaRatio, heightRatio, bottomRatio);
-      final dist = distMToCategory(distM, boxCat);
-
-      if (label == 'person' && dist == 'far' && conf < 0.50) {
-        continue;
-      }
-      final appearance = canExtractAppearance
-          ? Appearance.extractFromYPlane(
-              yPlane: yPlane,
-              rowStride: yRowStride,
-              imgW: imgW,
-              imgH: imgH,
-              x1: x1,
-              y1: y1,
-              x2: x2,
-              y2: y2,
-            )
-          : null;
-      out.add(
-        RawDet(
-          label: label,
-          x1: x1,
-          y1: y1,
-          x2: x2,
-          y2: y2,
-          cx: (x1 + x2) / 2,
-          cy: (y1 + y2) / 2,
-          conf: conf,
-          dist: dist,
-          distM: distM,
-          appearance: appearance,
-        ),
-      );
-    }
-    return out;
-  }
-
   ThermalSeverity _lastAnnouncedThermalSeverity = ThermalSeverity.normal;
 
   void _handleThermalChanged(ThermalReadings readings) {
@@ -2910,6 +2869,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
 
     _vm.winterMode.noteThermalReading(readings);
     unawaited(_models.adjustForThermal(newSeverity));
+    _configureObservations();
     _fieldLog.logThermal(
       newSeverity.name,
       detectIntervalMs: _detectInterval.inMilliseconds,
@@ -2928,32 +2888,251 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           SpeechPriority.info,
           pan: 0.0,
         );
-      } else if (newSeverity == ThermalSeverity.critical) {
-        // V2.1: Explicitly warn that ground-hazard detection is reduced.
-        _vm.tts.say(
-          S.get('thermal_ground_hazard_reduced'),
-          SpeechPriority.warning,
-          pan: 0.0,
-        );
       }
     }
   }
 
-  void _recomputeCadence() {
-    _detectInterval = _vm.throttler.detectInterval(
+  static bool _inferenceDue(int nowUs, int? lastStartUs, Duration interval) =>
+      lastStartUs == null || nowUs - lastStartUs >= interval.inMicroseconds;
+
+  DateTime _cadenceNow() => _cadenceEpoch.add(
+    Duration(microseconds: _observationClock.elapsedMicroseconds),
+  );
+
+  Duration? _configureObservations() {
+    final now = _cadenceNow();
+    final maxAge = _perceptionScheduler.maximumAge;
+    final throttler = _vm.throttler;
+    _detectInterval = throttler.detectInterval(
       _vm.battery.detectIntervalMs,
+      now: now,
     );
-    _depthController.interval = _vm.throttler.midasInterval(
+    final depthCadence = throttler.depthCadence(
       _vm.battery.midasIntervalMs,
+      now: now,
+      stationaryInspection: _vm.mode == AppMode.scan,
     );
-    _fieldLog.logThrottler(
-      detectMs: _detectInterval.inMilliseconds,
-      midasMs: _depthController.interval.inMilliseconds,
-      reason: 'recompute',
-      avgInfMs: _vm.throttler.avgInfMs,
-      motion: _vm.throttler.motionState.name,
-      memory: _vm.throttler.memoryPressure.name,
+    _scheduledDepth = depthCadence;
+    final interval = depthCadence.interval;
+    final yoloRevision = _models.yoloBackendRevision;
+    if (yoloRevision != _observedYoloBackendRevision) {
+      _observedYoloBackendRevision = yoloRevision;
+      _lastDetectStartUs = null;
+      _vm.tracker.clear();
+      _vm.trafficLight.reset();
+      _lastAnnouncedLight = null;
+      _depthController.clearYoloTracks();
+      _vm.updateTracks(const []);
+    }
+    final provider = _models.depthProvider;
+    final tier = provider?.tier;
+    final nativeQuarantined =
+        provider is NcnnDepthProvider && provider.isQuarantined;
+    final providerReady =
+        provider != null && provider.isReady && tier != DepthTier.focalLength;
+    final backendChanged =
+        !identical(provider, _observationDepthProvider) ||
+        tier != _observationDepthTier;
+    if (backendChanged) {
+      _observationDepthProvider = provider;
+      _observationDepthTier = tier;
+      _depthBackendRevision++;
+      _lastDepthStartUs = null;
+      _lastDepthHazards = [];
+      _depthController.resetFusion();
+    }
+    if (providerReady != _depthController.providerReady || backendChanged) {
+      _depthController.setProviderReady(providerReady);
+    }
+    final depthBlocked = nativeQuarantined
+        ? 'depth_native_quarantined'
+        : !providerReady && !_models.depthLoading
+        ? 'no_depth_provider'
+        : interval == null
+        ? depthCadence.reason
+        : null;
+    final geometryAge = _vm.spatialSafety.observationTtl;
+    final orientationValid =
+        !_vm.orientation.isRollExcessive &&
+        _vm.orientation.state == DevicePitch.optimal;
+    // Preserve the existing observation admission and scene lifetimes.
+    // A slower cadence can extend the degraded interval, never READY age.
+    final depthGap = interval ?? const Duration(milliseconds: 500);
+    final depthMissing = maxAge + (depthGap < maxAge ? depthGap : maxAge);
+    final geometryGap = geometryAge + depthGap;
+    _observations.configure(
+      ObservationSource.rgb,
+      freshness: kStallWatchdogThresholdNormal,
+      missingAfter: kStallWatchdogThresholdNormal,
     );
+    _observations.configure(
+      ObservationSource.semantic,
+      freshness: maxAge,
+      missingAfter: maxAge + _detectInterval,
+      backendRevision: yoloRevision,
+      unavailableReason: _models.yoloQuarantined
+          ? 'yolo_native_quarantined'
+          : !_models.yoloLoaded && !_models.yoloLoading
+          ? 'yolo_model_unavailable'
+          : null,
+    );
+    _observations.configure(
+      ObservationSource.relativeDepth,
+      freshness: maxAge,
+      missingAfter: depthMissing,
+      backendRevision: _depthBackendRevision,
+      unavailableReason:
+          depthBlocked ??
+          (tier == DepthTier.hardware ? 'no_relative_depth_provider' : null),
+      limitedReason:
+          depthCadence.reason ??
+          (depthGap > maxAge ? 'depth_slow_cadence' : null),
+    );
+    _observations.configure(
+      ObservationSource.metricDepth,
+      freshness: geometryAge,
+      missingAfter: geometryAge,
+      backendRevision: _depthBackendRevision,
+      unavailableReason: 'no_aligned_metric_source',
+    );
+    _observations.configure(
+      ObservationSource.geometry,
+      freshness: geometryAge,
+      missingAfter: geometryGap < maxAge ? geometryGap : maxAge,
+      backendRevision: _depthBackendRevision,
+      unavailableReason:
+          depthBlocked ?? (!orientationValid ? 'geometry_orientation' : null),
+      limitedReason:
+          depthCadence.reason ??
+          (depthGap > geometryAge ? 'geometry_slow_cadence' : null),
+    );
+    return providerReady && !nativeQuarantined ? interval : null;
+  }
+
+  void _publishObservationHealth(DateTime now, {bool warn = true}) {
+    const components = {
+      ObservationSource.rgb: CoreComponent.imageStream,
+      ObservationSource.semantic: CoreComponent.semanticObjects,
+      ObservationSource.relativeDepth: CoreComponent.relativeDepth,
+      ObservationSource.metricDepth: CoreComponent.metricDepth,
+      ObservationSource.geometry: CoreComponent.genericGeometry,
+    };
+    var changed = false;
+    for (final entry in components.entries) {
+      final status = _observations.status(entry.key);
+      final component = entry.value;
+      final state = switch (status.readiness) {
+        ObservationReadiness.ready => ComponentState.available,
+        ObservationReadiness.degraded => ComponentState.degraded,
+        ObservationReadiness.unavailable =>
+          status.awaitingFirstObservation
+              ? ComponentState.initializing
+              : ComponentState.unavailable,
+      };
+      final previous = _vm.health.component(component);
+      if (previous?.state == state && previous?.reasonCode == status.reason) {
+        continue;
+      }
+      _vm.health.note(
+        component: component,
+        state: state,
+        now: now,
+        reasonCode: status.reason,
+        announce: false,
+      );
+      changed = true;
+      if (previous?.state != state) {
+        _fieldLog.log('observation_transition', {
+          'source': entry.key.name,
+          'from': previous?.state.name,
+          'to': state.name,
+          'reason': status.reason,
+          'cameraGeneration': _vm.cameraSession.generation,
+          'elapsedUs': _observations.nowUs(),
+        });
+        if (entry.key == ObservationSource.semantic &&
+            state == ComponentState.unavailable) {
+          _vm.tracker.clear();
+          _depthController.clearYoloTracks();
+          _vm.updateTracks(const []);
+        }
+      }
+    }
+    changed = _syncOutputHealth() || changed;
+    if (changed) _vm.publishHealth(now);
+    if (warn && _isCameraReady) {
+      _observationWarnings.publish((key, isCurrent) {
+        _vm.submitCameraSafety(
+          speechKey: key,
+          replaceKey: key,
+          now: now,
+          urgency: 0.4,
+          isRelevant: isCurrent,
+        );
+      });
+    }
+  }
+
+  void _noteOutputHealth(
+    CoreComponent component,
+    ComponentState state,
+    String reason,
+  ) {
+    if (!mounted || _exitingInspection) return;
+    _vm.health.note(
+      component: component,
+      state: state,
+      reasonCode: reason,
+      now: DateTime.now(),
+      announce: false,
+    );
+  }
+
+  bool _syncOutputHealth() {
+    final output = _vm.feedbackOutput;
+    final previousAudio = _vm.health.component(CoreComponent.alertAudio);
+    if ((output.ttsAvailable &&
+            (previousAudio == null ||
+                previousAudio.reasonCode == 'tts_not_ready')) ||
+        (!output.ttsAvailable &&
+            previousAudio?.state != ComponentState.unavailable)) {
+      _noteOutputHealth(
+        CoreComponent.alertAudio,
+        output.ttsAvailable
+            ? ComponentState.degraded
+            : ComponentState.unavailable,
+        output.ttsAvailable ? 'tts_ready_awaiting_playback' : 'tts_not_ready',
+      );
+    }
+    for (final entry in {
+      CoreComponent.haptics: output.hapticAvailable,
+      CoreComponent.alertEarcon: output.earconAvailable,
+    }.entries) {
+      final deviceReason = '${entry.key.name}_capability_unavailable';
+      final old = _vm.health.component(entry.key);
+      if ((entry.value && (old == null || old.reasonCode == deviceReason)) ||
+          (!entry.value && old?.state != ComponentState.unavailable)) {
+        _noteOutputHealth(
+          entry.key,
+          entry.value ? ComponentState.degraded : ComponentState.unavailable,
+          entry.value ? 'awaiting_output_reply' : deviceReason,
+        );
+      }
+    }
+    var changed = false;
+    for (final component in [
+      CoreComponent.alertAudio,
+      CoreComponent.haptics,
+      CoreComponent.alertEarcon,
+    ]) {
+      final next = _vm.health.component(component);
+      final old = _publishedOutputHealth[component];
+      if (old?.state != next?.state || old?.reasonCode != next?.reasonCode) {
+        _publishedOutputHealth[component] = next;
+        changed = true;
+      }
+    }
+    return changed;
   }
 
   void _logResources() {
@@ -2966,20 +3145,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       memPressure: mem.level.name,
       batteryThrottle: _vm.battery.level.name,
     );
-  }
-
-  List<Uint8List> _reusePlaneBytes(CameraImage image) {
-    final planes = image.planes;
-    if (_planeBytesBuffer.length != planes.length) {
-      _planeBytesBuffer
-        ..clear()
-        ..addAll(planes.map((p) => p.bytes));
-      return _planeBytesBuffer;
-    }
-    for (int i = 0; i < planes.length; i++) {
-      _planeBytesBuffer[i] = planes[i].bytes;
-    }
-    return _planeBytesBuffer;
   }
 
   void _onUiFrameTimings(List<FrameTiming> timings) {
@@ -3021,148 +3186,167 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       _inspectionUtilities.open(
         context,
         bottomSheet: true,
-        builder: (_) => SingleChildScrollView(
-          child: CameraSettingsSheet(
-            currentLanguage: AppStrings.current,
-            useGpu: _useGpu,
-            useNativeDepthBridge:
-                _models.depthProvider?.nativeBridgeEnabled ?? false,
-            useHardwareDepthMode: _useHardwareDepthMode,
-            showIndependentHardwareDepth: BuildProfile.current.isResearch,
-            numThreads: _numThreads,
-            showDebugHud: _vm.showDebugHud,
-            earconEnabled: _vm.earcon.isEnabled,
-            pitchBlackUiEnabled: _vm.isPitchBlack,
-            classicGestures: Settings.instance.classicGestures,
-            speechRate: Settings.instance.speechRate,
-            ttsVolume: Settings.instance.ttsVolume,
-            earconVolume: Settings.instance.earconVolume,
-            verbosity: Settings.instance.verbosity,
-            alertFrequency: Settings.instance.alertFrequency,
-            hapticStrength: Settings.instance.hapticStrength,
-            sosTrigger: Settings.instance.sosTrigger,
-            dominantHand: Settings.instance.dominantHand,
-            depthTier: _models.depthProvider?.tier,
-            midasReady: _depthController.providerReady,
-            sosContactNumber: _vm.sos.contactNumber,
-            onLanguageChanged: (lang) async {
-              AppStrings.setLanguage(lang);
-              await Settings.instance.setLanguage(lang.index);
-              await _vm.tts.setLanguage(AppStrings.ttsLang);
-              _vm.voice.setLocale(AppStrings.ttsLang);
-              if (mounted) setState(() {});
-            },
-            onUseGpuChanged: (v) {
-              _useGpu = v;
-              Settings.instance.setUseGpu(v);
-            },
-            onNativeDepthBridgeChanged: (v) {
-              _models.depthProvider?.setNativeBridgeEnabled(v);
-            },
-            onHardwareDepthModeChanged: (v) {
-              _useHardwareDepthMode = v;
-              Settings.instance.setUseHardwareDepthMode(v);
-            },
-            onNumThreadsChanged: (v) {
-              _numThreads = v;
-              Settings.instance.setNumThreads(v);
-            },
-            onDebugHudChanged: (v) => _vm.toggleDebugHud(),
-            onEarconEnabledChanged: (v) => _vm.earcon.setEnabled(v),
-            onPitchBlackUiChanged: (v) {
-              Settings.instance.setPitchBlackUi(v);
-              if (_vm.isPitchBlack != v) {
-                _vm.togglePitchBlack();
-              }
-              if (mounted) setState(() {});
-            },
-            onClassicGesturesChanged: (v) {
-              Settings.instance.setClassicGestures(v);
-              if (mounted) setState(() {});
-            },
-            onSpeechRateChanged: (v) {
-              Settings.instance.setSpeechRate(v);
-              _vm.applyA11yPrefs();
-            },
-            onTtsVolumeChanged: (v) {
-              Settings.instance.setTtsVolume(v);
-              _vm.applyA11yPrefs();
-            },
-            onEarconVolumeChanged: (v) {
-              Settings.instance.setEarconVolume(v);
-              _vm.applyA11yPrefs();
-            },
-            onVerbosityChanged: (v) {
-              Settings.instance.setVerbosity(v);
-            },
-            onAlertFrequencyChanged: (v) {
-              Settings.instance.setAlertFrequency(v);
-            },
-            onHapticStrengthChanged: (v) {
-              Settings.instance.setHapticStrength(v);
-              _vm.applyA11yPrefs();
-            },
-            onSosTriggerChanged: (v) {
-              Settings.instance.setSosTrigger(v);
-              _applySosTriggerListener();
-              if (mounted) setState(() {});
-            },
-            onDominantHandChanged: (v) {
-              Settings.instance.setDominantHand(v);
-              if (mounted) setState(() {});
-            },
-            onReplayTutorial: _openGestureTutorial,
-            onReadText: () {
-              if (!_isCameraReady) {
+        builder: (_) => ListenableBuilder(
+          listenable: _vm,
+          builder: (_, __) => SingleChildScrollView(
+            child: CameraSettingsSheet(
+              currentLanguage: AppStrings.current,
+              useGpu: _useGpu,
+              useNativeDepthBridge:
+                  _models.depthProvider?.nativeBridgeEnabled ?? false,
+              useHardwareDepthMode: _useHardwareDepthMode,
+              showIndependentHardwareDepth: BuildProfile.current.isResearch,
+              numThreads: _numThreads,
+              showDebugHud: _vm.showDebugHud,
+              earconEnabled: _vm.earcon.isEnabled,
+              pitchBlackUiEnabled: _vm.isPitchBlack,
+              classicGestures: Settings.instance.classicGestures,
+              speechRate: Settings.instance.speechRate,
+              ttsVolume: Settings.instance.ttsVolume,
+              earconVolume: Settings.instance.earconVolume,
+              verbosity: Settings.instance.verbosity,
+              alertFrequency: Settings.instance.alertFrequency,
+              hapticStrength: Settings.instance.hapticStrength,
+              sosTrigger: Settings.instance.sosTrigger,
+              dominantHand: Settings.instance.dominantHand,
+              depthTier: _models.depthProvider?.tier,
+              depthStatusText:
+                  '${S.get('inspection_relative_depth')}. ${InspectionSystemStatus.stateText(_vm.health.component(CoreComponent.relativeDepth))}',
+              midasReady:
+                  _observations
+                      .status(ObservationSource.relativeDepth)
+                      .readiness ==
+                  ObservationReadiness.ready,
+              sosContactNumber: _vm.sos.contactNumber,
+              onLanguageChanged: (lang) async {
+                AppStrings.setLanguage(lang);
+                await Settings.instance.setLanguage(lang.index);
+                await _vm.tts.setLanguage(AppStrings.ttsLang);
+                _vm.voice.setLocale(AppStrings.ttsLang);
+                if (mounted) setState(() {});
+              },
+              onUseGpuChanged: (v) {
+                _useGpu = v;
+                Settings.instance.setUseGpu(v);
+              },
+              onNativeDepthBridgeChanged: (v) {
+                _models.depthProvider?.setNativeBridgeEnabled(v);
+              },
+              onHardwareDepthModeChanged: (v) {
+                _useHardwareDepthMode = v;
+                Settings.instance.setUseHardwareDepthMode(v);
+              },
+              onNumThreadsChanged: (v) {
+                _numThreads = v;
+                Settings.instance.setNumThreads(v);
+              },
+              onDebugHudChanged: (v) => _vm.toggleDebugHud(),
+              onEarconEnabledChanged: (v) => _vm.earcon.setEnabled(v),
+              onPitchBlackUiChanged: (v) {
+                Settings.instance.setPitchBlackUi(v);
+                if (_vm.isPitchBlack != v) {
+                  _vm.togglePitchBlack();
+                }
+                if (mounted) setState(() {});
+              },
+              onClassicGesturesChanged: (v) {
+                Settings.instance.setClassicGestures(v);
+                if (mounted) setState(() {});
+              },
+              onSpeechRateChanged: (v) {
+                Settings.instance.setSpeechRate(v);
+                _vm.applyA11yPrefs();
+              },
+              onTtsVolumeChanged: (v) {
+                Settings.instance.setTtsVolume(v);
+                _vm.applyA11yPrefs();
+              },
+              onEarconVolumeChanged: (v) {
+                Settings.instance.setEarconVolume(v);
+                _vm.applyA11yPrefs();
+              },
+              onVerbosityChanged: (v) {
+                Settings.instance.setVerbosity(v);
+              },
+              onAlertFrequencyChanged: (v) {
+                Settings.instance.setAlertFrequency(v);
+              },
+              onHapticStrengthChanged: (v) {
+                Settings.instance.setHapticStrength(v);
+                _vm.applyA11yPrefs();
+              },
+              onSosTriggerChanged: (v) {
+                Settings.instance.setSosTrigger(v);
+                _applySosTriggerListener();
+                if (mounted) setState(() {});
+              },
+              onDominantHandChanged: (v) {
+                Settings.instance.setDominantHand(v);
+                if (mounted) setState(() {});
+              },
+              onReplayTutorial: _openGestureTutorial,
+              onReadText: () {
+                if (!_isCameraReady) {
+                  _vm.tts.say(
+                    S.get('ocr_camera_not_ready'),
+                    SpeechPriority.warning,
+                    pan: 0.0,
+                  );
+                  _vm.earcon.play(Earcon.fail);
+                  HapticService.vibrate(const [0, 100, 50, 100]);
+                  return;
+                }
+                _wantOcr = true;
+                _ocrStartedAt = DateTime.now();
                 _vm.tts.say(
-                  S.get('ocr_camera_not_ready'),
-                  SpeechPriority.warning,
+                  S.get('ocr_reading'),
+                  SpeechPriority.info,
                   pan: 0.0,
                 );
-                _vm.earcon.play(Earcon.fail);
-                HapticService.vibrate(const [0, 100, 50, 100]);
-                return;
-              }
-              _wantOcr = true;
-              _ocrStartedAt = DateTime.now();
-              _vm.tts.say(S.get('ocr_reading'), SpeechPriority.info, pan: 0.0);
-            },
-            onCalibrationTap: () {
-              _startCalibration();
-            },
-            onEditSosContact: () => _showSosContactDialog(),
-            onScanLeft: () =>
-                _vm.tts.say(S.get('scan_left'), SpeechPriority.info, pan: -1.0),
-            onScanCenter: () => _vm.tts.say(
-              S.get('scan_forward'),
-              SpeechPriority.info,
-              pan: 0.0,
+              },
+              onCalibrationTap: () {
+                _startCalibration();
+              },
+              onEditSosContact: () => _showSosContactDialog(),
+              onScanLeft: () => _vm.tts.say(
+                S.get('scan_left'),
+                SpeechPriority.info,
+                pan: -1.0,
+              ),
+              onScanCenter: () => _vm.tts.say(
+                S.get('scan_forward'),
+                SpeechPriority.info,
+                pan: 0.0,
+              ),
+              onScanRight: () => _vm.tts.say(
+                S.get('scan_right'),
+                SpeechPriority.info,
+                pan: 1.0,
+              ),
+              onVoiceWarningTest: () => _vm.tts.say(
+                S.get('test_alert_warning'),
+                SpeechPriority.warning,
+                pan: -1.0,
+              ),
+              onVoiceCriticalTest: () => _vm.tts.say(
+                S.get('test_alert_critical'),
+                SpeechPriority.critical,
+                pan: 0.0,
+              ),
+              onPlayEarcon: (earcon) => _vm.earcon.play(earcon),
+              patternFn: (dist, pos) => [
+                0,
+                dist == 'very close' ? 200 : 120,
+                80,
+                dist == 'very close' ? 200 : 120,
+              ],
+              intensFn: (dist, len) =>
+                  List.filled(len, dist == 'very close' ? 255 : 180),
+              vibrateFn: (pattern, {intensities}) =>
+                  HapticService.vibrate(pattern, intensities: intensities),
+              onShowSettingsQr: _openSettingsQrExport,
+              onScanSettingsQr: _openSettingsQrImport,
             ),
-            onScanRight: () =>
-                _vm.tts.say(S.get('scan_right'), SpeechPriority.info, pan: 1.0),
-            onVoiceWarningTest: () => _vm.tts.say(
-              S.get('test_alert_warning'),
-              SpeechPriority.warning,
-              pan: -1.0,
-            ),
-            onVoiceCriticalTest: () => _vm.tts.say(
-              S.get('test_alert_critical'),
-              SpeechPriority.critical,
-              pan: 0.0,
-            ),
-            onPlayEarcon: (earcon) => _vm.earcon.play(earcon),
-            patternFn: (dist, pos) => [
-              0,
-              dist == 'very close' ? 200 : 120,
-              80,
-              dist == 'very close' ? 200 : 120,
-            ],
-            intensFn: (dist, len) =>
-                List.filled(len, dist == 'very close' ? 255 : 180),
-            vibrateFn: (pattern, {intensities}) =>
-                HapticService.vibrate(pattern, intensities: intensities),
-            onShowSettingsQr: _openSettingsQrExport,
-            onScanSettingsQr: _openSettingsQrImport,
           ),
         ),
       ),
@@ -3324,12 +3508,12 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       await ctrl.dispose();
     } catch (_) {}
     if (!mounted) {
-      _controller = null;
+      cameraController = null;
       _isCameraReady = false;
       return;
     }
     setState(() {
-      _controller = null;
+      cameraController = null;
       _isCameraReady = false;
     });
   }
@@ -3458,6 +3642,9 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         orientationValid:
             !_vm.orientation.isRollExcessive &&
             _vm.orientation.state == DevicePitch.optimal,
+        freshGeometry: _observations.hasFreshObservation(
+          ObservationSource.geometry,
+        ),
       );
 
   void _refreshInspectionScene(DateTime now) {
@@ -3513,12 +3700,47 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _exitingInspection = true;
     _cameraPermissionTimer?.cancel();
     _cameraInitRetryTimer?.cancel();
-    _yoloRetryTimer?.cancel();
     // Retire the camera generation before the route's closing animation.
     // The existing dispose path closes native services and the controller.
     onBackgroundEntered();
     _isCameraReady = false;
     Navigator.of(context).pop();
+  }
+
+  Widget _trackOverlay() => ValueListenableBuilder<List<Track>>(
+    valueListenable: _vm.tracksNotifier,
+    builder: (_, tracks, __) => CustomPaint(
+      painter: TrackPainter(tracks: tracks, imgW: _imgW, imgH: _imgH),
+    ),
+  );
+
+  Widget _replayPreview(Uint8List preview, SimulationSequence sequence) {
+    final turns = sequence.rotation ~/ 90;
+    final aspect = turns.isOdd
+        ? sequence.height / sequence.width
+        : sequence.width / sequence.height;
+    return Center(
+      child: AspectRatio(
+        aspectRatio: aspect,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Transform.flip(
+              flipX: sequence.mirrored,
+              child: RotatedBox(
+                quarterTurns: turns,
+                child: Image.memory(
+                  preview,
+                  fit: BoxFit.fill,
+                  gaplessPlayback: true,
+                ),
+              ),
+            ),
+            _trackOverlay(),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -3577,11 +3799,12 @@ class _AiCameraScreenState extends State<AiCameraScreen>
                   children: [
                     ExcludeSemantics(
                       child: StatusPanel(
-                        statusLine: _vm.statusLine,
+                        statusLine: ready
+                            ? _inspectionStatus.summary
+                            : _vm.statusLine,
                         tracksNotifier: _vm.tracksNotifier,
                         imgW: _imgW,
                         imgH: _imgH,
-                        viewportAspect: MediaQuery.sizeOf(context).aspectRatio,
                         mode: _vm.mode,
                       ),
                     ),
@@ -3645,31 +3868,16 @@ class _AiCameraScreenState extends State<AiCameraScreen>
                     }
                   : null,
               child: ExcludeSemantics(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (ready) CameraPreview(ctrl),
-                    if (widget.simulation?.preview case final preview?)
-                      Image.memory(
-                        preview,
-                        fit: BoxFit.contain,
-                        gaplessPlayback: true,
-                      ),
-                    Positioned.fill(
-                      child: ValueListenableBuilder<List<Track>>(
-                        valueListenable: _vm.tracksNotifier,
-                        builder: (_, tracks, __) => CustomPaint(
-                          painter: TrackPainter(
-                            tracks: tracks,
-                            imgW: _imgW,
-                            imgH: _imgH,
-                            previewSize: ctrl?.value.previewSize,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                child: switch (widget.simulation) {
+                  final session? when session.preview != null => _replayPreview(
+                    session.preview!,
+                    session.sequence,
+                  ),
+                  _ when ready => Center(
+                    child: CameraPreview(ctrl, child: _trackOverlay()),
+                  ),
+                  _ => const SizedBox.expand(),
+                },
               ),
             ),
           ),

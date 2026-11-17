@@ -15,6 +15,7 @@ class SpeechJob {
   final DateTime expiresAt;
   final bool skipHaptic;
   final int? deliverySubmittedAtUs;
+  final bool Function()? isRelevant;
 
   SpeechJob(
     this.text,
@@ -28,6 +29,7 @@ class SpeechJob {
     DateTime? expiresAt,
     this.skipHaptic = false,
     this.deliverySubmittedAtUs,
+    this.isRelevant,
   }) : enqueuedAt = enqueuedAt ?? DateTime.now(),
        expiresAt =
            expiresAt ??
@@ -37,5 +39,6 @@ class SpeechJob {
                  : const Duration(seconds: 5),
            );
 
-  bool isExpiredAt(DateTime now) => now.isAfter(expiresAt);
+  bool isExpiredAt(DateTime now) =>
+      now.isAfter(expiresAt) || !(isRelevant?.call() ?? true);
 }

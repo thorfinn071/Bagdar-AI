@@ -84,6 +84,12 @@ void main() {
         reasonCode: 'yolo_reload_failed',
         now: t0,
       );
+      health.note(
+        component: CoreComponent.genericGeometry,
+        state: ComponentState.available,
+        reasonCode: 'fresh_geometry',
+        now: t0,
+      );
       final snap = health.snapshot(t0);
       expect(
         snap.capability(CoreCapability.mobilityVision),
@@ -93,7 +99,7 @@ void main() {
         snap.capability(CoreCapability.movingThreatAwareness),
         ComponentState.unavailable,
       );
-      expect(snap.runState, CoreRunState.operational);
+      expect(snap.runState, CoreRunState.degraded);
     });
 
     test('geometry unavailable degrades generic and surface capabilities', () {

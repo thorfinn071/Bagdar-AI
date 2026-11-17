@@ -1,0 +1,25 @@
+{
+  "passes": {
+    "empty_corridor": {
+      "start_ns": 1500474375,
+      "end_ns": 2534134375,
+      "target_id": null,
+      "support_review": {
+        "lidar_motion": [
+          {"first_frame": 67, "last_frame": 74, "source_id": "left_wall"}
+        ]
+      }
+    },
+    "20_cm_box_new": {
+      "start_ns": 4218041542,
+      "end_ns": 4401434417,
+      "target_id": "box",
+      "control_ns": null,
+      "support_review": {
+        "lidar_camera": [
+          {"first_frame": 255, "last_frame": 258, "source_id": "box"}
+        ]
+      }
+    }
+  }
+}

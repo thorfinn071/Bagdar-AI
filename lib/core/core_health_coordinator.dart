@@ -37,6 +37,8 @@ class CoreHealthCoordinator {
 
   List<HealthTransition> get transitionLog => List.unmodifiable(_log);
 
+  ComponentHealth? component(CoreComponent component) => _components[component];
+
   void note({
     required CoreComponent component,
     required ComponentState state,
@@ -108,8 +110,8 @@ class CoreHealthCoordinator {
     return out;
   }
 
-  void resetSession(DateTime now) {
-    _components.clear();
+  void resetSession(DateTime now, {Set<CoreComponent> preserve = const {}}) {
+    _components.removeWhere((component, _) => !preserve.contains(component));
     _pending.clear();
     _operationalAnnounced = false;
     _lastAnnounceKey = null;
@@ -234,6 +236,8 @@ class CoreHealthCoordinator {
           CoreCapability.movingThreatAwareness,
         };
       case CoreComponent.genericGeometry:
+      case CoreComponent.relativeDepth:
+      case CoreComponent.metricDepth:
         return {
           CoreCapability.genericObstacleAwareness,
           CoreCapability.surfaceHazards,
@@ -242,6 +246,7 @@ class CoreHealthCoordinator {
       case CoreComponent.movingThreats:
         return {CoreCapability.movingThreatAwareness};
       case CoreComponent.alertAudio:
+      case CoreComponent.alertEarcon:
       case CoreComponent.haptics:
         return {
           CoreCapability.mobilityVision,
@@ -371,13 +376,16 @@ class CoreHealthCoordinator {
         ComponentState.initializing;
     final haptics =
         components[CoreComponent.haptics]?.state ?? ComponentState.initializing;
+    final earcon = components[CoreComponent.alertEarcon];
     final hasOutput =
         audio == ComponentState.available ||
         haptics == ComponentState.available ||
         audio == ComponentState.degraded ||
-        haptics == ComponentState.degraded;
+        haptics == ComponentState.degraded ||
+        (earcon?.isUsable ?? false);
     if (audio == ComponentState.initializing &&
-        haptics == ComponentState.initializing) {
+        haptics == ComponentState.initializing &&
+        !hasOutput) {
       return (state: CoreRunState.starting, reason: 'output_initializing');
     }
     if (!hasOutput) {
@@ -394,13 +402,32 @@ class CoreHealthCoordinator {
       return (state: CoreRunState.recovering, reason: 'recovering');
     }
 
+    final detection = [
+      for (final component in [
+        CoreComponent.genericGeometry,
+        CoreComponent.semanticObjects,
+        CoreComponent.relativeDepth,
+      ])
+        if (components[component] case final health?) health.state,
+    ];
+    if (components.containsKey(CoreComponent.semanticObjects) &&
+        detection.every((state) => state == ComponentState.unavailable) &&
+        components[CoreComponent.metricDepth]?.isUsable != true) {
+      return (
+        state: CoreRunState.unavailable,
+        reason: 'perception_unavailable',
+      );
+    }
     if (vision == ComponentState.degraded ||
         caps[CoreCapability.genericObstacleAwareness] ==
             ComponentState.degraded ||
         caps[CoreCapability.genericObstacleAwareness] ==
             ComponentState.unavailable ||
         audio == ComponentState.unavailable ||
+        audio == ComponentState.degraded ||
         haptics == ComponentState.unavailable ||
+        haptics == ComponentState.degraded ||
+        detection.any((state) => state != ComponentState.available) ||
         fall == ComponentState.degraded) {
       final reason = audio == ComponentState.unavailable
           ? 'alert_audio_unavailable'
@@ -408,7 +435,7 @@ class CoreHealthCoordinator {
           ? 'haptics_unavailable'
           : vision == ComponentState.degraded
           ? 'camera_degraded'
-          : 'geometry_degraded';
+          : 'perception_limited';
       return (state: CoreRunState.degraded, reason: reason);
     }
 

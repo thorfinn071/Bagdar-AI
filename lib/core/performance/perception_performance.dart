@@ -5,25 +5,39 @@ import 'dart:math' as math;
 /// The epoch anchor preserves existing frame identity; age uses elapsed time.
 class CallbackFrameTiming {
   final int callbackTimestampUs;
-  final Stopwatch _elapsed = Stopwatch()..start();
-  final int Function()? _testAge;
-  final int _initialAgeUs;
+  final int? receivedUs;
+  final int? captureTimestampUs;
+  final int Function() _ageUs;
 
   CallbackFrameTiming(this.callbackTimestampUs)
-    : _testAge = null,
-      _initialAgeUs = 0;
+    : receivedUs = null,
+      captureTimestampUs = null,
+      _ageUs = _stopwatchAge(0);
 
   /// Explicitly timestamped sources, including replay, retain capture age.
   CallbackFrameTiming.withInitialAge(this.callbackTimestampUs, int initialAgeUs)
-    : _testAge = null,
-      _initialAgeUs = initialAgeUs;
+    : receivedUs = null,
+      captureTimestampUs = callbackTimestampUs,
+      _ageUs = _stopwatchAge(initialAgeUs);
 
-  CallbackFrameTiming.forTesting(this.callbackTimestampUs, int Function() age)
-    : _testAge = age,
-      _initialAgeUs = 0;
+  CallbackFrameTiming.forTesting(this.callbackTimestampUs, this._ageUs)
+    : receivedUs = null,
+      captureTimestampUs = null;
 
-  int get ageUs =>
-      _testAge?.call() ?? _initialAgeUs + _elapsed.elapsedMicroseconds;
+  CallbackFrameTiming.onClock({
+    required this.callbackTimestampUs,
+    required int this.receivedUs,
+    required int Function() nowUs,
+    this.captureTimestampUs,
+    int captureAgeAtReceiptUs = 0,
+  }) : _ageUs = (() => nowUs() - receivedUs + captureAgeAtReceiptUs);
+
+  static int Function() _stopwatchAge(int initialAgeUs) {
+    final elapsed = Stopwatch()..start();
+    return () => initialAgeUs + elapsed.elapsedMicroseconds;
+  }
+
+  int get ageUs => _ageUs();
   int get producedAtUs => callbackTimestampUs + ageUs;
 }
 

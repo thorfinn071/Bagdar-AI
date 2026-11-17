@@ -219,13 +219,6 @@ const double kApproachingLabelThreatMaxDistM = 15.0;
 
 const Duration kStaticObjectCooldown = Duration(seconds: 10);
 
-const Duration kClearAnnounceDuration = Duration(milliseconds: 1200);
-
-const Duration kEmptyConfirmDuration = Duration(milliseconds: 2500);
-const Duration kEmptyConfirmDurationCane = Duration(seconds: 4);
-
-const Duration kPostCriticalClearDelay = Duration(seconds: 5);
-
 const Duration kVibrateCooldown = Duration(milliseconds: 1500);
 
 const Duration kCaneVibrateCooldown = Duration(milliseconds: 150);
@@ -251,7 +244,6 @@ const List<int> kHapticCriticalAlertIntensities = [0, 255, 0, 255, 0, 255];
 const List<int> kHapticVcLeft = [0, 80, 40, 200, 60, 200];
 const List<int> kHapticVcCenter = [0, 200, 40, 80, 40, 200];
 const List<int> kHapticVcRight = [0, 200, 40, 200, 60, 80];
-const List<int> kHapticPathClear = [0, 60, 60, 60, 60, 60];
 
 const double kGuideMinCenterThreat = 2.5;
 

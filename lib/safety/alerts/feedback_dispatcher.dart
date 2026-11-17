@@ -57,36 +57,60 @@ class FeedbackDispatcher {
     required FeedbackOutputPort output,
     required DateTime now,
     bool riskIncreased = false,
+    DateTime Function()? clock,
+    bool Function()? isCurrent,
   }) async {
-    if (command.isExpiredAt(now)) {
-      return FeedbackDispatchResult(
-        speechDelivered: false,
-        earconDelivered: false,
-        hapticDelivered: false,
-        fallbackUsed: false,
-        dropped: true,
-        reason: 'expired_before_dispatch',
-        healthSnapshot: healthCoordinator.snapshot(now),
-      );
-    }
+    DateTime currentTime() => clock?.call() ?? now;
+    bool stillCurrent() => isCurrent?.call() ?? true;
 
     var speechDelivered = false;
+    var hapticDelivered = false;
+    var earconDelivered = false;
+    FeedbackDispatchResult result(DateTime at, String reason) =>
+        FeedbackDispatchResult(
+          speechDelivered: speechDelivered,
+          earconDelivered: earconDelivered,
+          hapticDelivered: hapticDelivered,
+          fallbackUsed: !speechDelivered && hapticDelivered,
+          dropped: !speechDelivered && !earconDelivered && !hapticDelivered,
+          reason: reason,
+          healthSnapshot: healthCoordinator.snapshot(at),
+        );
+
+    var at = currentTime();
+    if (!stillCurrent()) {
+      return result(at, 'superseded_before_dispatch');
+    }
+    if (command.isExpiredAt(at)) {
+      return result(at, 'expired_before_dispatch');
+    }
+
     final delivery = _delivery;
     final dispatchAtUs = delivery.nowUs;
     delivery.count('feedbackCommands');
     if (output.ttsAvailable) {
       speechDelivered = await output.speak(command);
     }
+    at = currentTime();
+    if (!stillCurrent()) return result(at, 'superseded_after_speech_request');
+    if (command.isExpiredAt(at)) {
+      return result(at, 'expired_after_speech_request');
+    }
     final ttsHealthy = output.ttsAvailable && speechDelivered;
-    healthCoordinator.note(
-      component: CoreComponent.alertAudio,
-      state: ttsHealthy ? ComponentState.available : ComponentState.unavailable,
-      reasonCode: ttsHealthy
-          ? 'feedback_speech_delivered'
-          : 'tts_unavailable_feedback_fallback',
-      now: now,
-      announce: false,
-    );
+    if (!ttsHealthy ||
+        healthCoordinator.component(CoreComponent.alertAudio) == null) {
+      healthCoordinator.note(
+        component: CoreComponent.alertAudio,
+        state: ttsHealthy
+            ? ComponentState.degraded
+            : ComponentState.unavailable,
+        reasonCode: ttsHealthy
+            ? 'tts_request_accepted'
+            : 'tts_unavailable_feedback_fallback',
+        now: at,
+        announce: false,
+      );
+    }
 
     final effectiveHaptic =
         !ttsHealthy && command.hapticPattern == FeedbackHapticPattern.none
@@ -96,11 +120,10 @@ class FeedbackDispatcher {
         : command.hapticPattern;
     final hapticDecision = hapticPolicy.decide(
       effectiveHaptic,
-      now: now,
+      now: at,
       device: output.hapticCapabilities,
       riskIncreased: riskIncreased,
     );
-    var hapticDelivered = false;
     final hapticAttempted =
         output.hapticAvailable && hapticDecision.cue != null;
     if (hapticAttempted) {
@@ -118,9 +141,14 @@ class FeedbackDispatcher {
       );
       delivery.record('dispatchToHapticReply', delivery.nowUs - dispatchAtUs);
     }
+    at = currentTime();
+    if (!stillCurrent()) return result(at, 'superseded_after_haptic_request');
+    if (command.isExpiredAt(at)) {
+      return result(at, 'expired_after_haptic_request');
+    }
     if (effectiveHaptic != FeedbackHapticPattern.none) {
       final previous = healthCoordinator
-          .snapshot(now)
+          .snapshot(at)
           .components[CoreComponent.haptics];
       final failed = hapticAttempted && !hapticDelivered;
       final retainFailure =
@@ -129,11 +157,13 @@ class FeedbackDispatcher {
           previous?.state == ComponentState.unavailable;
       healthCoordinator.note(
         component: CoreComponent.haptics,
-        state: output.hapticAvailable && !failed && !retainFailure
+        state: !output.hapticAvailable || failed || retainFailure
+            ? ComponentState.unavailable
+            : hapticDelivered
             ? ComponentState.available
-            : ComponentState.unavailable,
+            : previous?.state ?? ComponentState.degraded,
         reasonCode: hapticDelivered
-            ? 'feedback_haptic_delivered'
+            ? 'haptic_request_accepted'
             : failed
             ? 'haptic_platform_failed'
             : retainFailure
@@ -141,30 +171,37 @@ class FeedbackDispatcher {
             : output.hapticAvailable
             ? 'haptic_policy_suppressed'
             : 'haptic_fallback_unavailable',
-        now: now,
+        now: at,
         announce: false,
       );
     }
 
-    var earconDelivered = false;
     if (command.earcon != FeedbackEarcon.none && output.earconAvailable) {
       earconDelivered = await output.playEarcon(command.earcon);
+      if (stillCurrent() && !command.isExpiredAt(currentTime())) {
+        healthCoordinator.note(
+          component: CoreComponent.alertEarcon,
+          state: earconDelivered
+              ? ComponentState.available
+              : ComponentState.unavailable,
+          reasonCode: earconDelivered
+              ? 'earcon_request_accepted'
+              : 'earcon_play_failed',
+          now: currentTime(),
+          announce: false,
+        );
+      }
     }
 
     final fallbackUsed = !ttsHealthy && hapticDelivered;
     final noOutput = !speechDelivered && !hapticDelivered && !earconDelivered;
-    return FeedbackDispatchResult(
-      speechDelivered: speechDelivered,
-      earconDelivered: earconDelivered,
-      hapticDelivered: hapticDelivered,
-      fallbackUsed: fallbackUsed,
-      dropped: noOutput,
-      reason: noOutput
+    return result(
+      currentTime(),
+      noOutput
           ? 'no_feedback_output_available'
           : fallbackUsed
           ? 'tts_unavailable_haptic_fallback'
           : 'delivered',
-      healthSnapshot: healthCoordinator.snapshot(now),
     );
   }
 }

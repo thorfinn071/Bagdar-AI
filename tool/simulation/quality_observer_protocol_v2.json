@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 2,
+  "experimentId": "bagdar-quality-observer-v2",
+  "scope": "Independent procedural optical charts, not physical camera or navigation truth",
+  "promotionAllowed": false,
+  "sizes": [[160, 240], [320, 480]],
+  "contrasts": [0.35, 1.0],
+  "splits": {
+    "development": {"families": ["sparse-cubic-strokes", "rotated-solid-panels", "radial-spokes"], "seeds": [2818101, 2818102]},
+    "holdout": {"families": ["sparse-sine-strokes", "elliptic-annuli", "offset-chevron-bands"], "seeds": [9828701, 9828702]}
+  },
+  "conditions": [
+    {"id": "sharp"},
+    {"id": "defocus-3", "blur": 3},
+    {"id": "defocus-6", "blur": 6},
+    {"id": "motion-h17", "motion": 17, "direction": "horizontal"},
+    {"id": "motion-v17", "motion": 17, "direction": "vertical"},
+    {"id": "motion-d17", "motion": 17, "direction": "diagonal"},
+    {"id": "white-8", "noise": "white", "sigma": 8},
+    {"id": "defocus-6-white-8", "blur": 6, "noise": "white", "sigma": 8, "pairedWith": "defocus-6"},
+    {"id": "shot-96", "noise": "shot", "peak": 96},
+    {"id": "defocus-6-shot-96", "blur": 6, "noise": "shot", "peak": 96, "pairedWith": "defocus-6"},
+    {"id": "correlated-s1", "noise": "correlated", "scale": 1, "sigma": 8},
+    {"id": "defocus-6-correlated-s1", "blur": 6, "noise": "correlated", "scale": 1, "sigma": 8, "pairedWith": "defocus-6"},
+    {"id": "correlated-s3", "noise": "correlated", "scale": 3, "sigma": 8},
+    {"id": "defocus-6-correlated-s3", "blur": 6, "noise": "correlated", "scale": 3, "sigma": 8, "pairedWith": "defocus-6"},
+    {"id": "correlated-s7", "noise": "correlated", "scale": 7, "sigma": 8},
+    {"id": "defocus-6-correlated-s7", "blur": 6, "noise": "correlated", "scale": 7, "sigma": 8, "pairedWith": "defocus-6"},
+    {"id": "motion-h17-correlated-s3", "motion": 17, "direction": "horizontal", "noise": "correlated", "scale": 3, "sigma": 8, "pairedWith": "motion-h17"},
+    {"id": "motion-v17-correlated-s3", "motion": 17, "direction": "vertical", "noise": "correlated", "scale": 3, "sigma": 8, "pairedWith": "motion-v17"},
+    {"id": "motion-d17-correlated-s3", "motion": 17, "direction": "diagonal", "noise": "correlated", "scale": 3, "sigma": 8, "pairedWith": "motion-d17"},
+    {"id": "dark-defocus-6-white-8", "blur": 6, "noise": "white", "sigma": 8, "gain": 0.15}
+  ],
+  "phaseCells": [7, 8, 11],
+  "phaseOffsets": [0, 1, 2, 3, 4, 5, 6, 7],
+  "diagnosticSeed": 4828871,
+  "screening": {"maximumStructuredPerSevereNoisyCondition": 0, "minimumSharpStructuredFraction": 0.75, "maximumDesktopP95Us320x480": 25000},
+  "candidatePolicy": "Freeze before holdout generation; evaluate once, no holdout tuning; production admission unchanged"
+}

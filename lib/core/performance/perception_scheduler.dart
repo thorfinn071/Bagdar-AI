@@ -1,5 +1,7 @@
 import 'perception_performance.dart';
 
+const perceptionResultDeadline = Duration(seconds: 2);
+
 enum PerceptionLane { yolo, depth }
 
 /// Immutable identity of a camera callback; does not retain pixel buffers.
@@ -10,6 +12,9 @@ class PerceptionFrameIdentity {
   final int height;
   final int rotationDegrees;
   final bool mirrored;
+  final int transformRevision;
+  final int yoloBackendRevision;
+  final int depthBackendRevision;
   final CallbackFrameTiming timing;
 
   const PerceptionFrameIdentity({
@@ -20,6 +25,9 @@ class PerceptionFrameIdentity {
     required this.rotationDegrees,
     required this.mirrored,
     required this.timing,
+    this.transformRevision = 0,
+    this.yoloBackendRevision = 0,
+    this.depthBackendRevision = 0,
   });
 }
 
@@ -44,7 +52,7 @@ class PerceptionScheduler {
   PerceptionLane? _lastStarted;
   bool _enabled = false;
 
-  PerceptionScheduler({this.maximumAge = const Duration(seconds: 2)}) {
+  PerceptionScheduler({this.maximumAge = perceptionResultDeadline}) {
     if (maximumAge <= Duration.zero) {
       throw ArgumentError.value(maximumAge, 'maximumAge');
     }
@@ -106,6 +114,10 @@ class PerceptionScheduler {
     required int height,
     required int rotationDegrees,
     required bool mirrored,
+    int transformRevision = 0,
+    int yoloBackendRevision = 0,
+    int depthBackendRevision = 0,
+    bool checkAge = true,
   }) {
     if (!_enabled ||
         generation != _generation ||
@@ -113,15 +125,25 @@ class PerceptionScheduler {
         !identical(_active[ticket.lane], ticket)) {
       return 'session_or_ownership_mismatch';
     }
-    final age = ticket.frame.timing.ageUs;
-    if (age < 0) return 'clock_mismatch';
-    if (age > maximumAge.inMicroseconds) return 'stale_result';
-    if (width != ticket.frame.width ||
+    if (checkAge) {
+      final age = ticket.frame.timing.ageUs;
+      if (age < 0) return 'clock_mismatch';
+      if (age > maximumAge.inMicroseconds) return 'stale_result';
+    }
+    if (transformRevision != ticket.frame.transformRevision ||
+        width != ticket.frame.width ||
         height != ticket.frame.height ||
         rotationDegrees != ticket.frame.rotationDegrees ||
         mirrored != ticket.frame.mirrored) {
       return 'transform_mismatch';
     }
+    final backendMatches = switch (ticket.lane) {
+      PerceptionLane.yolo =>
+        ticket.frame.yoloBackendRevision == yoloBackendRevision,
+      PerceptionLane.depth =>
+        ticket.frame.depthBackendRevision == depthBackendRevision,
+    };
+    if (!backendMatches) return 'backend_mismatch';
     return null;
   }
 

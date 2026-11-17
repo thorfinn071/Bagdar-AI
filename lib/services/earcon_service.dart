@@ -9,7 +9,6 @@ import '../safety/alerts/feedback_command.dart';
 enum Earcon {
   objectAppeared,
   objectLeft,
-  pathClear,
   approaching,
   modeStreet,
   modeCane,
@@ -106,23 +105,30 @@ class EarconService {
     }
   }
 
+  int _playbackGeneration = 0;
+
   Future<void> play(Earcon earcon, {double pan = 0.0, double? volume}) async {
-    if (!_ready || !_enabled) return;
+    await _play(earcon, pan: pan, volume: volume);
+  }
+
+  Future<bool> _play(Earcon earcon, {double pan = 0.0, double? volume}) async {
+    if (!_ready || !_enabled) return false;
+    final generation = _playbackGeneration;
     final now = DateTime.now();
     final lastAt = _lastPlayedAt[earcon];
     if (lastAt != null && now.difference(lastAt) < _kPerEarconCooldown) {
-      return;
+      return false;
     }
     final isHighPriority = _kHighPriorityEarcons.contains(earcon);
     if (!_kThrottleExempt.contains(earcon)) {
       if (isHighPriority) {
         if (now.difference(_lastHighPriorityPlayedAt) <
             _kGlobalEarconCooldown) {
-          return;
+          return false;
         }
       } else {
         if (now.difference(_lastAnyPlayedAt) < _kGlobalEarconCooldown) {
-          return;
+          return false;
         }
       }
     }
@@ -132,7 +138,7 @@ class EarconService {
       _lastHighPriorityPlayedAt = now;
     }
     final player = _players[earcon];
-    if (player == null) return;
+    if (player == null) return false;
     try {
       if (player.state == PlayerState.disposed ||
           player.state == PlayerState.completed) {
@@ -144,9 +150,12 @@ class EarconService {
       await player.setVolume(effectiveVolume);
       await player.setBalance(pan.clamp(-1.0, 1.0));
       await player.seek(Duration.zero);
+      if (generation != _playbackGeneration) return false;
       await player.resume();
+      return generation == _playbackGeneration;
     } catch (e) {
       debugPrint('EarconService.play error: $e');
+      return false;
     }
   }
 
@@ -158,13 +167,13 @@ class EarconService {
       FeedbackEarcon.confirmation => Earcon.success,
       FeedbackEarcon.none => throw StateError('handled above'),
     };
-    await play(earcon);
-    return true;
+    return _play(earcon);
   }
 
   void setEnabled(bool v) => _enabled = v;
 
   Future<void> stopAll() async {
+    _playbackGeneration++;
     for (final player in _players.values) {
       try {
         await player.stop();
@@ -173,6 +182,7 @@ class EarconService {
   }
 
   void dispose() {
+    _playbackGeneration++;
     for (final p in _players.values) {
       try {
         p.dispose();
@@ -187,8 +197,6 @@ class EarconService {
         return _buildWav(_noiseClick(22, 0.40, lpAlpha: 0.18));
       case Earcon.objectLeft:
         return _buildWav(_noiseSweep(70, 0.35, lpStart: 0.30, lpEnd: 0.10));
-      case Earcon.pathClear:
-        return _buildWav(_singleTone(873, 90, 0.40));
       case Earcon.approaching:
         return _buildWav(_doubleBeep(217, 45, 35, 0.55));
       case Earcon.modeStreet:

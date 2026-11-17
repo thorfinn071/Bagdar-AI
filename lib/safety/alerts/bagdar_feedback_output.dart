@@ -63,9 +63,11 @@ class BagdarFeedbackOutput implements FeedbackOutputPort {
 
   @override
   Future<void> interruptCurrent() async {
-    await tts.stop();
-    await earcon.stopAll();
-    await HapticService.cancel();
+    await Future.wait<void>([
+      tts.stop(),
+      earcon.stopAll(),
+      HapticService.cancel(),
+    ]);
   }
 
   @override

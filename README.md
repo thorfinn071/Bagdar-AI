@@ -1,131 +1,136 @@
 # Bagdar
 
-Bagdar is an Android project exploring how on-device computer vision, speech
-and vibration can help people with visual impairments understand their immediate
-surroundings. It is built with Flutter and native Android components.
+**On-device vision, speech and touch for more accessible surroundings.**
 
-**Status:** development prototype. The current app focuses on guided training
-and stationary camera inspection. Walking assistance is a longer-term goal.
+Bagdar is a student-led assistive technology project for people who are blind or
+have low vision. It explores how a smartphone can turn camera observations into
+spoken information and vibration, while making the limits of those observations
+clear to the person using it.
 
-## Features
+Created by **Nurmukhamed Sabit**, the project brings together mobile development,
+computer vision, accessible interaction and experimental research. Its long-term
+goal is to support greater independence in everyday environments. The current
+Android prototype focuses on guided training and **stationary scene inspection**.
 
-- **Guided onboarding:** language and assistance-mode selection, feedback setup,
-  camera-free practice, permission recovery and device checks.
-- **On-device vision:** YOLOv8n INT8 object detection and MiDaS Small relative
-  depth, with tracking and checks for stale camera results.
-- **Stationary inspection:** camera preview, possible-obstacle observations and
-  system status, with spoken and vibration feedback.
-- **Language and voice support:** Russian, Kazakh and English interface text,
-  opt-in spoken onboarding, and voice commands for inspection and settings.
-- **Emergency tools:** manual SOS with location handling and a countdown after
-  a suspected fall.
+## Why this project matters
+
+A useful assistive system has to do more than recognize objects. It must deliver
+information at the right time, remain understandable without relying on a screen,
+and explain when its camera or models cannot provide a reliable observation.
+
+Bagdar approaches that problem through three priorities:
+
+- **Access through an everyday device.** Camera inference runs on the phone,
+  without sending frames to a remote inference service.
+- **Language and interaction choices.** The interface includes Kazakh, Russian
+  and English, with speech, vibration, voice commands and screen-reader semantics.
+- **Trust through explicit uncertainty.** Missing detections, poor images and
+  delayed model results must remain visible limitations. They cannot establish
+  that a route is safe.
+
+These are design goals under evaluation. Improved mobility, fewer collisions and
+benefit to users have not yet been established through user studies.
+
+## The prototype experience
+
+The first interaction is guided onboarding: choose a language, configure feedback,
+practise without the camera, and work through permissions and device checks.
+Stationary inspection then combines a camera view with possible-obstacle
+observations and an accessible explanation of the system's current condition.
+
+| Area | Implemented work |
+| --- | --- |
+| Scene understanding | On-device YOLOv8n INT8 object detection, tracking and MiDaS Small relative-depth estimation through NCNN. |
+| Feedback | Spoken messages, vibration and short audio cues, with shared priority and expiry rules for warnings. |
+| Accessible interaction | Guided practice, configurable feedback, voice commands and interface text in three languages. Speech availability depends on installed services and voices; the experimental Kazakh speech stack is incomplete. |
+| System transparency | Separate status for usable camera images, object detection, depth and feedback delivery; stale or failed sources lose their ready status. |
+| Supporting tools | Text-reading workflows, manual SOS with location handling, and a countdown after a suspected fall. Emergency delivery requires separate verification. |
+
+## Engineering beyond object detection
+
+Bagdar uses **Flutter and Dart** for the application, **Kotlin** for Android
+integration, **C/C++ and NCNN** for native processing, and **Python** for research
+tools and evaluation. Established vision models provide the perception building
+blocks; the project work connects them to accessible feedback, runtime controls
+and an evidence-based evaluation process.
+
+Several engineering problems shape the system:
+
+**A running camera does not mean every model is working.** The app tracks image
+usability, object detection and depth separately. Readiness depends on a fresh,
+usable result. Late responses from an earlier session or camera orientation are
+rejected. Native timeouts release application scheduling capacity while retaining
+ownership of unfinished model work, preventing overlapping access to that model.
+
+**Warnings compete for attention.** A shared feedback layer checks priority,
+repetition and expiry. Obstacle warnings take precedence over routine status
+messages, and queued status speech is checked again before delivery so that a
+recovered failure does not produce an obsolete warning.
+
+**Phone resources change during a session.** Scheduling accounts for battery,
+thermal state, memory pressure, motion and inference cost. Reduced sampling or a
+paused model is reflected in the reported status. Sustained performance on
+physical phones remains a separate measurement task.
+
+**Experiments need clear boundaries.** The default application, research features
+and simulation entry point are separated. Experimental spatial decisions run in
+*shadow mode*: they can be evaluated without giving the user permission to move.
+
+The [observation-readiness report](docs/bagdar-p0-3-observation-readiness-2026-11-17.md)
+documents the latest changes and regression evidence.
+
+## Research and measured results
+
+The research process uses predefined criteria, development and held-out inputs,
+versioned protocols, and source and data hashes. Failed candidates and failed
+runs are preserved alongside successful results. The examples below are dated
+experiments on their recorded source versions, rather than performance claims
+for every subsequent version of the app.
+
+| Investigation | Recorded result | What it established |
+| --- | --- | --- |
+| [Five-minute streamed continuity](docs/continuity-v2-evaluation-2026-10-29.md) | An Android emulator delivered **4,881/4,881** frame identities across a long episode and five reopens. Every disposal ended with zero active callbacks, pending reads and replay-buffer bytes. | The declared software continuity checks passed. Intermediate frames could still arrive late; detection usefulness and physical-phone performance remained open. |
+| [Replay freshness diagnosis](docs/laptop-freshness-evaluation-2026-10-29.md) | A later, separate comparison recorded long-stream completion lag of **60.385 s** for the baseline and **41.405 s** for the revised run. Both failed the existing limits. | The lower lag did not establish fresh perception or a repeatable performance gain; host load was uncontrolled. The failure criteria were retained. |
+| [Image-quality observer v2](docs/quality-observer-v2-evaluation-2026-10-28.md) | **1,360 generated images**, including a 480-image holdout. Sharp-structure coverage was **16/24**, below the predefined 75% requirement. | The candidate was rejected and kept out of production. Improvements on one noise condition did not resolve directional-blur failures. These images are optical variants, not independent physical scenes. |
+| [Independent spatial holdout](docs/volume-holdout-evaluation-2026-10-10.md) | On **84 synthetic frames**, the evaluated runtime stopped on **50/50 hazardous frames**, but also on **34/34 passable frames**. | The usefulness gate failed. Avoiding hazardous continuation alone did not demonstrate a usable guidance system; insufficient observed space remained a blocker. |
+
+The next study examines **when an obstacle-warning system should abstain from a
+decision**. Its planned offline comparison uses recorded RGB and metric depth,
+independent route annotations, and rooms held out from development. It measures
+false warning episodes, timely obstacle warnings and the proportion of time the
+system can make a decision. The [research plan](docs/bagdar-obstacle-warning-research-plan.md),
+[test scenarios](docs/bagdar-obstacle-warning-test-scenarios.md) and
+[working manuscript](docs/bagdar-obstacle-warning-manuscript.md) document that
+design. Development checks are recorded; the main study results are pending.
 
 ## Current scope
 
-Bagdar currently supports development and evaluation of **stationary
-inspection**. Walking guidance is disabled; experimental obstacle decisions are
-kept in `shadow` mode, where they are evaluated without authorizing movement.
-“No obstacles reported” does not establish a clear walking path, and MiDaS
-relative depth is not a distance measurement in metres. Bagdar does not replace
-a white cane, guide dog or mobility training.
+**Bagdar is a development prototype for stationary inspection. Walking guidance
+is disabled.** Experimental spatial decisions remain in shadow mode. “No
+obstacles reported” does not establish a clear walking path, and MiDaS relative
+depth does not provide distance in metres. The ordinary Flutter camera flow
+does not supply aligned metric RGB-D evidence for walking clearance.
 
-Automated tests, scene replays and Android emulator experiments support the
-project. Physical-camera, audible-output and TalkBack acceptance remain pending.
-Detection quality, false stops and sustained phone performance also need further
-validation. See the [latest evaluation](docs/quality-and-continuity-evaluation-2026-10-27.md)
-for measured results and limitations.
+Automated tests, synthetic scene replays and emulator experiments support the
+software work. Physical-camera acceptance, audible and haptic delivery,
+TalkBack use, sustained phone performance and controlled user evaluation remain
+unfinished. Bagdar does not replace a white cane, guide dog or mobility training.
 
-Camera inference runs locally. Offline speech availability depends on the
-phone's services and installed voices; the experimental Kazakh speech stack is
-incomplete. Navigation, maps and other deferred experiments are outside the
-current Core workflow. See [Core scope](docs/bagdar-core-scope.md).
+The next milestones are stationary acceptance on named Android phones, independent
+physical-scene measurements of missed obstacles and false warnings, and sustained
+latency, memory and thermal evaluation. The [RGB-D roadmap](docs/bagdar-rgbd-roadmap-2026-11-10.md)
+sets out the research path and evidence required for further progress.
 
-## Getting started
+## Explore the project
 
-Requirements:
+- [Onboarding design](docs/bagdar-onboarding-wireflow.md) — the first-use experience and guided training.
+- [Inspection status](docs/inspection-evidence-status-2026-10-19.md) — communicating observations and uncertainty.
+- [Reliability and safety audit](docs/bagdar-logic-reliability-safety-audit-2026-11-12.md) — failure analysis and priorities.
+- [Documentation index](docs/README.md) — research protocols, evaluations and design decisions.
 
-- Flutter with Dart compatible with `^3.11.1` in `pubspec.yaml`.
-- Android SDK, Java 17 and the Flutter-selected NDK.
-- An Android 11+ device (**API 30+**), with USB debugging for physical testing.
+## License and acknowledgments
 
-From the repository root in PowerShell:
-
-```powershell
-flutter doctor
-flutter pub get
-
-# Download the native NCNN runtime once.
-powershell -File tools/ncnn/download_ncnn_android.ps1
-
-flutter devices
-flutter run --flavor core
-```
-
-Add `-d <device-id>` if several devices are connected. Dependency and runtime
-downloads require internet access; the camera models are bundled in `assets/`.
-No model training or conversion is needed for a normal launch.
-
-NCNN binaries are downloaded separately. A build can succeed without the NCNN
-wrapper, so check the backend status after launch. See the
-[NCNN guide](tools/ncnn/README.md) for details. The checkout must also include
-`third_party/flutter_tts/`, which contains the required
-[local speech patch](third_party/flutter_tts/BAGDAR_PATCH.md).
-
-Complete onboarding before opening inspection. For a physical test, use the
-[stationary-device checklist](docs/stationary-device-acceptance-checklist-2026-10-27.md)
-with a sighted operator. Test external SOS actions separately; opening a message
-composer does not confirm delivery.
-
-## Development
-
-Core is the default app profile. Build a debug APK and run the developer checks:
-
-The full test suite needs the separately downloaded research fixtures. The
-restore command uses your GitHub credentials for the private research release.
-
-```powershell
-flutter build apk --debug --flavor core
-python tool/datasets/datasets.py restore
-flutter analyze --no-pub
-flutter test --no-pub --concurrency=1
-```
-
-Additional development paths:
-
-- **Research:** `flutter run --flavor research --dart-define=BAGDAR_RESEARCH=true`
-  enables the research profile; individual experiments have their own gates.
-- **Simulation:** the [simulation lab](tool/simulation/README.md) feeds synthetic
-  inputs into the app using a separate build and entry point.
-- **Core verification:** [the verifier guide](tool/verify_core.md) describes
-  aggregate replay checks and strict `-Rc` fixture requirements.
-- **Research data:** [the dataset guide](tool/datasets/README.md) describes
-  the private, versioned GitHub release and checksum-verified restoration.
-
-Builds currently use the application ID `com.example.bagdar` and debug signing,
-including the release configuration. Android is the development target; other
-platform folders do not establish supported releases.
-
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before making changes.
-
-## Next milestones
-
-1. Complete stationary camera, speech, TalkBack and lifecycle acceptance on a
-   named Android phone.
-2. Improve image-quality handling and measure missed obstacles and false stops
-   on independent physical scenes.
-3. Measure sustained latency, memory use, thermal behavior and recovery during
-   longer sessions.
-
-See the [remaining-work plan](docs/quality-and-continuity-implementation-plan-2026-10-27.md)
-for completion criteria.
-
-## Documentation
-
-- [Documentation index](docs/README.md) — plans, protocols and evaluations.
-- [Repository map](docs/repository-structure.md) — source layout and preserved evidence.
-- [Onboarding flow](docs/bagdar-onboarding-wireflow.md) — first-run training and session checks.
-- [Inspection status](docs/inspection-evidence-status-2026-10-19.md) — camera observations and clearance limits.
-
-## License
-
-[MIT](LICENSE). Bundled fonts and third-party code retain their own licenses.
+Project code is available under the [MIT License](LICENSE). Bagdar builds on
+Flutter, YOLOv8, MiDaS, NCNN and other open-source work; the pretrained models
+are third-party foundations. Model assets, bundled fonts and dependencies retain
+their respective licenses and terms.

@@ -479,8 +479,8 @@ class TrafficLightAnalyzer {
         int u, v;
 
         if (vPlane != null) {
-          final uIdx = uvY * uvRowStride + uvX;
-          final vIdx = uvY * vRowStride + uvX;
+          final uIdx = uvY * uvRowStride + uvX * uvPixelStride;
+          final vIdx = uvY * vRowStride + uvX * uvPixelStride;
           if (uIdx >= uvPlane.length || vIdx >= vPlane.length) continue;
           u = uvPlane[uIdx];
           v = vPlane[vIdx];

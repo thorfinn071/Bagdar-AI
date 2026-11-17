@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import '../../core/core_health.dart';
 import '../alerts/alert_arbiter.dart';
 import '../alerts/feedback_command.dart';
@@ -50,17 +52,21 @@ class SafetyFeedbackRuntime {
   final FeedbackDispatcher dispatcher;
   final FeedbackOutputPort output;
   final int maxTraceEntries;
+  final DateTime Function() _clock;
 
   final List<FeedbackDeliveryTrace> _traces = <FeedbackDeliveryTrace>[];
   int _deliveryGeneration = 0;
   String? _dispatchingActionId;
+  Future<void>? _interruption;
 
   SafetyFeedbackRuntime({
     required this.arbiter,
     required this.dispatcher,
     required this.output,
     this.maxTraceEntries = 128,
-  }) : assert(maxTraceEntries > 0);
+    DateTime Function()? clock,
+  }) : assert(maxTraceEntries > 0),
+       _clock = clock ?? DateTime.now;
 
   List<FeedbackDeliveryTrace> get traces => List.unmodifiable(_traces);
   String? get dispatchingActionId => _dispatchingActionId;
@@ -69,19 +75,20 @@ class SafetyFeedbackRuntime {
     FeedbackCommand command, {
     required DateTime now,
   }) {
+    final admissionAt = _clock();
     final event = switch (command.source) {
       FeedbackCommandSource.emergency => arbiter.submitEmergency(
         command,
-        now: now,
+        now: admissionAt,
       ),
       FeedbackCommandSource.onDemand => arbiter.submitOnDemand(
         command,
-        now: now,
+        now: admissionAt,
       ),
       FeedbackCommandSource.coreHealth => throw ArgumentError(
         'Use submitHealth for core-health snapshots.',
       ),
-      _ => arbiter.admitTyped(command, now: now),
+      _ => arbiter.admitTyped(command, now: admissionAt),
     };
     _record(
       now,
@@ -89,7 +96,7 @@ class SafetyFeedbackRuntime {
       command,
       '${event.type.name}:${event.reason}',
     );
-    unawaited(_handleEvent(event, now: now));
+    _synchronizeDelivery(event);
     return event;
   }
 
@@ -101,7 +108,7 @@ class SafetyFeedbackRuntime {
     final event = arbiter.submitHealth(
       snapshot,
       userMoving: userMoving,
-      now: now,
+      now: _clock(),
     );
     final command = event.command;
     if (command != null) {
@@ -112,7 +119,7 @@ class SafetyFeedbackRuntime {
         '${event.type.name}:${event.reason}',
       );
     }
-    unawaited(_handleEvent(event, now: now));
+    _synchronizeDelivery(event);
     return event;
   }
 
@@ -120,8 +127,12 @@ class SafetyFeedbackRuntime {
     SafetyAction action, {
     required DateTime now,
   }) {
-    final event = arbiter.submitAction(action, now: now);
-    unawaited(_handleEvent(event, now: now));
+    final event = arbiter.submitAction(action, now: _clock());
+    final command = event.command;
+    if (command != null) {
+      _record(now, FeedbackDeliveryEventType.admitted, command, event.reason);
+    }
+    _synchronizeDelivery(event);
     return event;
   }
 
@@ -131,7 +142,6 @@ class SafetyFeedbackRuntime {
     _deliveryGeneration++;
     _dispatchingActionId = null;
     arbiter.reset();
-    if (hadActiveDelivery) await output.interruptCurrent();
     final synthetic = FeedbackCommand(
       actionId: 'feedback-reset-${now.microsecondsSinceEpoch}',
       sceneRevision: -1,
@@ -151,68 +161,131 @@ class SafetyFeedbackRuntime {
       hazardIds: const <String>[],
     );
     _record(now, FeedbackDeliveryEventType.reset, synthetic, 'session_reset');
+    await (hadActiveDelivery ? _interruptOutput() : _interruption);
   }
 
-  Future<void> _handleEvent(
-    AlertArbiterEvent event, {
-    required DateTime now,
-  }) async {
-    final command = event.command;
-    if (command == null) return;
-    if (event.type != AlertArbiterEventType.emitted &&
-        event.type != AlertArbiterEventType.replaced) {
-      return;
-    }
+  // An admission can expire the active command and promote a different one.
+  // Only the arbiter's active command owns the output, even after replacement
+  // of a pending command or a dropped incoming submission.
+  void _synchronizeDelivery(AlertArbiterEvent event) {
+    final command = arbiter.active;
+    final previous = _dispatchingActionId;
+    if (previous == command?.actionId) return;
     final generation = ++_deliveryGeneration;
-    if (event.interruptCurrent) {
-      await output.interruptCurrent();
-      _record(
-        now,
-        FeedbackDeliveryEventType.interrupted,
-        command,
-        event.reason,
+    _dispatchingActionId = command?.actionId;
+    if (previous != null) unawaited(_interruptOutput());
+    if (command != null) {
+      if (command.actionId != event.command?.actionId) {
+        _record(
+          _clock(),
+          FeedbackDeliveryEventType.promoted,
+          command,
+          'promote_after_active_expiry',
+        );
+      }
+      unawaited(
+        _dispatch(command, generation: generation, reason: event.reason),
       );
     }
-    unawaited(_dispatch(command, generation: generation, now: now));
   }
+
+  Future<void> _interruptOutput() {
+    final inProgress = _interruption;
+    if (inProgress != null) return inProgress;
+    final completion = Completer<void>();
+    _interruption = completion.future;
+    unawaited(() async {
+      try {
+        await output.interruptCurrent();
+      } catch (error) {
+        debugPrint('Safety feedback interruption failed: $error');
+      } finally {
+        _interruption = null;
+        completion.complete();
+      }
+    }());
+    return completion.future;
+  }
+
+  bool _owns(FeedbackCommand command, int generation) =>
+      _deliveryGeneration == generation &&
+      _dispatchingActionId == command.actionId &&
+      arbiter.active?.actionId == command.actionId;
 
   Future<void> _dispatch(
     FeedbackCommand command, {
     required int generation,
-    required DateTime now,
+    required String reason,
   }) async {
-    _dispatchingActionId = command.actionId;
-    final result = await dispatcher.dispatch(command, output: output, now: now);
-    if (generation != _deliveryGeneration) return;
+    final interruption = _interruption;
+    if (interruption != null) {
+      await interruption;
+      if (!_owns(command, generation)) return;
+      _record(_clock(), FeedbackDeliveryEventType.interrupted, command, reason);
+    }
+    if (!_owns(command, generation)) return;
+
+    var delivered = false;
+    try {
+      final result = await dispatcher.dispatch(
+        command,
+        output: output,
+        now: _clock(),
+        clock: _clock,
+        isCurrent: () => _owns(command, generation),
+      );
+      if (!_owns(command, generation)) return;
+      delivered = !result.dropped;
+      if (result.hapticDelivered || result.earconDelivered) {
+        arbiter.noteOutputAccepted(command.actionId);
+      }
+      _record(
+        _clock(),
+        delivered
+            ? FeedbackDeliveryEventType.delivered
+            : FeedbackDeliveryEventType.failed,
+        command,
+        result.reason,
+      );
+      if (delivered) await output.awaitCompletion(command);
+    } catch (error) {
+      if (_owns(command, generation)) {
+        _record(
+          _clock(),
+          FeedbackDeliveryEventType.failed,
+          command,
+          'output_exception',
+        );
+        debugPrint('Safety feedback delivery failed: $error');
+      }
+    }
+
+    if (!_owns(command, generation)) return;
+    _dispatchingActionId = null;
+    final now = _clock();
     _record(
       now,
-      result.dropped
-          ? FeedbackDeliveryEventType.failed
-          : FeedbackDeliveryEventType.delivered,
-      command,
-      result.reason,
-    );
-    if (!result.dropped) {
-      await output.awaitCompletion(command);
-      if (generation != _deliveryGeneration) return;
-    }
-    _dispatchingActionId = null;
-    _record(
-      DateTime.now(),
       FeedbackDeliveryEventType.completed,
       command,
-      result.dropped ? 'delivery_failed_complete' : 'output_complete',
+      delivered ? 'output_complete' : 'delivery_failed_complete',
     );
-    final next = arbiter.completeCurrent(now: DateTime.now());
+    final next = arbiter.completeCurrent(
+      actionId: command.actionId,
+      now: now,
+      delivered: delivered,
+    );
     if (next == null) return;
     _record(
-      DateTime.now(),
+      now,
       FeedbackDeliveryEventType.promoted,
       next,
       'promote_exactly_one_pending',
     );
+    _dispatchingActionId = next.actionId;
     final nextGeneration = ++_deliveryGeneration;
-    unawaited(_dispatch(next, generation: nextGeneration, now: DateTime.now()));
+    unawaited(
+      _dispatch(next, generation: nextGeneration, reason: 'completion'),
+    );
   }
 
   void _record(

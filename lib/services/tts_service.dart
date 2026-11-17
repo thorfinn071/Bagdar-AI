@@ -204,6 +204,8 @@ class TtsService {
   void Function()? onTtsStall;
 
   void Function()? onTtsUnavailable;
+  void Function()? onPlaybackStarted;
+  void Function()? onPlaybackFailed;
 
   DateTime _lastAudioRouteAlertAt = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _stallTimer;
@@ -679,6 +681,7 @@ class TtsService {
     if (!isReady || !_speechSubmitted || _backendStop != null) return;
     if (_startObserved) return;
     _startObserved = true;
+    onPlaybackStarted?.call();
     _delivery.count('speechStarted');
     final at = _delivery.nowUs;
     if (_requestAtUs != null) {
@@ -714,6 +717,7 @@ class TtsService {
     if (!isReady || !_speechSubmitted || _backendStop != null) return;
     if (_pumpRunning) _releaseFocusAfterPump = true;
     _finishDelivery('error');
+    onPlaybackFailed?.call();
     _speechSubmitted = false;
     _playbackErrors++;
     debugPrint(
@@ -866,10 +870,13 @@ class TtsService {
     bool barge = false,
     bool skipHaptic = false,
     bool deduplicate = true,
+    bool Function()? isRelevant,
   }) {
     // Synchronous invalidation only: microphone teardown never delays alerts.
     for (final listener in List<VoidCallback>.of(_speechRequestListeners)) {
-      try { listener(); } catch (_) {}
+      try {
+        listener();
+      } catch (_) {}
     }
     final now = _now();
     if (expiresAt != null && now.isAfter(expiresAt)) {
@@ -995,6 +1002,7 @@ class TtsService {
           expiresAt: expiresAt,
           skipHaptic: skipHaptic,
           deliverySubmittedAtUs: _delivery.nowUs,
+          isRelevant: isRelevant,
         ),
       );
       _delivery.count('speechEnqueued');
@@ -1080,6 +1088,7 @@ class TtsService {
         expiresAt: expiresAt,
         skipHaptic: skipHaptic,
         deliverySubmittedAtUs: _delivery.nowUs,
+        isRelevant: isRelevant,
       ),
     );
     _delivery.count('speechEnqueued');
@@ -1111,12 +1120,13 @@ class TtsService {
       SafetyPriority.p2Degraded => SpeechPriority.warning,
       SafetyPriority.p3Information => SpeechPriority.info,
     };
-    say(
+    _enqueue(
       localizedText,
       priority,
       actionId: command.actionId,
       hazardId: command.hazardIds.firstOrNull,
       expiresAt: command.expiresAt,
+      isRelevant: command.isRelevant,
       barge: command.canInterrupt,
       skipHaptic: true,
       pan: command.pan,
@@ -1576,6 +1586,7 @@ class TtsService {
         if (!ok) {
           if (!_canPrepare(job, generation)) return;
           _finishDelivery('rejected');
+          onPlaybackFailed?.call();
           _speechSubmitted = false;
           _disarmStallTimer();
           debugPrint(
@@ -1608,6 +1619,7 @@ class TtsService {
       if (generation != _playbackGeneration || !_ready) return;
       _playbackErrors++;
       _finishDelivery('error');
+      onPlaybackFailed?.call();
       _speechSubmitted = false;
       _speaking = false;
       _currentIsCritical = false;
@@ -1636,6 +1648,8 @@ class TtsService {
     onAudioRouteResumed = null;
     onTtsStall = null;
     onTtsUnavailable = null;
+    onPlaybackStarted = null;
+    onPlaybackFailed = null;
     onKazakhEngineResolved = null;
     _disarmStallTimer();
     _ready = false;

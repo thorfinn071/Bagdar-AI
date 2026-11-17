@@ -10,6 +10,7 @@ import 'package:bagdar/core/performance/perception_performance.dart';
 import 'package:bagdar/services/depth_provider.dart';
 import 'package:bagdar/services/device_capability.dart';
 import 'package:bagdar/services/model_service.dart';
+import 'package:bagdar/services/orientation_service.dart';
 import 'package:bagdar/services/settings_service.dart';
 import 'package:bagdar/tracker/track.dart';
 import 'package:bagdar/utils/depth_hazard.dart';
@@ -158,6 +159,129 @@ class _ControlledDepthProvider implements DepthProvider {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'a timed out depth reply remains a timeout even past frame admission age',
+    () async {
+      final provider = _ControlledDepthProvider.blocking();
+      final vm = CameraViewModel();
+      final models = ModelService.instance;
+      final controller = DepthPipelineController(vm: vm, models: models);
+      final at = DateTime.utc(2026, 10, 11);
+      var age = 0;
+      late DepthObservationEvidence evidence;
+      models.debugInjectDepthProvider(provider);
+      try {
+        final pending = controller.analyze(
+          _FakeCameraImage(),
+          at,
+          timing: CallbackFrameTiming.forTesting(
+            at.microsecondsSinceEpoch,
+            () => age,
+          ),
+          onObservation: (value) => evidence = value,
+        );
+        await provider.called.future;
+        age = 2100000;
+        provider.pending!.complete(
+          DepthAnalysisResult(
+            legacyHazards: const [],
+            health: DepthHealth.unavailable(
+              provider: DepthProviderKind.ncnnRelative,
+              reason: 'worker_timeout',
+            ),
+          ),
+        );
+        expect(await pending, isEmpty);
+        expect(evidence.reason, 'worker_timeout');
+        expect(evidence.depthUsable, isFalse);
+        expect(evidence.geometryUsable, isFalse);
+      } finally {
+        models.debugInjectDepthProvider(null);
+      }
+    },
+  );
+
+  test(
+    'a depth provider switch rejects the old completion before scene mutation',
+    () async {
+      final original = _ControlledDepthProvider.blocking();
+      final vm = CameraViewModel();
+      final models = ModelService.instance;
+      final controller = DepthPipelineController(vm: vm, models: models);
+      late DepthObservationEvidence evidence;
+      models.debugInjectDepthProvider(original);
+      try {
+        final pending = controller.analyze(
+          _FakeCameraImage(),
+          DateTime.utc(2026, 10, 11),
+          onObservation: (value) => evidence = value,
+        );
+        await original.called.future;
+        models.debugInjectDepthProvider(_ControlledDepthProvider.immediate());
+        original.pending!.complete(_ControlledDepthProvider.legacyResult());
+        expect(await pending, isEmpty);
+        expect(evidence.reason, 'backend_mismatch');
+        expect(controller.lastAcceptedObservationHeader, isNull);
+        expect(controller.lastGenericDetection, isNull);
+      } finally {
+        models.debugInjectDepthProvider(null);
+      }
+    },
+  );
+
+  test(
+    'a depth map with usable relative range does not certify a rejected plane',
+    () async {
+      final provider = _ControlledDepthProvider.blocking();
+      final vm = CameraViewModel();
+      final models = ModelService.instance;
+      final controller = DepthPipelineController(vm: vm, models: models);
+      final at = DateTime.utc(2026, 10, 11);
+      late DepthObservationEvidence evidence;
+      models.debugInjectDepthProvider(provider);
+      try {
+        final pending = controller.analyze(
+          _FakeCameraImage(),
+          at,
+          onObservation: (value) => evidence = value,
+        );
+        await provider.called.future;
+        final frame = _ControlledDepthProvider._alignedResult(
+          sourceTimestampUs: at.microsecondsSinceEpoch,
+          rotationDegrees: 0,
+          mirrored: false,
+          cropTopFrac: OrientationService.cropTopFracForPitch(
+            vm.orientation.pitch,
+          ),
+        ).frame;
+        provider.pending!.complete(
+          DepthAnalysisResult(
+            frame: frame,
+            legacyHazards: const [],
+            health: const DepthHealth(
+              capability: DepthCapability.temporarilyLowConfidence,
+              components: DepthHealthComponents(
+                validCoverage: 0.7,
+                dynamicRange: 0.8,
+                temporalStability: 0.8,
+                blurLightGate: 0.9,
+                providerState: 1,
+              ),
+              genericObstacleAvailable: false,
+              provider: DepthProviderKind.ncnnRelative,
+              rejectionReason: 'plane_unreliable:lowCoverage',
+            ),
+          ),
+        );
+        await pending;
+        expect(evidence.depthUsable, isTrue);
+        expect(evidence.geometryUsable, isFalse);
+      } finally {
+        models.debugInjectDepthProvider(null);
+      }
+    },
+  );
 
   test('callback age includes waiting before provider starts', () async {
     final vm = CameraViewModel();

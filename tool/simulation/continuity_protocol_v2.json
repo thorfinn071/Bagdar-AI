@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 2,
+  "experimentId": "bagdar-continuity-v2",
+  "promotionAllowed": false,
+  "durationSeconds": 300,
+  "fps": 15,
+  "previewEveryFrames": 5,
+  "maximumInputLagSeconds": 15,
+  "reopenCycles": 5,
+  "reopenSeconds": 5,
+  "backgroundCycles": [{"afterSeconds": 30, "seconds": 2}, {"afterSeconds": 120, "seconds": 10}],
+  "controllerDeadlineSeconds": 600,
+  "sourceSequenceIds": ["courtyard-blocked-lowlight", "hallway-clear-clean"],
+  "scope": "Five-minute streamed repetition of existing rendered pixels/ideal IMU, followed by five short reopen episodes in the same app process. Model frames remain 15 fps; diagnostic preview refresh is 3 fps. Emulator continuity only; no new natural scene, physical camera, audible output, TalkBack, phone thermal or walking evidence."
+}

@@ -77,7 +77,7 @@ class CameraViewModel extends ChangeNotifier {
   final BatteryMonitor battery = BatteryMonitor();
   final ThermalMonitor thermal = ThermalMonitor();
   final MemoryMonitor memory = MemoryMonitor();
-  final PerformanceThrottler throttler = PerformanceThrottler();
+  final PerformanceThrottler throttler;
   final CompassService compass = CompassService();
   final OrientationService orientation = OrientationService();
   final StepService steps = StepService();
@@ -160,7 +160,8 @@ class CameraViewModel extends ChangeNotifier {
 
   bool get isIndoor => indoorGate.state == IndoorState.indoor;
 
-  CameraViewModel() {
+  CameraViewModel({DateTime Function()? cadenceClock})
+    : throttler = PerformanceThrottler(clock: cadenceClock) {
     proximityBeacon = ProximityBeaconService(earcon: earcon);
     alertMgr = AlertManager(
       tts: tts,
@@ -186,8 +187,7 @@ class CameraViewModel extends ChangeNotifier {
       output: feedbackOutput,
     );
     spatialSafety = ConfidenceAuthoritySpatialRuntime(
-      healthCoordinator: health,
-      arbiter: alertMgr.spatialArbiter,
+      healthCoordinator: CoreHealthCoordinator(),
     );
     nav = NavigationService(compass: compass, stepService: steps);
     paymentSms = PaymentSmsService(tts: tts, earcon: earcon);
@@ -243,7 +243,16 @@ class CameraViewModel extends ChangeNotifier {
     tracker.clear();
     unawaited(safetyFeedback.resetSession(now: now));
     alertMgr.reset();
-    health.resetSession(now);
+    health.resetSession(
+      now,
+      preserve: const {
+        CoreComponent.alertAudio,
+        CoreComponent.alertEarcon,
+        CoreComponent.haptics,
+        CoreComponent.accelerometer,
+        CoreComponent.gyroscope,
+      },
+    );
     spatialSafety.beginSession(gen, now: now);
     return gen;
   }
@@ -279,12 +288,7 @@ class CameraViewModel extends ChangeNotifier {
   void setMode(AppMode newMode) {
     final oldMode = mode;
     mode = newMode;
-    alertMgr.markModeSwitch(DateTime.now());
-    // Safety audit C-2: markModeSwitch only resets the "path clear"
-    // announcement guard. Without a full reset(), per-track distance
-    // history, category suppression windows, and critical-alert cooldowns
-    // from the OLD mode leak into the new mode (e.g. switching cane -> street
-    // right after a critical alert could suppress a genuinely new hazard).
+    unawaited(safetyFeedback.resetSession(now: DateTime.now()));
     alertMgr.reset();
     FeatureUsageTracker.instance.increment(FeatureUsageKeys.mode(newMode.name));
     FieldLogger.instance.logModeSwitch(newMode.name, from: oldMode.name);
@@ -585,6 +589,7 @@ class CameraViewModel extends ChangeNotifier {
     bool critical = false,
     bool recovered = false,
     double urgency = 0.7,
+    bool Function()? isRelevant,
   }) {
     assert(!(critical && recovered));
     safetyFeedback.submitCommand(
@@ -619,6 +624,7 @@ class CameraViewModel extends ChangeNotifier {
         replaceKey: 'camera:$replaceKey',
         createdAt: now,
         expiresAt: now.add(const Duration(seconds: 3)),
+        isRelevant: isRelevant,
         ruleId: critical
             ? 'CAMERA-P0-UNAVAILABLE'
             : recovered

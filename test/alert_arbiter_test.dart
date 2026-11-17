@@ -132,7 +132,7 @@ void main() {
       }
     });
 
-    test('independent P0 with same response is covered and hazards merge', () {
+    test('independent P0 is covered by an acknowledged equivalent cue', () {
       final now = DateTime.utc(2026, 9, 20, 10);
       final arbiter = AlertArbiter();
       arbiter.submitEmergency(
@@ -144,6 +144,7 @@ void main() {
         ),
         now: now,
       );
+      arbiter.noteOutputAccepted('car');
 
       final event = arbiter.submitEmergency(
         _external(
@@ -244,7 +245,7 @@ void main() {
       expect(arbiter.active?.actionId, 'escalated');
     });
 
-    test('same response may repeat after cooldown', () {
+    test('non-interrupting repeat waits for active output to complete', () {
       final now = DateTime.utc(2026, 9, 20, 10);
       final arbiter = AlertArbiter(repeatCooldown: const Duration(seconds: 2));
       arbiter.submitAction(
@@ -269,8 +270,30 @@ void main() {
         now: now.add(const Duration(seconds: 3)),
       );
 
-      expect(repeated.type, AlertArbiterEventType.replaced);
-      expect(repeated.reason, 'replace_active_after_repeat_cooldown');
+      expect(repeated.type, AlertArbiterEventType.queued);
+      expect(arbiter.active?.actionId, 'first');
+      expect(arbiter.pending.single.actionId, 'repeat');
+    });
+
+    test('an SOS delivery result replaces its progress message', () {
+      final now = DateTime.utc(2026, 11, 17);
+      final arbiter = AlertArbiter();
+      final sending = _external(
+        now,
+        id: 'sending',
+        key: 'emergency:manual_sos_delivery',
+        priority: SafetyPriority.p0Emergency,
+      ).copyWith(speechKey: 'sos_sending');
+      arbiter.submitEmergency(sending, now: now);
+
+      final result = sending.copyWith(actionId: 'sent', speechKey: 'sos_sent');
+      final event = arbiter.submitEmergency(
+        result,
+        now: now.add(const Duration(milliseconds: 100)),
+      );
+      expect(event.accepted, isTrue);
+      expect(event.interruptCurrent, isTrue);
+      expect(arbiter.active?.speechKey, 'sos_sent');
     });
 
     test('P1 pending state is replaced by replaceKey, not accumulated', () {
@@ -488,6 +511,7 @@ void main() {
       );
 
       final next = arbiter.completeCurrent(
+        actionId: 'active',
         now: now.add(const Duration(milliseconds: 200)),
       );
 

@@ -35,10 +35,13 @@ class AlertManager {
   final BuildProfile _buildProfile;
   final AlertArbiter spatialArbiter;
   SafetyFeedbackRuntime? _safetyFeedback;
+  void Function(AlertCandidate candidate, DateTime sourceTime)?
+  onObjectAlertCandidate;
   final bool Function() _isGuideDogMode;
 
   final bool Function() _isIndoorMode;
   final Map<int, bool> _trackIsClose = {};
+  final Map<String, DateTime> _legacyDepthCriticalAt = {};
 
   AlertManager({
     required TtsService tts,
@@ -151,20 +154,8 @@ class AlertManager {
   DateTime _lastApproachSay = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastGuideSay = DateTime.fromMillisecondsSinceEpoch(0);
   String _lastGuideText = '';
-  DateTime _objectLastSeen = DateTime.fromMillisecondsSinceEpoch(0);
-  DateTime _emptySince = DateTime.fromMillisecondsSinceEpoch(0);
-
-  bool _emptySinceIndoor = false;
-  bool _clearAnnounced = false;
   DateTime _lastCriticalAt = DateTime.fromMillisecondsSinceEpoch(0);
   bool _guidanceGiven = false;
-
-  DateTime _lastCameraStallAt = DateTime.fromMillisecondsSinceEpoch(0);
-
-  DateTime _lastClearAnnounceAt = DateTime.fromMillisecondsSinceEpoch(0);
-  static const Duration _kPostStallClearGuard = Duration(seconds: 6);
-  static const Duration _kClearAnnounceMinInterval = Duration(seconds: 12);
-  static const Duration _kClearAnnounceRepeatInterval = Duration(seconds: 45);
 
   String _pendingHint = '';
   int _pendingHintFrames = 0;
@@ -185,25 +176,16 @@ class AlertManager {
 
   DateTime get lastCriticalAt => _lastCriticalAt;
 
-  void updateLastCriticalAt(DateTime t) => _lastCriticalAt = t;
-
-  void markCameraStall(DateTime now) {
-    _lastCameraStallAt = now;
-    _emptySince = DateTime.fromMillisecondsSinceEpoch(0);
-    _objectLastSeen = now;
-  }
-
-  void markModeSwitch(DateTime now) {
-    _lastClearAnnounceAt = now;
-    _clearAnnounced = false;
-    _emptySince = DateTime.fromMillisecondsSinceEpoch(0);
-    _objectLastSeen = now;
+  void updateLastCriticalAt(DateTime t) {
+    if (t.isAfter(_lastCriticalAt)) _lastCriticalAt = t;
   }
 
   void reset() {
     _filter.reset();
     _engine.reset();
-    spatialArbiter.reset();
+    if (_safetyFeedback == null) spatialArbiter.reset();
+    _lastCriticalAt = DateTime.fromMillisecondsSinceEpoch(0);
+    _legacyDepthCriticalAt.clear();
     _guidanceGiven = false;
     _lastGuideText = '';
     _pendingHint = '';
@@ -212,8 +194,6 @@ class AlertManager {
     _prevCloseTrackIds.clear();
     _proximityUpdated = false;
     _proximityDistance = double.infinity;
-    _lastCameraStallAt = DateTime.fromMillisecondsSinceEpoch(0);
-    _lastClearAnnounceAt = DateTime.fromMillisecondsSinceEpoch(0);
     _lastCrowdAlertAt = DateTime.fromMillisecondsSinceEpoch(0);
     _lastAnnouncedDistM.clear();
     _crowdActive = false;
@@ -283,75 +263,89 @@ class AlertManager {
     required DateTime now,
     double? distanceM,
   }) {
-    _filter.add(
-      AlertCandidate(
-        text: text,
-        priority: priority,
-        pan: pan,
-        category: category,
-        urgency: 0.9,
-        distanceM: distanceM,
-      ),
+    final candidate = AlertCandidate(
+      text: text,
+      priority: priority,
+      pan: pan,
+      category: category,
+      urgency: 0.9,
+      distanceM: distanceM,
     );
+    final critical = priority == SpeechPriority.critical;
+    // A previous obstacleClose warning may describe a different surface.
+    // Let the arbiter apply repeat limits to each critical hazard.
+    if (!critical) {
+      _filter.add(candidate);
+      final winner = _filter.flush(
+        0,
+        now,
+        verbosity: Settings.instance.verbosity,
+        alertFrequency: Settings.instance.alertFrequency,
+      );
+      if (winner == null) return;
+    }
 
-    final winner = _filter.flush(
-      0,
-      now,
-      verbosity: Settings.instance.verbosity,
-      alertFrequency: Settings.instance.alertFrequency,
-    );
+    final hazardId = 'depth:$speechKey:${_sideForPan(pan)}';
+    final runtime = _safetyFeedback;
+    if (runtime != null) {
+      final event = runtime.submitCommand(
+        FeedbackCommand(
+          actionId: '$hazardId:${now.microsecondsSinceEpoch}',
+          sceneRevision: -1,
+          speechKey: speechKey,
+          earcon: critical ? FeedbackEarcon.stop : FeedbackEarcon.none,
+          hapticPattern: critical
+              ? FeedbackHapticPattern.immediateStop
+              : FeedbackHapticPattern.none,
+          priority: critical
+              ? SafetyPriority.p0Emergency
+              : SafetyPriority.p1Correction,
+          source: FeedbackCommandSource.depthHazard,
+          actionKind: critical ? SafetyActionKind.stopNow : null,
+          direction: null,
+          urgency: candidate.urgency,
+          canInterrupt: critical,
+          replaceKey: hazardId,
+          createdAt: now,
+          expiresAt: now.add(const Duration(seconds: 2)),
+          ruleId: critical ? 'DEPTH-P0-CRITICAL' : 'DEPTH-P1-WARNING',
+          hazardIds: [hazardId],
+          pan: pan,
+        ),
+        now: now,
+      );
+      if (critical && event.accepted) _noteCritical(category, now);
+      return;
+    }
 
-    if (winner != null) {
-      final runtime = _safetyFeedback;
-      if (runtime != null) {
-        final isCritical = winner.priority == SpeechPriority.critical;
-        runtime.submitCommand(
-          FeedbackCommand(
-            actionId: 'depth-${now.microsecondsSinceEpoch}-$speechKey',
-            sceneRevision: -1,
-            speechKey: speechKey,
-            earcon: isCritical ? FeedbackEarcon.stop : FeedbackEarcon.none,
-            hapticPattern: isCritical
-                ? FeedbackHapticPattern.immediateStop
-                : FeedbackHapticPattern.none,
-            priority: isCritical
-                ? SafetyPriority.p0Emergency
-                : SafetyPriority.p1Correction,
-            source: FeedbackCommandSource.depthHazard,
-            actionKind: isCritical ? SafetyActionKind.stopNow : null,
-            direction: null,
-            urgency: winner.urgency.clamp(0.0, 1.0),
-            canInterrupt: isCritical,
-            replaceKey: 'depth:$speechKey',
-            createdAt: now,
-            expiresAt: now.add(const Duration(seconds: 2)),
-            ruleId: isCritical ? 'DEPTH-P0-CRITICAL' : 'DEPTH-P1-WARNING',
-            hazardIds: <String>['depth:$speechKey'],
-            pan: winner.pan,
-          ),
-          now: now,
-        );
-        if (isCritical) _lastCriticalAt = now;
+    if (critical) {
+      final last = _legacyDepthCriticalAt[hazardId];
+      if (last != null &&
+          now.difference(last) < kCriticalRepeatCooldownSafety) {
         return;
       }
-      _tts.say(
-        winner.text,
-        winner.priority,
-        pan: winner.pan,
-        barge: winner.priority == SpeechPriority.critical,
-        skipHaptic: winner.priority == SpeechPriority.critical,
+      _legacyDepthCriticalAt[hazardId] = now;
+      _noteCritical(category, now);
+      _earcon.play(Earcon.criticalAlert, pan: pan);
+      _vibrate(
+        kHapticCriticalAlertPattern,
+        isCritical: true,
+        intensities: kHapticCriticalAlertIntensities,
       );
-      if (winner.priority == SpeechPriority.critical) {
-        _earcon.play(Earcon.criticalAlert, pan: winner.pan);
-        _vibrate(
-          kHapticCriticalAlertPattern,
-          isCritical: true,
-          intensities: kHapticCriticalAlertIntensities,
-        );
-        _lastCriticalAt = now;
-      }
     }
+    _tts.say(text, priority, pan: pan, barge: critical, skipHaptic: critical);
   }
+
+  void _noteCritical(AlertCategory category, DateTime now) {
+    updateLastCriticalAt(now);
+    _filter.noteCritical(category, now);
+  }
+
+  static String _sideForPan(double pan) => switch (pan) {
+    < -0.25 => 'left',
+    > 0.25 => 'right',
+    _ => 'ahead',
+  };
 
   void handleAcousticEvent(AcousticEvent event) {
     final bearing = event.bearing;
@@ -507,6 +501,7 @@ class AlertManager {
     required AppMode mode,
     required bool isCalibrated,
     required int frameCount,
+    bool completeObservation = true,
   }) {
     if (_isGuideDogMode()) {
       _updateGuideDogLocks(tracks, imgH);
@@ -523,8 +518,12 @@ class AlertManager {
     _proximityUpdated = false;
     _proximityDistance = double.infinity;
 
-    final presentIds = tracks.map((t) => t.id).toSet();
-    _trackIsClose.removeWhere((id, _) => !presentIds.contains(id));
+    // A partially decoded observation can still carry a positive detection.
+    // It cannot establish that all objects have disappeared.
+    if (completeObservation) {
+      final presentIds = tracks.map((t) => t.id).toSet();
+      _trackIsClose.removeWhere((id, _) => !presentIds.contains(id));
+    }
 
     if (mode == AppMode.street) {
       final currentCloseIds = <int>{};
@@ -561,30 +560,15 @@ class AlertManager {
           currentCloseIds.add(t.id);
         }
       }
-      final departed = _prevCloseTrackIds.difference(currentCloseIds);
-      if (departed.isNotEmpty) _earcon.play(Earcon.objectLeft);
-      _prevCloseTrackIds
-        ..clear()
-        ..addAll(currentCloseIds);
-    }
-
-    if (hasTracks) {
-      _objectLastSeen = now;
-      _emptySince = DateTime.fromMillisecondsSinceEpoch(0);
-      _clearAnnounced = false;
-    } else {
-      final currentIndoor = _isIndoorMode();
-      if (_emptySince.millisecondsSinceEpoch == 0) {
-        _emptySince = now;
-        _emptySinceIndoor = currentIndoor;
-      } else if (_emptySinceIndoor != currentIndoor) {
-        _emptySince = now;
-        _emptySinceIndoor = currentIndoor;
+      if (completeObservation) {
+        final departed = _prevCloseTrackIds.difference(currentCloseIds);
+        if (departed.isNotEmpty) _earcon.play(Earcon.objectLeft);
+        _prevCloseTrackIds.clear();
       }
+      _prevCloseTrackIds.addAll(currentCloseIds);
     }
 
     if (!hasTracks) {
-      _handleEmpty(now, mode);
       _pauseProximity();
       return null;
     }
@@ -671,7 +655,8 @@ class AlertManager {
       alertFrequency: Settings.instance.alertFrequency,
     );
     for (final winner in winners) {
-      if (!_submitObjectWinner(winner, now: now)) {
+      final admission = _submitObjectWinner(winner, now: now);
+      if (admission == null) {
         _tts.say(
           winner.text,
           winner.priority,
@@ -681,6 +666,7 @@ class AlertManager {
           skipHaptic: winner.priority == SpeechPriority.critical,
         );
       }
+      if (admission != null && !admission.accepted) continue;
       if (winner.trackId != null) {
         final spoken = tracks.firstWhere(
           (t) => t.id == winner.trackId,
@@ -705,53 +691,6 @@ class AlertManager {
     if (!_proximityUpdated) _pauseProximity();
 
     return _signTrack(tracks);
-  }
-
-  void _handleEmpty(DateTime now, AppMode mode) {
-    final emptyFor = now.difference(_emptySince);
-    final gapSinceObj = now.difference(_objectLastSeen);
-
-    final baseConfirm = mode == AppMode.cane
-        ? kEmptyConfirmDurationCane
-        : kEmptyConfirmDuration;
-
-    final confirmDuration = _isIndoorMode()
-        ? baseConfirm + const Duration(milliseconds: 1500)
-        : baseConfirm;
-    final recentCritical =
-        now.difference(_lastCriticalAt) < kPostCriticalClearDelay;
-
-    final recentStall =
-        _lastCameraStallAt.millisecondsSinceEpoch != 0 &&
-        now.difference(_lastCameraStallAt) < _kPostStallClearGuard;
-
-    final clearCooldownOk =
-        _lastClearAnnounceAt.millisecondsSinceEpoch == 0 ||
-        now.difference(_lastClearAnnounceAt) >= _kClearAnnounceMinInterval;
-
-    if (!_clearAnnounced &&
-        Settings.instance.clearPathAnnounce &&
-        emptyFor >= confirmDuration &&
-        gapSinceObj >= kClearAnnounceDuration &&
-        !recentCritical &&
-        !recentStall &&
-        clearCooldownOk) {
-      // Geometry absence is not a safety certificate. Do not speak
-      // "path clear" / "no obstacles". An earcon remains optional.
-      _earcon.play(Earcon.pathClear);
-      _clearAnnounced = true;
-      _lastClearAnnounceAt = now;
-      return;
-    }
-
-    if (_clearAnnounced &&
-        Settings.instance.clearPathAnnounce &&
-        !recentCritical &&
-        !recentStall &&
-        now.difference(_lastClearAnnounceAt) >= _kClearAnnounceRepeatInterval) {
-      _earcon.play(Earcon.pathClear);
-      _lastClearAnnounceAt = now;
-    }
   }
 
   void _handleApproaching(
@@ -835,41 +774,41 @@ class AlertManager {
     DateTime now,
     bool isCalibrated,
   ) {
-    Track? top;
+    final legacyOutput = _safetyFeedback == null;
+    final candidates = <Track>[];
     for (final t in tracks) {
       if (!t.fastTrack && t.nearFrameCount < 2) continue;
       if (t.dist != 'very close') continue;
-      if (now.difference(t.lastSpoken) < kCriticalCooldown) continue;
-      if (!t.fastTrack && t.avgConf < 0.40 && t.reliableFrames < 2) continue;
-
-      final score = (frameScores[t.id] ?? 0) * t.avgConf;
-      if (top == null || score > (frameScores[top.id] ?? 0) * top.avgConf) {
-        top = t;
+      if (legacyOutput && now.difference(t.lastSpoken) < kCriticalCooldown) {
+        continue;
       }
+      if (!t.fastTrack && t.avgConf < 0.40 && t.reliableFrames < 2) continue;
+      candidates.add(t);
     }
 
-    if (top == null) return;
+    if (candidates.isEmpty) return;
+    double score(Track track) => (frameScores[track.id] ?? 0) * track.avgConf;
+    candidates.sort((a, b) => score(b).compareTo(score(a)));
 
-    final pan = _pan(top.cx, imgW, imgH, viewportAspect);
+    final top = candidates.first;
     _emitProximity(
       top.distM > 0 ? top.distM : _distanceEstimate(top.dist),
-      pan,
+      _pan(top.cx, imgW, imgH, viewportAspect),
     );
 
-    if (now.difference(_lastCriticalAt) >= kCriticalCooldown) {
-      top.lastSpoken = now;
-      _lastCriticalAt = now;
+    for (final track in legacyOutput ? candidates.take(1) : candidates) {
+      final pan = _pan(track.cx, imgW, imgH, viewportAspect);
       final dir = clockDir(
-        top.x1,
-        top.x2,
+        track.x1,
+        track.x2,
         imgW.toDouble(),
         imgH: imgH.toDouble(),
         viewportAspect: viewportAspect,
         forAlert: true,
       );
-      final label = S.alertLabel(top.label);
-      final distPart = (isCalibrated && top.distM > 0)
-          ? ' (~${top.distM.toStringAsFixed(1)} ${S.alert('approx_meters')})'
+      final label = S.alertLabel(track.label);
+      final distPart = (isCalibrated && track.distM > 0)
+          ? ' (~${track.distM.toStringAsFixed(1)} ${S.alert('approx_meters')})'
           : '';
       final v = Settings.instance.verbosity;
       final text = switch (v) {
@@ -877,19 +816,19 @@ class AlertManager {
         Verbosity.normal => '${S.alert('stop')}. $label $dir$distPart.',
         Verbosity.detailed => '${S.alert('stop')}. $label $dir$distPart.',
       };
-      final routed = _submitObjectWinner(
+      final admission = _submitObjectWinner(
         AlertCandidate(
           text: text,
           priority: SpeechPriority.critical,
           pan: pan,
           category: AlertCategory.obstacleClose,
           urgency: 1,
-          trackId: top.id,
-          distanceM: top.distM > 0 ? top.distM : null,
+          trackId: track.id,
+          distanceM: track.distM > 0 ? track.distM : null,
         ),
         now: now,
       );
-      if (!routed) {
+      if (admission == null) {
         _tts.say(
           text,
           SpeechPriority.critical,
@@ -898,27 +837,18 @@ class AlertManager {
           skipHaptic: true,
         );
         _earcon.play(Earcon.criticalAlert, pan: pan);
-      }
-      // Register in the filter so flushMulti in the same frame doesn't
-      // double-fire an obstacleClose critical (fix 3.2).
-      _filter.noteCritical(AlertCategory.obstacleClose, now);
-      if (isVehicle(top.label)) {
-        _filter.noteCritical(AlertCategory.approachingVehicle, now);
-      }
-      if (!routed) {
+        _noteCritical(AlertCategory.obstacleClose, now);
         _vibrate(
           kHapticCriticalAlertPattern,
           isCritical: true,
           intensities: kHapticCriticalAlertIntensities,
         );
       }
-    } else {
-      if (_safetyFeedback == null) {
-        _vibrate(
-          kHapticCriticalCooldownPattern,
-          isCritical: true,
-          intensities: kHapticCriticalCooldownIntensities,
-        );
+      if (admission == null || admission.accepted) {
+        track.lastSpoken = now;
+        if (isVehicle(track.label)) {
+          _filter.noteCritical(AlertCategory.approachingVehicle, now);
+        }
       }
     }
   }
@@ -1345,7 +1275,7 @@ class AlertManager {
           trackId: top.id,
           distanceM: top.distM > 0 ? top.distM : null,
         );
-        if (!_submitObjectWinner(candidate, now: now)) {
+        if (_submitObjectWinner(candidate, now: now) == null) {
           _tts.say(
             ttsText,
             canePriority,
@@ -1419,19 +1349,21 @@ class AlertManager {
     );
   }
 
-  bool _submitObjectWinner(AlertCandidate winner, {required DateTime now}) {
+  AlertArbiterEvent? _submitObjectWinner(
+    AlertCandidate winner, {
+    required DateTime now,
+  }) {
+    onObjectAlertCandidate?.call(winner, now);
     final runtime = _safetyFeedback;
-    if (runtime == null) return false;
+    if (runtime == null) return null;
     final critical = winner.priority == SpeechPriority.critical;
+    final side = _sideForPan(winner.pan);
     final speechKey = critical
         ? 'generic_obstacle_stop'
-        : winner.pan < -0.25
-        ? 'generic_obstacle_left'
-        : winner.pan > 0.25
-        ? 'generic_obstacle_right'
-        : 'generic_obstacle_ahead';
-    final sourceId = winner.trackId?.toString() ?? winner.category.name;
-    runtime.submitCommand(
+        : 'generic_obstacle_$side';
+    final sourceId =
+        winner.trackId?.toString() ?? '${winner.category.name}:$side';
+    final event = runtime.submitCommand(
       FeedbackCommand(
         actionId: 'object-${now.microsecondsSinceEpoch}-$sourceId',
         sceneRevision: -1,
@@ -1461,7 +1393,8 @@ class AlertManager {
       ),
       now: now,
     );
-    return true;
+    if (critical && event.accepted) _noteCritical(winner.category, now);
+    return event;
   }
 
   /// Routes a winner already admitted by the legacy evidence filter through
@@ -1469,7 +1402,7 @@ class AlertManager {
   bool submitFilteredObjectAlert(
     AlertCandidate winner, {
     required DateTime now,
-  }) => _submitObjectWinner(winner, now: now);
+  }) => _submitObjectWinner(winner, now: now) != null;
 
   Future<void> _vibrateCane(List<int> pattern, {List<int>? intensities}) async {
     final now = DateTime.now();

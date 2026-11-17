@@ -19,6 +19,11 @@ class AlertArbiterEvent {
     this.interruptCurrent = false,
     this.replacedActionId,
   });
+
+  bool get accepted =>
+      type == AlertArbiterEventType.emitted ||
+      type == AlertArbiterEventType.queued ||
+      type == AlertArbiterEventType.replaced;
 }
 
 class AlertArbiterTrace {
@@ -48,6 +53,7 @@ class AlertArbiter {
   final Duration repeatCooldown;
 
   FeedbackCommand? _active;
+  String? _acceptedOutputActionId;
   FeedbackCommand? _lastCritical;
   final List<FeedbackCommand> _pending = <FeedbackCommand>[];
   final List<AlertArbiterTrace> _traces = <AlertArbiterTrace>[];
@@ -74,6 +80,7 @@ class AlertArbiter {
   /// from an old camera generation must never be promoted after restart.
   void reset() {
     _active = null;
+    _acceptedOutputActionId = null;
     _lastCritical = null;
     _pending.clear();
     _traces.clear();
@@ -183,6 +190,21 @@ class AlertArbiter {
       return _handleSameIdentity(current, command, now);
     }
 
+    final prior = _lastAcceptedByKey[command.replaceKey];
+    final priorAt = _lastAcceptedAt[command.replaceKey];
+    if ((current != null || command.priority == SafetyPriority.p0Emergency) &&
+        prior != null &&
+        priorAt != null &&
+        now.difference(priorAt) < repeatCooldown &&
+        !command.isMeaningfulEscalationOver(prior)) {
+      return _eventForCommand(
+        type: AlertArbiterEventType.suppressed,
+        command: command,
+        reason: 'repeat_cooldown_same_response',
+        now: now,
+      );
+    }
+
     if (current == null) {
       _accept(command, now);
       _active = command;
@@ -217,45 +239,6 @@ class AlertArbiter {
       return _handleIndependentP0(current, command, now);
     }
 
-    final prior = _lastAcceptedByKey[command.replaceKey];
-    final priorAt = _lastAcceptedAt[command.replaceKey];
-    if (prior != null &&
-        priorAt != null &&
-        now.difference(priorAt) < repeatCooldown &&
-        !command.isMeaningfulEscalationOver(prior)) {
-      return _eventForCommand(
-        type: AlertArbiterEventType.suppressed,
-        command: command,
-        reason: 'repeat_cooldown_same_response',
-        now: now,
-      );
-    }
-
-    final replaceIndex = _pending.indexWhere(
-      (candidate) => candidate.replaceKey == command.replaceKey,
-    );
-    if (replaceIndex >= 0) {
-      final replaced = _pending[replaceIndex];
-      if (!command.isMeaningfulEscalationOver(replaced)) {
-        return _eventForCommand(
-          type: AlertArbiterEventType.suppressed,
-          command: command,
-          reason: 'pending_same_hazard_not_escalated',
-          now: now,
-        );
-      }
-      _pending[replaceIndex] = command;
-      _sortPending();
-      _accept(command, now);
-      return _eventForCommand(
-        type: AlertArbiterEventType.replaced,
-        command: command,
-        reason: 'replace_pending_same_hazard_escalated',
-        now: now,
-        replacedActionId: replaced.actionId,
-      );
-    }
-
     return _enqueue(command, now: now);
   }
 
@@ -264,21 +247,13 @@ class AlertArbiter {
     FeedbackCommand incoming,
     DateTime now,
   ) {
-    if (!incoming.isMeaningfulEscalationOver(current)) {
-      final lastAcceptedAt = _lastAcceptedAt[incoming.replaceKey];
-      if (lastAcceptedAt != null &&
-          now.difference(lastAcceptedAt) >= repeatCooldown) {
-        _active = incoming;
-        _accept(incoming, now);
-        return _eventForCommand(
-          type: AlertArbiterEventType.replaced,
-          command: incoming,
-          reason: 'replace_active_after_repeat_cooldown',
-          now: now,
-          interruptCurrent: incoming.canInterrupt,
-          replacedActionId: current.actionId,
-        );
-      }
+    final escalated = incoming.isMeaningfulEscalationOver(current);
+    final lastAcceptedAt = _lastAcceptedAt[incoming.replaceKey];
+    final repeatDue =
+        lastAcceptedAt != null &&
+        now.difference(lastAcceptedAt) >= repeatCooldown;
+    if (incoming.priority.index < current.priority.index ||
+        (!escalated && !repeatDue)) {
       return _eventForCommand(
         type: AlertArbiterEventType.suppressed,
         command: incoming,
@@ -286,14 +261,22 @@ class AlertArbiter {
         now: now,
       );
     }
+    if (!incoming.canInterrupt) {
+      return _enqueue(incoming, now: now);
+    }
+    _pending.removeWhere(
+      (command) => command.replaceKey == incoming.replaceKey,
+    );
     _active = incoming;
     _accept(incoming, now);
     return _eventForCommand(
       type: AlertArbiterEventType.replaced,
       command: incoming,
-      reason: 'replace_active_same_hazard_escalated',
+      reason: escalated
+          ? 'replace_active_same_hazard_escalated'
+          : 'replace_active_after_repeat_cooldown',
       now: now,
-      interruptCurrent: incoming.canInterrupt,
+      interruptCurrent: true,
       replacedActionId: current.actionId,
     );
   }
@@ -303,7 +286,12 @@ class AlertArbiter {
     FeedbackCommand incoming,
     DateTime now,
   ) {
-    if (current.hasSameResponseAs(incoming)) {
+    if (_acceptedOutputActionId == current.actionId &&
+        current.hasSameResponseAs(incoming) &&
+        current.earcon == incoming.earcon &&
+        current.hapticPattern == incoming.hapticPattern &&
+        current.pan.sign == incoming.pan.sign &&
+        incoming.urgency <= current.urgency) {
       final merged = current.mergeHazards(incoming);
       _active = merged;
       _lastCritical = merged;
@@ -318,10 +306,14 @@ class AlertArbiter {
     }
 
     if (incoming.urgency > current.urgency) {
+      _pending.removeWhere(
+        (command) => command.replaceKey == incoming.replaceKey,
+      );
       if (_makeRoomFor(incoming, now)) {
         _pending.add(current);
         _sortPending();
       } else {
+        _forgetAcceptance(current);
         _recordCommand(
           now,
           AlertArbiterEventType.dropped,
@@ -353,6 +345,31 @@ class AlertArbiter {
     required DateTime now,
     String reason = 'queued_behind_active',
   }) {
+    final replaceIndex = _pending.indexWhere(
+      (candidate) => candidate.replaceKey == command.replaceKey,
+    );
+    if (replaceIndex >= 0) {
+      final replaced = _pending[replaceIndex];
+      if (command.priority.index < replaced.priority.index ||
+          !command.isMeaningfulEscalationOver(replaced)) {
+        return _eventForCommand(
+          type: AlertArbiterEventType.suppressed,
+          command: command,
+          reason: 'pending_same_hazard_not_escalated',
+          now: now,
+        );
+      }
+      _pending[replaceIndex] = command;
+      _sortPending();
+      _accept(command, now);
+      return _eventForCommand(
+        type: AlertArbiterEventType.replaced,
+        command: command,
+        reason: 'replace_pending_same_hazard_escalated',
+        now: now,
+        replacedActionId: replaced.actionId,
+      );
+    }
     if (!_makeRoomFor(command, now)) {
       return _eventForCommand(
         type: AlertArbiterEventType.dropped,
@@ -372,8 +389,22 @@ class AlertArbiter {
     );
   }
 
-  FeedbackCommand? completeCurrent({required DateTime now}) {
+  /// A start request has been acknowledged by an output channel. For speech,
+  /// a Dart queue insertion alone does not establish this.
+  void noteOutputAccepted(String actionId) {
+    if (_active?.actionId == actionId) _acceptedOutputActionId = actionId;
+  }
+
+  FeedbackCommand? completeCurrent({
+    required String actionId,
+    required DateTime now,
+    bool delivered = true,
+  }) {
+    final active = _active;
+    if (active == null || active.actionId != actionId) return null;
+    if (!delivered) _forgetAcceptance(active);
     _active = null;
+    _acceptedOutputActionId = null;
     purgeExpired(now, promotePending: false);
     if (_pending.isEmpty) return null;
     _active = _pending.removeAt(0);
@@ -395,13 +426,18 @@ class AlertArbiter {
         active,
         'purge_expired_active',
       );
+      if (_acceptedOutputActionId != active.actionId) {
+        _forgetAcceptance(active);
+      }
       _active = null;
+      _acceptedOutputActionId = null;
     }
     final expired = _pending
         .where((command) => command.isExpiredAt(now))
         .toList(growable: false);
     _pending.removeWhere((command) => command.isExpiredAt(now));
     for (final command in expired) {
+      _forgetAcceptance(command);
       _recordCommand(
         now,
         AlertArbiterEventType.dropped,
@@ -429,6 +465,7 @@ class AlertArbiter {
       (candidate) => candidate.priority != SafetyPriority.p0Emergency,
     );
     for (final command in dropped) {
+      _forgetAcceptance(command);
       _recordCommand(
         now,
         AlertArbiterEventType.dropped,
@@ -458,6 +495,7 @@ class AlertArbiter {
     if (evictionIndex < 0) return false;
 
     final evicted = _pending.removeAt(evictionIndex);
+    _forgetAcceptance(evicted);
     _recordCommand(
       now,
       AlertArbiterEventType.dropped,
@@ -473,6 +511,14 @@ class AlertArbiter {
     if (command.priority == SafetyPriority.p0Emergency) {
       _lastCritical = command;
     }
+  }
+
+  void _forgetAcceptance(FeedbackCommand command) {
+    if (_lastAcceptedByKey[command.replaceKey]?.actionId != command.actionId) {
+      return;
+    }
+    _lastAcceptedByKey.remove(command.replaceKey);
+    _lastAcceptedAt.remove(command.replaceKey);
   }
 
   void _sortPending() {

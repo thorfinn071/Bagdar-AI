@@ -136,6 +136,12 @@ gate is unmet; 1 means invalid input. An optional profile may supply diagnostic
 placement and empirical sample error only. Attempts to set validated physical
 flags to true are rejected.
 
+`frames.jsonl` includes `pairStatus`. `feasibility.json` records totals for
+the same statuses in `pairAdmission`. An accepted pair meets the replay identity
+and timing checks. ARKit capture v1 assigns both images the enclosing ARFrame
+timestamp. The pair report preserves that basis and leaves physical calibration
+and runtime timing in their existing fields.
+
 Without measured placement, body visibility is `not_run`. With placement it is
 explicitly conditional geometry, not physical free-space evidence. The native
 availability grid is separate from body/floor coverage. Whole-pixel bounds stay

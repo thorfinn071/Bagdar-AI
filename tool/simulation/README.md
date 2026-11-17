@@ -177,6 +177,33 @@ structured. It is unsuitable for production replacement. Structured is never
 permission to process a frame or move. Preserve that result when designing v2;
 use new disjoint holdout families/seeds for any changed candidate.
 
+## Independent quality observer v2
+
+V2 is a separate offline candidate in `lib/research/image_quality_observer_v2.dart`.
+It measures tile variation across distances 1/2/4/8 and local directional gradient
+lobes. Diffuse texture/noise and conflicting profiles remain unknown. It never
+replaces production admission. Skipped profile scans are marked unmeasured.
+
+Use one new parent directory. Complete development, then generate the holdout
+with the identical frozen candidate, tools and protocol. Scoring preserves its
+first attempt and incremental results even on failure. Sources, protocol and
+pixels are checked before and after scoring; reporting checks the full matrix.
+
+```powershell
+python tool/simulation/build_observer_v2_corpus.py output/simulation-lab/my-v2/development --split development
+dart run tool/simulation/quality_observer_v2_benchmark.dart output/simulation-lab/my-v2/development
+python tool/simulation/summarize_observer_v2.py output/simulation-lab/my-v2/development
+python tool/simulation/build_observer_v2_corpus.py output/simulation-lab/my-v2/holdout --split holdout --development output/simulation-lab/my-v2/development
+dart run tool/simulation/quality_observer_v2_benchmark.dart output/simulation-lab/my-v2/holdout
+python tool/simulation/summarize_observer_v2.py output/simulation-lab/my-v2/holdout
+python tool/simulation/summarize_observer_v2.py output/simulation-lab/my-v2/holdout --seal
+```
+
+Reproduction uses the same already-evaluated holdout, never a new independent
+test of a revised candidate. Any change after viewing holdout requires a new
+protocol with unseen families and seeds. See
+`docs/quality-observer-v2-protocol-2026-10-28.md` for the preregistered criteria.
+
 ## Continuity and actual emulator lifecycle
 
 The 30-second stress bundles repeat existing two-second renders. Original
@@ -206,6 +233,65 @@ tests; interactive navigation retains its normal pop behavior.
 Verify source/build/installed APK identity with `verify_build.py` before a run.
 Use `docs/stationary-device-acceptance-checklist-2026-10-27.md` for the separate
 physical-device session; none of those checks is completed by this lab.
+
+## Five-minute streamed continuity v2
+
+V2 adds an explicit `streamAssets` mode: three ordered model frames, an 8 MiB
+buffer ceiling, serial hash-verified reads, original capture timestamps and
+incomplete input on read failure. Existing short/preloaded inputs keep their
+limits. Automatic route deadlines include the declared input duration plus
+startup/drain slack. Disposal waits boundedly for replay reads and callbacks.
+The current protocol delivers every 15 fps model frame, while reading/refreshing
+the diagnostic PNG preview every fifth frame (3 fps). Every model input and
+every displayed preview is hash-verified; read counts are checked independently.
+Input must finish within 15 seconds of its last capture offset. This IO screen
+is separate from unchanged perception freshness limits. The buffer cap excludes
+model buffers, Flutter image cache, manifest metadata and retained event records.
+
+Build with `lab.ps1 -Action build`, start `Bagdar_Simulation` headlessly, install
+`build/app/outputs/flutter-apk/app-simulation-debug.apk`, then use a NEW directory:
+
+```powershell
+python tool/simulation/continuity_v2.py package output/simulation-lab/render-v2 output/simulation-lab/my-continuity-v2
+python tool/simulation/continuity_v2.py run output/simulation-lab/my-continuity-v2 --adb "$env:LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe" --build-receipt output/simulation-lab/build-receipt.json
+python tool/simulation/continuity_v2.py seal output/simulation-lab/my-continuity-v2
+```
+
+The controller verifies the live source/build/installed APK identities before
+starting. It requires actual Home/resume cycles, sampled stable process identity,
+complete input/disposal receipts, an explicit framework-error receipt, no omitted
+events and no invalid scheduler acceptance. Large reports are collected after
+disposal, with lightweight matching progress during playback. A failed native
+run stays failed; use a new directory for another attempt. `evaluate ROOT`
+validates saved receipts only when no evaluation already exists.
+
+Dart depth-owner queue samples are not native internal queue measurements.
+Shared model contexts intentionally survive screen reopens. Emulator thermal
+service output and RSS trends do not establish phone thermal behavior, model
+usefulness, leak freedom, real camera, audible output, TalkBack or walking safety.
+See `docs/continuity-v2-plan-2026-10-28.md` for scope and completion criteria.
+
+### Laptop freshness diagnostics
+
+`diagnose_replay.py` reads a sealed continuity v2 run and writes a new diagnostic
+outside that run. It verifies sealed files and episode identities, retains the
+recorded verdict, and separates delivery ages before the first playback pause
+from ages after it (which include recovery). Missing instrumentation is reported
+as unavailable. The output refuses overwrite and cannot be placed inside the run.
+
+```powershell
+python tool/simulation/diagnose_replay.py output/simulation-lab/my-continuity-v2 output/simulation-lab/my-diagnostics.json
+```
+
+New streamed sessions record verified model/preview read wall times, buffer
+residence, synchronous callback-invocation totals/maxima and preview notification
+counts. Read time includes IO, hash verification and event-loop scheduling.
+Read-ahead/startup residence overlaps the source clock; these metrics are not
+additive parts of delivery age. Callback invocation excludes awaiting its Future
+and is not inference latency. No per-read event is added. Replay-triggered screen
+notifications follow new previews plus input completion; all model frames retain
+their original cadence, hashes and capture clocks. Other app state may also
+request screen updates. See `docs/laptop-freshness-plan-2026-10-29.md`.
 
 ## Versioned procedural breadth
 

@@ -24,29 +24,31 @@ class InspectionSystemStatus {
       '${S.get('core_health_status')}. $observationText. $clearanceText. '
       '$movementText. $summary. ${details.join('. ')}';
 
+  static String stateText(ComponentHealth? health) {
+    final reason = health?.reasonCode;
+    if (reason != null && reason.startsWith('depth_paused_')) {
+      return S.get('inspection_state_paused');
+    }
+    if (reason == 'no_aligned_metric_source') {
+      return S.get('inspection_state_unsupported');
+    }
+    return S.get('inspection_state_${health?.state.name ?? 'unchecked'}');
+  }
+
   factory InspectionSystemStatus.fromHealth(
     CoreHealthSnapshot health, {
     required bool cameraReady,
     required bool permissionDenied,
     InspectionSceneStatus scene = const InspectionSceneStatus.notChecked(),
   }) {
-    String state(CoreComponent component) {
-      final value = health.components[component]?.state;
-      return S.get('inspection_state_${value?.name ?? 'unchecked'}');
-    }
+    String state(CoreComponent component) =>
+        stateText(health.components[component]);
 
     final camera = permissionDenied
         ? S.get('inspection_permission_denied')
         : !cameraReady
         ? S.get('inspection_camera_waiting')
-        : {
-            for (final c in [
-              CoreComponent.cameraPermission,
-              CoreComponent.cameraSession,
-              CoreComponent.imageStream,
-            ])
-              state(c),
-          }.join(', ');
+        : state(CoreComponent.imageStream);
     final run = permissionDenied || !cameraReady
         ? 'camera_unavailable'
         : health.runState.name;
@@ -56,7 +58,10 @@ class InspectionSystemStatus {
         '${S.get('inspection_camera')}: $camera',
         '${S.get('inspection_objects')}: ${state(CoreComponent.semanticObjects)}',
         '${S.get('inspection_geometry')}: ${state(CoreComponent.genericGeometry)}',
+        '${S.get('inspection_relative_depth')}: ${state(CoreComponent.relativeDepth)}',
+        '${S.get('inspection_metric_depth')}: ${state(CoreComponent.metricDepth)}',
         '${S.get('inspection_audio')}: ${state(CoreComponent.alertAudio)}',
+        '${S.get('inspection_earcons')}: ${state(CoreComponent.alertEarcon)}',
         '${S.get('inspection_haptics')}: ${state(CoreComponent.haptics)}',
       ],
       scene: cameraReady && !permissionDenied

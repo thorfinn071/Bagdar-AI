@@ -1,0 +1,3409 @@
+{
+  "schemaVersion": 2,
+  "date": "2026-10-29",
+  "promotionAllowed": false,
+  "softwareProbeChecksPassed": true,
+  "runId": "8ef722e0-2761-4de0-a01e-a3a82ae5f21a",
+  "corpusDirectory": "output/simulation-lab/continuity-v2-run3",
+  "manifestSha256": "9c9cce91d2ab6c3f5282fcfeae0b7cff047727c663e0d4ab5b9275e224fe8ded",
+  "protocolSha256": "06e1edbb0fc869e448d92b985c7360c448a63fdd884f96c786641976d2aa980d",
+  "evaluationSha256": "7483ca6d7ae9b5ef6381e4c1665fa8b7a348e832e6b227428ca2ee454fb99b96",
+  "sealSha256": "3b04760e14de061629be89f4523eb369abab7b2b0000d6940a0f603cc4983c4a",
+  "sealedFiles": 195,
+  "frozenSources": {
+    "lib/simulation/simulation_bundle.dart": "e7e26fca4f52871317438c2dd7e2f257c5d73dbcf83d21474b30fcf6a55e7bd9",
+    "lib/simulation/simulation_frame_stream.dart": "9d2b48ad94471cb769b2c8551361dc75fb65cadb262ead6f27a29d87c5dfeb65",
+    "lib/simulation/simulation_session.dart": "d16c11d400dbf28373d3497d842bcc04bb7eaf72355d94ce3787dae36baf9863",
+    "lib/simulation/simulation_episode.dart": "b71a377b1d77a1a8b20391e1ef758a910b734d1994ee75b5d62106d1e5da69fa",
+    "lib/simulation_main.dart": "1d027af7930ea97d0c58d491ccb2dbcf1d79f72e594744229ad2d50a2ceb2393",
+    "lib/camera_screen.dart": "74ba7d4087f1efba903f52a5f24e87c73421b38c01acb727b5be2a620ca5f19f",
+    "tool/simulation/continuity_v2.py": "60042d4f248516352041021fefe289d31a53d672f8bce14a14060d6a3d124d13",
+    "tool/simulation/continuity_probe.py": "850f0478bab1e1960b1305df29354940e9b787d11a62fbc207ef9c54fec16a9b",
+    "tool/simulation/device_io.py": "ee04ff3952fbecf388e4c52fc4e069c8f1f38496ccd718bb419aa94df9da13c7",
+    "tool/simulation/process_batch.py": "44c77b52331df46a6bda97f189b845977b44d4b0ff28eeb1647e915623a67980",
+    "tool/simulation/verify_build.py": "d5af3d29c70d02294fb48c38db47dbadef45ba3add2569d598b6a2e185f14cd0"
+  },
+  "apkSha256": "0083a34f08a3714e70772197b8c8a8a05a5e9466a50f6b6ac276a6ea8a755670",
+  "dartSourceFilesVerified": 270,
+  "protocol": {
+    "schemaVersion": 2,
+    "experimentId": "bagdar-continuity-v2",
+    "promotionAllowed": false,
+    "durationSeconds": 300,
+    "fps": 15,
+    "previewEveryFrames": 5,
+    "maximumInputLagSeconds": 15,
+    "reopenCycles": 5,
+    "reopenSeconds": 5,
+    "backgroundCycles": [
+      {
+        "afterSeconds": 30,
+        "seconds": 2
+      },
+      {
+        "afterSeconds": 120,
+        "seconds": 10
+      }
+    ],
+    "controllerDeadlineSeconds": 600,
+    "sourceSequenceIds": [
+      "courtyard-blocked-lowlight",
+      "hallway-clear-clean"
+    ],
+    "scope": "Five-minute streamed repetition of existing rendered pixels/ideal IMU, followed by five short reopen episodes in the same app process. Model frames remain 15 fps; diagnostic preview refresh is 3 fps. Emulator continuity only; no new natural scene, physical camera, audible output, TalkBack, phone thermal or walking evidence."
+  },
+  "episodes": [
+    {
+      "sequenceId": "continuity-v2-long",
+      "deliveredFrames": 4501,
+      "exactDeliveredIds": true,
+      "completedInput": true,
+      "checksPassed": true,
+      "eventsByType": {
+        "models_loaded": 1,
+        "playback_started": 3,
+        "resource_sample": 285,
+        "frame_delivered": 4501,
+        "perception_acceptance": 1258,
+        "asset_wait": 4282,
+        "spatial_tick": 1158,
+        "yolo_result": 429,
+        "depth_result": 196,
+        "spatial_result": 30,
+        "lifecycle_state": 12,
+        "playback_paused": 10,
+        "input_ended": 1
+      },
+      "stream": {
+        "mode": "verified_stream_v1",
+        "maximumBufferedBytes": 8388608,
+        "lookaheadFrames": 3,
+        "bufferedBytes": 0,
+        "bufferedFrames": 0,
+        "peakBufferedBytes": 1018338,
+        "peakBufferedFrames": 3,
+        "pendingAssetReads": 0,
+        "completedAssetReads": 5402,
+        "previewEveryFrames": 5,
+        "completedPreviewReads": 901,
+        "disposed": false,
+        "assetFailure": null
+      },
+      "streamAtDisposal": {
+        "mode": "verified_stream_v1",
+        "maximumBufferedBytes": 8388608,
+        "lookaheadFrames": 3,
+        "bufferedBytes": 0,
+        "bufferedFrames": 0,
+        "peakBufferedBytes": 1018338,
+        "peakBufferedFrames": 3,
+        "pendingAssetReads": 0,
+        "completedAssetReads": 5402,
+        "previewEveryFrames": 5,
+        "completedPreviewReads": 901,
+        "disposed": true,
+        "assetFailure": null
+      },
+      "callbackDiagnostics": {
+        "activeFrameCallbacks": 0,
+        "peakFrameCallbacks": 3,
+        "finishedFrameCallbacks": 4501,
+        "preloadedBytes": 0,
+        "assetWaitFrames": 4282,
+        "stream": {
+          "mode": "verified_stream_v1",
+          "maximumBufferedBytes": 8388608,
+          "lookaheadFrames": 3,
+          "bufferedBytes": 0,
+          "bufferedFrames": 0,
+          "peakBufferedBytes": 1018338,
+          "peakBufferedFrames": 3,
+          "pendingAssetReads": 0,
+          "completedAssetReads": 5402,
+          "previewEveryFrames": 5,
+          "completedPreviewReads": 901,
+          "disposed": false,
+          "assetFailure": null
+        },
+        "omittedEvents": 0,
+        "elapsedUs": 303753573,
+        "disposed": false,
+        "hostDisposalAcknowledged": false,
+        "hostDisposalStage": "not_started"
+      },
+      "callbacksDrained": true,
+      "disposalObserved": true,
+      "disposalDiagnostics": {
+        "runId": "8ef722e0-2761-4de0-a01e-a3a82ae5f21a",
+        "sequenceId": "continuity-v2-long",
+        "manifestSha256": "9c9cce91d2ab6c3f5282fcfeae0b7cff047727c663e0d4ab5b9275e224fe8ded",
+        "promotionAllowed": false,
+        "routeCompleted": true,
+        "currentRssBytes": 628686848,
+        "activeFrameCallbacks": 0,
+        "peakFrameCallbacks": 3,
+        "finishedFrameCallbacks": 4501,
+        "preloadedBytes": 0,
+        "assetWaitFrames": 4282,
+        "stream": {
+          "mode": "verified_stream_v1",
+          "maximumBufferedBytes": 8388608,
+          "lookaheadFrames": 3,
+          "bufferedBytes": 0,
+          "bufferedFrames": 0,
+          "peakBufferedBytes": 1018338,
+          "peakBufferedFrames": 3,
+          "pendingAssetReads": 0,
+          "completedAssetReads": 5402,
+          "previewEveryFrames": 5,
+          "completedPreviewReads": 901,
+          "disposed": true,
+          "assetFailure": null
+        },
+        "omittedEvents": 0,
+        "elapsedUs": 304220386,
+        "disposed": true,
+        "hostDisposalAcknowledged": true,
+        "hostDisposalStage": "completed"
+      },
+      "lifecycleCycles": [
+        {
+          "pauseUs": 33674005,
+          "resumeUs": 35403618,
+          "durationUs": 1729613,
+          "postResumeDelivery": true
+        },
+        {
+          "pauseUs": 122942238,
+          "resumeUs": 132293802,
+          "durationUs": 9351564,
+          "postResumeDelivery": true
+        }
+      ],
+      "allLifecycleCyclesObserved": true,
+      "acceptanceEvidence": {
+        "samples": 1258,
+        "accepted": 765,
+        "rejectedReasons": {
+          "stale_result": 491,
+          "session_or_ownership_mismatch": 2
+        },
+        "invalidAcceptedResults": [],
+        "scope": "Existing scheduler gate only; depth and spatial gates are separate"
+      },
+      "rssBytes": {
+        "samples": 285,
+        "first": 625344512,
+        "last": 630910976,
+        "maximum": 673071104
+      },
+      "resourceTrend": [
+        {
+          "elapsedUs": 5299,
+          "rssBytes": 625344512,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 1127677,
+          "rssBytes": 669179904,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 2141821,
+          "rssBytes": 644931584,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 3145375,
+          "rssBytes": 659980288,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 4167945,
+          "rssBytes": 673071104,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 5171951,
+          "rssBytes": 634015744,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 6186403,
+          "rssBytes": 654118912,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 7192994,
+          "rssBytes": 647204864,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 8194514,
+          "rssBytes": 639299584,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 9203635,
+          "rssBytes": 648982528,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 10225784,
+          "rssBytes": 651268096,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 11243010,
+          "rssBytes": 646221824,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 12263813,
+          "rssBytes": 654622720,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 13289299,
+          "rssBytes": 642953216,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 14299829,
+          "rssBytes": 649879552,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 15306404,
+          "rssBytes": 644325376,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 16323252,
+          "rssBytes": 653828096,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 17335176,
+          "rssBytes": 651915264,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 18352984,
+          "rssBytes": 648376320,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 19361224,
+          "rssBytes": 661053440,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 20373663,
+          "rssBytes": 645701632,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 21379102,
+          "rssBytes": 649256960,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 22381252,
+          "rssBytes": 626470912,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 23479645,
+          "rssBytes": 628588544,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 24500421,
+          "rssBytes": 624320512,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 25503883,
+          "rssBytes": 598441984,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 26522431,
+          "rssBytes": 609288192,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 27532492,
+          "rssBytes": 611565568,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 28546430,
+          "rssBytes": 610713600,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 29561342,
+          "rssBytes": 626610176,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 30573491,
+          "rssBytes": 642654208,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 31576851,
+          "rssBytes": 635600896,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 35404700,
+          "rssBytes": 552366080,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 36409843,
+          "rssBytes": 534065152,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 37414715,
+          "rssBytes": 538263552,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 38414762,
+          "rssBytes": 535597056,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 39415859,
+          "rssBytes": 534773760,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 40425264,
+          "rssBytes": 531963904,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 41435727,
+          "rssBytes": 532627456,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 42447900,
+          "rssBytes": 536616960,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 43456017,
+          "rssBytes": 535695360,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 44459052,
+          "rssBytes": 536395776,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 45490585,
+          "rssBytes": 536117248,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 46495385,
+          "rssBytes": 531161088,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 47501795,
+          "rssBytes": 530677760,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 48510610,
+          "rssBytes": 533643264,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 49539091,
+          "rssBytes": 527028224,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 50576156,
+          "rssBytes": 536379392,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 51573987,
+          "rssBytes": 531107840,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 52581494,
+          "rssBytes": 521682944,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 53591799,
+          "rssBytes": 540442624,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 54601025,
+          "rssBytes": 534302720,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 55604823,
+          "rssBytes": 534749184,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 56614048,
+          "rssBytes": 535261184,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 57623088,
+          "rssBytes": 534867968,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 58625283,
+          "rssBytes": 532217856,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 59685203,
+          "rssBytes": 580259840,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 60704738,
+          "rssBytes": 601174016,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 61705963,
+          "rssBytes": 609382400,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 62710398,
+          "rssBytes": 621428736,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 63717315,
+          "rssBytes": 626585600,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 64736934,
+          "rssBytes": 631496704,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 65739191,
+          "rssBytes": 623669248,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 66745334,
+          "rssBytes": 622551040,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 67757021,
+          "rssBytes": 625238016,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 68758459,
+          "rssBytes": 638586880,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 69783317,
+          "rssBytes": 627073024,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 70788378,
+          "rssBytes": 637579264,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 71802260,
+          "rssBytes": 625442816,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 72810506,
+          "rssBytes": 626483200,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 73815711,
+          "rssBytes": 608808960,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 74826935,
+          "rssBytes": 644366336,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 75837476,
+          "rssBytes": 628928512,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 76845398,
+          "rssBytes": 628547584,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 77850259,
+          "rssBytes": 640851968,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 78857858,
+          "rssBytes": 640860160,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 79882432,
+          "rssBytes": 640004096,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 80892761,
+          "rssBytes": 646324224,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 81906966,
+          "rssBytes": 635629568,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 82912768,
+          "rssBytes": 643747840,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 83913953,
+          "rssBytes": 639918080,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 84920423,
+          "rssBytes": 637329408,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 85924080,
+          "rssBytes": 657457152,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 86931675,
+          "rssBytes": 632553472,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 87935434,
+          "rssBytes": 638107648,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 88943794,
+          "rssBytes": 643067904,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 89950537,
+          "rssBytes": 635813888,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 90953772,
+          "rssBytes": 657080320,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 91976473,
+          "rssBytes": 638312448,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 93003719,
+          "rssBytes": 646197248,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 94014662,
+          "rssBytes": 660107264,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 95023895,
+          "rssBytes": 647086080,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 96027522,
+          "rssBytes": 637087744,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 97034657,
+          "rssBytes": 650391552,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 98042958,
+          "rssBytes": 644206592,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 99052249,
+          "rssBytes": 644214784,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 100058402,
+          "rssBytes": 633978880,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 101074182,
+          "rssBytes": 644915200,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 102079180,
+          "rssBytes": 665776128,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 103088116,
+          "rssBytes": 649293824,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 104090204,
+          "rssBytes": 668954624,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 105103675,
+          "rssBytes": 646676480,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 106112856,
+          "rssBytes": 650215424,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 107113125,
+          "rssBytes": 650100736,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 108115012,
+          "rssBytes": 652808192,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 109131362,
+          "rssBytes": 657829888,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 110133726,
+          "rssBytes": 650018816,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 111152923,
+          "rssBytes": 643522560,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 112169127,
+          "rssBytes": 649625600,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 113170757,
+          "rssBytes": 641073152,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 114174016,
+          "rssBytes": 652382208,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 115179202,
+          "rssBytes": 637059072,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 116207850,
+          "rssBytes": 644939776,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 117216608,
+          "rssBytes": 651460608,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 118227011,
+          "rssBytes": 650579968,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 119227444,
+          "rssBytes": 653008896,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 120267813,
+          "rssBytes": 652242944,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 121256960,
+          "rssBytes": 652369920,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 132303767,
+          "rssBytes": 638017536,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 133308130,
+          "rssBytes": 597446656,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 134313047,
+          "rssBytes": 596819968,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 135318277,
+          "rssBytes": 586223616,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 136324333,
+          "rssBytes": 592003072,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 137336215,
+          "rssBytes": 604946432,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 138341652,
+          "rssBytes": 599773184,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 139345405,
+          "rssBytes": 596455424,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 140366333,
+          "rssBytes": 608579584,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 141366711,
+          "rssBytes": 608169984,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 142370409,
+          "rssBytes": 610160640,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 143383624,
+          "rssBytes": 606990336,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 144386249,
+          "rssBytes": 598503424,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 145402415,
+          "rssBytes": 598921216,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 146411819,
+          "rssBytes": 605732864,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 147417346,
+          "rssBytes": 599961600,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 148427063,
+          "rssBytes": 602611712,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 149444314,
+          "rssBytes": 604897280,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 150456122,
+          "rssBytes": 600965120,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 151472259,
+          "rssBytes": 613838848,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 152478953,
+          "rssBytes": 614416384,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 153519009,
+          "rssBytes": 600391680,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 154535685,
+          "rssBytes": 603185152,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 155541877,
+          "rssBytes": 608342016,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 156546271,
+          "rssBytes": 621105152,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 157552093,
+          "rssBytes": 620638208,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 158561026,
+          "rssBytes": 607191040,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 159579487,
+          "rssBytes": 608460800,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 160579912,
+          "rssBytes": 613126144,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 161582598,
+          "rssBytes": 615133184,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 162594842,
+          "rssBytes": 614469632,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 163600206,
+          "rssBytes": 624148480,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 164618269,
+          "rssBytes": 624619520,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 165623251,
+          "rssBytes": 621928448,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 166641031,
+          "rssBytes": 628940800,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 167648441,
+          "rssBytes": 626507776,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 168671099,
+          "rssBytes": 632668160,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 169691217,
+          "rssBytes": 634576896,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 170704940,
+          "rssBytes": 633905152,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 171722712,
+          "rssBytes": 621715456,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 172724100,
+          "rssBytes": 634519552,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 173725238,
+          "rssBytes": 620433408,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 174730953,
+          "rssBytes": 629760000,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 175742685,
+          "rssBytes": 616615936,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 176747286,
+          "rssBytes": 622809088,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 177783723,
+          "rssBytes": 615489536,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 178784717,
+          "rssBytes": 629846016,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 179797932,
+          "rssBytes": 615317504,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 180811837,
+          "rssBytes": 621871104,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 181812116,
+          "rssBytes": 624873472,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 182831419,
+          "rssBytes": 624091136,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 183847583,
+          "rssBytes": 637796352,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 184854554,
+          "rssBytes": 620855296,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 185865635,
+          "rssBytes": 623710208,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 186873571,
+          "rssBytes": 638230528,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 187888489,
+          "rssBytes": 627195904,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 188912980,
+          "rssBytes": 626569216,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 189914033,
+          "rssBytes": 634179584,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 190918957,
+          "rssBytes": 640462848,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 191923263,
+          "rssBytes": 636760064,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 192937483,
+          "rssBytes": 629567488,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 193948861,
+          "rssBytes": 636456960,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 194954658,
+          "rssBytes": 654254080,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 195961895,
+          "rssBytes": 637722624,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 196974252,
+          "rssBytes": 629317632,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 198013668,
+          "rssBytes": 635011072,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 199009491,
+          "rssBytes": 656044032,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 200020192,
+          "rssBytes": 638218240,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 201022824,
+          "rssBytes": 632840192,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 202029317,
+          "rssBytes": 636862464,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 203044996,
+          "rssBytes": 641658880,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 204061698,
+          "rssBytes": 639037440,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 205064975,
+          "rssBytes": 622358528,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 206080796,
+          "rssBytes": 637071360,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 207100706,
+          "rssBytes": 631816192,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 208129916,
+          "rssBytes": 634847232,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 209138549,
+          "rssBytes": 631386112,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 210150475,
+          "rssBytes": 631562240,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 211150908,
+          "rssBytes": 627453952,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 212170845,
+          "rssBytes": 647536640,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 213178630,
+          "rssBytes": 648933376,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 214185710,
+          "rssBytes": 643895296,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 215204830,
+          "rssBytes": 636948480,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 216207980,
+          "rssBytes": 639873024,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 217208710,
+          "rssBytes": 655278080,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 218214593,
+          "rssBytes": 633999360,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 219223240,
+          "rssBytes": 622850048,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 220255636,
+          "rssBytes": 627171328,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 221257109,
+          "rssBytes": 638255104,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 222280487,
+          "rssBytes": 621244416,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 223290325,
+          "rssBytes": 645976064,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 224294122,
+          "rssBytes": 638435328,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 225453673,
+          "rssBytes": 642768896,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 226465886,
+          "rssBytes": 649211904,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 227469447,
+          "rssBytes": 634757120,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 228474077,
+          "rssBytes": 637345792,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 229495364,
+          "rssBytes": 641404928,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 230500165,
+          "rssBytes": 629927936,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 231514091,
+          "rssBytes": 646946816,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 232516905,
+          "rssBytes": 637452288,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 233526790,
+          "rssBytes": 639324160,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 234530174,
+          "rssBytes": 649359360,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 235543017,
+          "rssBytes": 626069504,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 236545071,
+          "rssBytes": 631832576,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 237556094,
+          "rssBytes": 638394368,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 238562189,
+          "rssBytes": 649404416,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 239569595,
+          "rssBytes": 635539456,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 240596830,
+          "rssBytes": 643784704,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 241587680,
+          "rssBytes": 638763008,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 242603172,
+          "rssBytes": 642088960,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 243604953,
+          "rssBytes": 643403776,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 244606675,
+          "rssBytes": 634736640,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 245615898,
+          "rssBytes": 645476352,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 246620040,
+          "rssBytes": 636764160,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 247627554,
+          "rssBytes": 636194816,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 248641251,
+          "rssBytes": 646176768,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 249672966,
+          "rssBytes": 649609216,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 250692367,
+          "rssBytes": 659755008,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 251705715,
+          "rssBytes": 644087808,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 252707701,
+          "rssBytes": 648671232,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 253719409,
+          "rssBytes": 641642496,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 254739273,
+          "rssBytes": 632516608,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 255742950,
+          "rssBytes": 626225152,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 256790076,
+          "rssBytes": 642949120,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 257795031,
+          "rssBytes": 646213632,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 258797021,
+          "rssBytes": 634650624,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 259801576,
+          "rssBytes": 628838400,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 260806590,
+          "rssBytes": 637628416,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 261812396,
+          "rssBytes": 647794688,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 262814496,
+          "rssBytes": 630898688,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 263818787,
+          "rssBytes": 638656512,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 264834638,
+          "rssBytes": 639610880,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 265926469,
+          "rssBytes": 641347584,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 266932738,
+          "rssBytes": 646144000,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 267948422,
+          "rssBytes": 638644224,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 268964676,
+          "rssBytes": 638119936,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 269966970,
+          "rssBytes": 639016960,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 270975316,
+          "rssBytes": 640675840,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 271987029,
+          "rssBytes": 631148544,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 272990638,
+          "rssBytes": 638205952,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 273992353,
+          "rssBytes": 645967872,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 275008735,
+          "rssBytes": 628154368,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 276025560,
+          "rssBytes": 636841984,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 277047147,
+          "rssBytes": 629813248,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 278054293,
+          "rssBytes": 637460480,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 279065689,
+          "rssBytes": 632520704,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 280074762,
+          "rssBytes": 639303680,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 281082135,
+          "rssBytes": 634347520,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 282088497,
+          "rssBytes": 641261568,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 283088674,
+          "rssBytes": 648945664,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 284095210,
+          "rssBytes": 639660032,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 285103296,
+          "rssBytes": 622235648,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 286106399,
+          "rssBytes": 628469760,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 287110193,
+          "rssBytes": 618868736,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 288116944,
+          "rssBytes": 632274944,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 289123891,
+          "rssBytes": 638566400,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 290125577,
+          "rssBytes": 634073088,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 291125982,
+          "rssBytes": 632745984,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 292158733,
+          "rssBytes": 637800448,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 293158644,
+          "rssBytes": 645779456,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 294159615,
+          "rssBytes": 651595776,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 295170152,
+          "rssBytes": 655753216,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 296176480,
+          "rssBytes": 647360512,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 297174216,
+          "rssBytes": 633483264,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 298182114,
+          "rssBytes": 629739520,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 299202306,
+          "rssBytes": 634425344,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 300206771,
+          "rssBytes": 630910976,
+          "depthWorkerOwnedInputs": 0
+        }
+      ],
+      "deliveryAgeUs": {
+        "count": 4501,
+        "p50": 2062040,
+        "p95": 10193527,
+        "maximum": 12677829
+      },
+      "schedulerSamples": {
+        "count": 285,
+        "maximumObservedActiveModelLanes": 2,
+        "maximumObservedQueuedCameraFrames": 0,
+        "atReport": {
+          "activeModelLanes": 0,
+          "queuedCameraFrames": 0,
+          "yoloBusy": false,
+          "depthBusy": false,
+          "depthWorkerOwnedInputs": 0,
+          "depthWorkerQueueScope": "Dart owner active plus newest pending, not native internal queue",
+          "nativeInferenceQueue": "not_instrumented"
+        }
+      },
+      "expectedVerifiedModelReads": 4501,
+      "expectedVerifiedPreviewReads": 901,
+      "readCountsMatch": true,
+      "inputCompletionLagUs": 737239,
+      "maximumInputLagSeconds": 15,
+      "inputTimingPassed": true,
+      "eventRetentionComplete": true
+    },
+    {
+      "sequenceId": "continuity-v2-reopen-1",
+      "deliveredFrames": 76,
+      "exactDeliveredIds": true,
+      "completedInput": true,
+      "checksPassed": true,
+      "eventsByType": {
+        "models_loaded": 1,
+        "playback_started": 1,
+        "resource_sample": 5,
+        "frame_delivered": 76,
+        "quality_skip": 74,
+        "spatial_tick": 32,
+        "perception_acceptance": 5,
+        "yolo_result": 1,
+        "asset_wait": 11,
+        "depth_result": 1,
+        "spatial_result": 1,
+        "input_ended": 1
+      },
+      "stream": {
+        "mode": "verified_stream_v1",
+        "maximumBufferedBytes": 8388608,
+        "lookaheadFrames": 3,
+        "bufferedBytes": 0,
+        "bufferedFrames": 0,
+        "peakBufferedBytes": 802963,
+        "peakBufferedFrames": 3,
+        "pendingAssetReads": 0,
+        "completedAssetReads": 92,
+        "previewEveryFrames": 5,
+        "completedPreviewReads": 16,
+        "disposed": false,
+        "assetFailure": null
+      },
+      "streamAtDisposal": {
+        "mode": "verified_stream_v1",
+        "maximumBufferedBytes": 8388608,
+        "lookaheadFrames": 3,
+        "bufferedBytes": 0,
+        "bufferedFrames": 0,
+        "peakBufferedBytes": 802963,
+        "peakBufferedFrames": 3,
+        "pendingAssetReads": 0,
+        "completedAssetReads": 92,
+        "previewEveryFrames": 5,
+        "completedPreviewReads": 16,
+        "disposed": true,
+        "assetFailure": null
+      },
+      "callbackDiagnostics": {
+        "activeFrameCallbacks": 0,
+        "peakFrameCallbacks": 2,
+        "finishedFrameCallbacks": 76,
+        "preloadedBytes": 0,
+        "assetWaitFrames": 11,
+        "stream": {
+          "mode": "verified_stream_v1",
+          "maximumBufferedBytes": 8388608,
+          "lookaheadFrames": 3,
+          "bufferedBytes": 0,
+          "bufferedFrames": 0,
+          "peakBufferedBytes": 802963,
+          "peakBufferedFrames": 3,
+          "pendingAssetReads": 0,
+          "completedAssetReads": 92,
+          "previewEveryFrames": 5,
+          "completedPreviewReads": 16,
+          "disposed": false,
+          "assetFailure": null
+        },
+        "omittedEvents": 0,
+        "elapsedUs": 8017933,
+        "disposed": false,
+        "hostDisposalAcknowledged": false,
+        "hostDisposalStage": "not_started"
+      },
+      "callbacksDrained": true,
+      "disposalObserved": true,
+      "disposalDiagnostics": {
+        "runId": "8ef722e0-2761-4de0-a01e-a3a82ae5f21a",
+        "sequenceId": "continuity-v2-reopen-1",
+        "manifestSha256": "9c9cce91d2ab6c3f5282fcfeae0b7cff047727c663e0d4ab5b9275e224fe8ded",
+        "promotionAllowed": false,
+        "routeCompleted": true,
+        "currentRssBytes": 553324544,
+        "activeFrameCallbacks": 0,
+        "peakFrameCallbacks": 2,
+        "finishedFrameCallbacks": 76,
+        "preloadedBytes": 0,
+        "assetWaitFrames": 11,
+        "stream": {
+          "mode": "verified_stream_v1",
+          "maximumBufferedBytes": 8388608,
+          "lookaheadFrames": 3,
+          "bufferedBytes": 0,
+          "bufferedFrames": 0,
+          "peakBufferedBytes": 802963,
+          "peakBufferedFrames": 3,
+          "pendingAssetReads": 0,
+          "completedAssetReads": 92,
+          "previewEveryFrames": 5,
+          "completedPreviewReads": 16,
+          "disposed": true,
+          "assetFailure": null
+        },
+        "omittedEvents": 0,
+        "elapsedUs": 8070051,
+        "disposed": true,
+        "hostDisposalAcknowledged": true,
+        "hostDisposalStage": "completed"
+      },
+      "lifecycleCycles": [],
+      "allLifecycleCyclesObserved": true,
+      "acceptanceEvidence": {
+        "samples": 5,
+        "accepted": 5,
+        "rejectedReasons": {},
+        "invalidAcceptedResults": [],
+        "scope": "Existing scheduler gate only; depth and spatial gates are separate"
+      },
+      "rssBytes": {
+        "samples": 5,
+        "first": 486604800,
+        "last": 548016128,
+        "maximum": 548016128
+      },
+      "resourceTrend": [
+        {
+          "elapsedUs": 365,
+          "rssBytes": 486604800,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 1004892,
+          "rssBytes": 448851968,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 2009179,
+          "rssBytes": 453353472,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 3018592,
+          "rssBytes": 460550144,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 4029675,
+          "rssBytes": 548016128,
+          "depthWorkerOwnedInputs": 0
+        }
+      ],
+      "deliveryAgeUs": {
+        "count": 76,
+        "p50": 9525,
+        "p95": 144135,
+        "maximum": 178796
+      },
+      "schedulerSamples": {
+        "count": 5,
+        "maximumObservedActiveModelLanes": 0,
+        "maximumObservedQueuedCameraFrames": 0,
+        "atReport": {
+          "activeModelLanes": 0,
+          "queuedCameraFrames": 0,
+          "yoloBusy": false,
+          "depthBusy": false,
+          "depthWorkerOwnedInputs": 0,
+          "depthWorkerQueueScope": "Dart owner active plus newest pending, not native internal queue",
+          "nativeInferenceQueue": "not_instrumented"
+        }
+      },
+      "expectedVerifiedModelReads": 76,
+      "expectedVerifiedPreviewReads": 16,
+      "readCountsMatch": true,
+      "inputCompletionLagUs": 6752,
+      "maximumInputLagSeconds": 15,
+      "inputTimingPassed": true,
+      "eventRetentionComplete": true
+    },
+    {
+      "sequenceId": "continuity-v2-reopen-2",
+      "deliveredFrames": 76,
+      "exactDeliveredIds": true,
+      "completedInput": true,
+      "checksPassed": true,
+      "eventsByType": {
+        "models_loaded": 1,
+        "playback_started": 1,
+        "resource_sample": 7,
+        "frame_delivered": 76,
+        "perception_acceptance": 94,
+        "spatial_tick": 38,
+        "yolo_result": 22,
+        "asset_wait": 70,
+        "depth_result": 6,
+        "spatial_result": 4,
+        "input_ended": 1
+      },
+      "stream": {
+        "mode": "verified_stream_v1",
+        "maximumBufferedBytes": 8388608,
+        "lookaheadFrames": 3,
+        "bufferedBytes": 0,
+        "bufferedFrames": 0,
+        "peakBufferedBytes": 1018338,
+        "peakBufferedFrames": 3,
+        "pendingAssetReads": 0,
+        "completedAssetReads": 92,
+        "previewEveryFrames": 5,
+        "completedPreviewReads": 16,
+        "disposed": false,
+        "assetFailure": null
+      },
+      "streamAtDisposal": {
+        "mode": "verified_stream_v1",
+        "maximumBufferedBytes": 8388608,
+        "lookaheadFrames": 3,
+        "bufferedBytes": 0,
+        "bufferedFrames": 0,
+        "peakBufferedBytes": 1018338,
+        "peakBufferedFrames": 3,
+        "pendingAssetReads": 0,
+        "completedAssetReads": 92,
+        "previewEveryFrames": 5,
+        "completedPreviewReads": 16,
+        "disposed": true,
+        "assetFailure": null
+      },
+      "callbackDiagnostics": {
+        "activeFrameCallbacks": 0,
+        "peakFrameCallbacks": 2,
+        "finishedFrameCallbacks": 76,
+        "preloadedBytes": 0,
+        "assetWaitFrames": 70,
+        "stream": {
+          "mode": "verified_stream_v1",
+          "maximumBufferedBytes": 8388608,
+          "lookaheadFrames": 3,
+          "bufferedBytes": 0,
+          "bufferedFrames": 0,
+          "peakBufferedBytes": 1018338,
+          "peakBufferedFrames": 3,
+          "pendingAssetReads": 0,
+          "completedAssetReads": 92,
+          "previewEveryFrames": 5,
+          "completedPreviewReads": 16,
+          "disposed": false,
+          "assetFailure": null
+        },
+        "omittedEvents": 0,
+        "elapsedUs": 9692748,
+        "disposed": false,
+        "hostDisposalAcknowledged": false,
+        "hostDisposalStage": "not_started"
+      },
+      "callbacksDrained": true,
+      "disposalObserved": true,
+      "disposalDiagnostics": {
+        "runId": "8ef722e0-2761-4de0-a01e-a3a82ae5f21a",
+        "sequenceId": "continuity-v2-reopen-2",
+        "manifestSha256": "9c9cce91d2ab6c3f5282fcfeae0b7cff047727c663e0d4ab5b9275e224fe8ded",
+        "promotionAllowed": false,
+        "routeCompleted": true,
+        "currentRssBytes": 574099456,
+        "activeFrameCallbacks": 0,
+        "peakFrameCallbacks": 2,
+        "finishedFrameCallbacks": 76,
+        "preloadedBytes": 0,
+        "assetWaitFrames": 70,
+        "stream": {
+          "mode": "verified_stream_v1",
+          "maximumBufferedBytes": 8388608,
+          "lookaheadFrames": 3,
+          "bufferedBytes": 0,
+          "bufferedFrames": 0,
+          "peakBufferedBytes": 1018338,
+          "peakBufferedFrames": 3,
+          "pendingAssetReads": 0,
+          "completedAssetReads": 92,
+          "previewEveryFrames": 5,
+          "completedPreviewReads": 16,
+          "disposed": true,
+          "assetFailure": null
+        },
+        "omittedEvents": 0,
+        "elapsedUs": 9712759,
+        "disposed": true,
+        "hostDisposalAcknowledged": true,
+        "hostDisposalStage": "completed"
+      },
+      "lifecycleCycles": [],
+      "allLifecycleCyclesObserved": true,
+      "acceptanceEvidence": {
+        "samples": 94,
+        "accepted": 92,
+        "rejectedReasons": {
+          "stale_result": 2
+        },
+        "invalidAcceptedResults": [],
+        "scope": "Existing scheduler gate only; depth and spatial gates are separate"
+      },
+      "rssBytes": {
+        "samples": 7,
+        "first": 497520640,
+        "last": 575197184,
+        "maximum": 580452352
+      },
+      "resourceTrend": [
+        {
+          "elapsedUs": 165,
+          "rssBytes": 497520640,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 1012166,
+          "rssBytes": 562888704,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 2032692,
+          "rssBytes": 555786240,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 3109337,
+          "rssBytes": 544747520,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 4115353,
+          "rssBytes": 563179520,
+          "depthWorkerOwnedInputs": 1
+        },
+        {
+          "elapsedUs": 5126396,
+          "rssBytes": 580452352,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 6127961,
+          "rssBytes": 575197184,
+          "depthWorkerOwnedInputs": 1
+        }
+      ],
+      "deliveryAgeUs": {
+        "count": 76,
+        "p50": 914392,
+        "p95": 1650355,
+        "maximum": 1685593
+      },
+      "schedulerSamples": {
+        "count": 7,
+        "maximumObservedActiveModelLanes": 1,
+        "maximumObservedQueuedCameraFrames": 0,
+        "atReport": {
+          "activeModelLanes": 0,
+          "queuedCameraFrames": 0,
+          "yoloBusy": false,
+          "depthBusy": false,
+          "depthWorkerOwnedInputs": 0,
+          "depthWorkerQueueScope": "Dart owner active plus newest pending, not native internal queue",
+          "nativeInferenceQueue": "not_instrumented"
+        }
+      },
+      "expectedVerifiedModelReads": 76,
+      "expectedVerifiedPreviewReads": 16,
+      "readCountsMatch": true,
+      "inputCompletionLagUs": 1679393,
+      "maximumInputLagSeconds": 15,
+      "inputTimingPassed": true,
+      "eventRetentionComplete": true
+    },
+    {
+      "sequenceId": "continuity-v2-reopen-3",
+      "deliveredFrames": 76,
+      "exactDeliveredIds": true,
+      "completedInput": true,
+      "checksPassed": true,
+      "eventsByType": {
+        "models_loaded": 1,
+        "playback_started": 1,
+        "resource_sample": 5,
+        "frame_delivered": 76,
+        "quality_skip": 74,
+        "spatial_tick": 32,
+        "perception_acceptance": 5,
+        "yolo_result": 1,
+        "depth_result": 1,
+        "spatial_result": 1,
+        "input_ended": 1
+      },
+      "stream": {
+        "mode": "verified_stream_v1",
+        "maximumBufferedBytes": 8388608,
+        "lookaheadFrames": 3,
+        "bufferedBytes": 0,
+        "bufferedFrames": 0,
+        "peakBufferedBytes": 803141,
+        "peakBufferedFrames": 3,
+        "pendingAssetReads": 0,
+        "completedAssetReads": 92,
+        "previewEveryFrames": 5,
+        "completedPreviewReads": 16,
+        "disposed": false,
+        "assetFailure": null
+      },
+      "streamAtDisposal": {
+        "mode": "verified_stream_v1",
+        "maximumBufferedBytes": 8388608,
+        "lookaheadFrames": 3,
+        "bufferedBytes": 0,
+        "bufferedFrames": 0,
+        "peakBufferedBytes": 803141,
+        "peakBufferedFrames": 3,
+        "pendingAssetReads": 0,
+        "completedAssetReads": 92,
+        "previewEveryFrames": 5,
+        "completedPreviewReads": 16,
+        "disposed": true,
+        "assetFailure": null
+      },
+      "callbackDiagnostics": {
+        "activeFrameCallbacks": 0,
+        "peakFrameCallbacks": 2,
+        "finishedFrameCallbacks": 76,
+        "preloadedBytes": 0,
+        "assetWaitFrames": 0,
+        "stream": {
+          "mode": "verified_stream_v1",
+          "maximumBufferedBytes": 8388608,
+          "lookaheadFrames": 3,
+          "bufferedBytes": 0,
+          "bufferedFrames": 0,
+          "peakBufferedBytes": 803141,
+          "peakBufferedFrames": 3,
+          "pendingAssetReads": 0,
+          "completedAssetReads": 92,
+          "previewEveryFrames": 5,
+          "completedPreviewReads": 16,
+          "disposed": false,
+          "assetFailure": null
+        },
+        "omittedEvents": 0,
+        "elapsedUs": 8014685,
+        "disposed": false,
+        "hostDisposalAcknowledged": false,
+        "hostDisposalStage": "not_started"
+      },
+      "callbacksDrained": true,
+      "disposalObserved": true,
+      "disposalDiagnostics": {
+        "runId": "8ef722e0-2761-4de0-a01e-a3a82ae5f21a",
+        "sequenceId": "continuity-v2-reopen-3",
+        "manifestSha256": "9c9cce91d2ab6c3f5282fcfeae0b7cff047727c663e0d4ab5b9275e224fe8ded",
+        "promotionAllowed": false,
+        "routeCompleted": true,
+        "currentRssBytes": 563240960,
+        "activeFrameCallbacks": 0,
+        "peakFrameCallbacks": 2,
+        "finishedFrameCallbacks": 76,
+        "preloadedBytes": 0,
+        "assetWaitFrames": 0,
+        "stream": {
+          "mode": "verified_stream_v1",
+          "maximumBufferedBytes": 8388608,
+          "lookaheadFrames": 3,
+          "bufferedBytes": 0,
+          "bufferedFrames": 0,
+          "peakBufferedBytes": 803141,
+          "peakBufferedFrames": 3,
+          "pendingAssetReads": 0,
+          "completedAssetReads": 92,
+          "previewEveryFrames": 5,
+          "completedPreviewReads": 16,
+          "disposed": true,
+          "assetFailure": null
+        },
+        "omittedEvents": 0,
+        "elapsedUs": 8050869,
+        "disposed": true,
+        "hostDisposalAcknowledged": true,
+        "hostDisposalStage": "completed"
+      },
+      "lifecycleCycles": [],
+      "allLifecycleCyclesObserved": true,
+      "acceptanceEvidence": {
+        "samples": 5,
+        "accepted": 5,
+        "rejectedReasons": {},
+        "invalidAcceptedResults": [],
+        "scope": "Existing scheduler gate only; depth and spatial gates are separate"
+      },
+      "rssBytes": {
+        "samples": 5,
+        "first": 507015168,
+        "last": 570134528,
+        "maximum": 570134528
+      },
+      "resourceTrend": [
+        {
+          "elapsedUs": 173,
+          "rssBytes": 507015168,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 1000395,
+          "rssBytes": 462594048,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 2000522,
+          "rssBytes": 477065216,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 3008306,
+          "rssBytes": 480137216,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 4010244,
+          "rssBytes": 570134528,
+          "depthWorkerOwnedInputs": 0
+        }
+      ],
+      "deliveryAgeUs": {
+        "count": 76,
+        "p50": 6309,
+        "p95": 19300,
+        "maximum": 30118
+      },
+      "schedulerSamples": {
+        "count": 5,
+        "maximumObservedActiveModelLanes": 0,
+        "maximumObservedQueuedCameraFrames": 0,
+        "atReport": {
+          "activeModelLanes": 0,
+          "queuedCameraFrames": 0,
+          "yoloBusy": false,
+          "depthBusy": false,
+          "depthWorkerOwnedInputs": 0,
+          "depthWorkerQueueScope": "Dart owner active plus newest pending, not native internal queue",
+          "nativeInferenceQueue": "not_instrumented"
+        }
+      },
+      "expectedVerifiedModelReads": 76,
+      "expectedVerifiedPreviewReads": 16,
+      "readCountsMatch": true,
+      "inputCompletionLagUs": 5917,
+      "maximumInputLagSeconds": 15,
+      "inputTimingPassed": true,
+      "eventRetentionComplete": true
+    },
+    {
+      "sequenceId": "continuity-v2-reopen-4",
+      "deliveredFrames": 76,
+      "exactDeliveredIds": true,
+      "completedInput": true,
+      "checksPassed": true,
+      "eventsByType": {
+        "models_loaded": 1,
+        "playback_started": 1,
+        "resource_sample": 7,
+        "frame_delivered": 76,
+        "perception_acceptance": 95,
+        "spatial_tick": 38,
+        "yolo_result": 22,
+        "asset_wait": 71,
+        "depth_result": 7,
+        "spatial_result": 7,
+        "input_ended": 1
+      },
+      "stream": {
+        "mode": "verified_stream_v1",
+        "maximumBufferedBytes": 8388608,
+        "lookaheadFrames": 3,
+        "bufferedBytes": 0,
+        "bufferedFrames": 0,
+        "peakBufferedBytes": 1018338,
+        "peakBufferedFrames": 3,
+        "pendingAssetReads": 0,
+        "completedAssetReads": 92,
+        "previewEveryFrames": 5,
+        "completedPreviewReads": 16,
+        "disposed": false,
+        "assetFailure": null
+      },
+      "streamAtDisposal": {
+        "mode": "verified_stream_v1",
+        "maximumBufferedBytes": 8388608,
+        "lookaheadFrames": 3,
+        "bufferedBytes": 0,
+        "bufferedFrames": 0,
+        "peakBufferedBytes": 1018338,
+        "peakBufferedFrames": 3,
+        "pendingAssetReads": 0,
+        "completedAssetReads": 92,
+        "previewEveryFrames": 5,
+        "completedPreviewReads": 16,
+        "disposed": true,
+        "assetFailure": null
+      },
+      "callbackDiagnostics": {
+        "activeFrameCallbacks": 0,
+        "peakFrameCallbacks": 2,
+        "finishedFrameCallbacks": 76,
+        "preloadedBytes": 0,
+        "assetWaitFrames": 71,
+        "stream": {
+          "mode": "verified_stream_v1",
+          "maximumBufferedBytes": 8388608,
+          "lookaheadFrames": 3,
+          "bufferedBytes": 0,
+          "bufferedFrames": 0,
+          "peakBufferedBytes": 1018338,
+          "peakBufferedFrames": 3,
+          "pendingAssetReads": 0,
+          "completedAssetReads": 92,
+          "previewEveryFrames": 5,
+          "completedPreviewReads": 16,
+          "disposed": false,
+          "assetFailure": null
+        },
+        "omittedEvents": 0,
+        "elapsedUs": 9523224,
+        "disposed": false,
+        "hostDisposalAcknowledged": false,
+        "hostDisposalStage": "not_started"
+      },
+      "callbacksDrained": true,
+      "disposalObserved": true,
+      "disposalDiagnostics": {
+        "runId": "8ef722e0-2761-4de0-a01e-a3a82ae5f21a",
+        "sequenceId": "continuity-v2-reopen-4",
+        "manifestSha256": "9c9cce91d2ab6c3f5282fcfeae0b7cff047727c663e0d4ab5b9275e224fe8ded",
+        "promotionAllowed": false,
+        "routeCompleted": true,
+        "currentRssBytes": 591204352,
+        "activeFrameCallbacks": 0,
+        "peakFrameCallbacks": 2,
+        "finishedFrameCallbacks": 76,
+        "preloadedBytes": 0,
+        "assetWaitFrames": 71,
+        "stream": {
+          "mode": "verified_stream_v1",
+          "maximumBufferedBytes": 8388608,
+          "lookaheadFrames": 3,
+          "bufferedBytes": 0,
+          "bufferedFrames": 0,
+          "peakBufferedBytes": 1018338,
+          "peakBufferedFrames": 3,
+          "pendingAssetReads": 0,
+          "completedAssetReads": 92,
+          "previewEveryFrames": 5,
+          "completedPreviewReads": 16,
+          "disposed": true,
+          "assetFailure": null
+        },
+        "omittedEvents": 0,
+        "elapsedUs": 9567102,
+        "disposed": true,
+        "hostDisposalAcknowledged": true,
+        "hostDisposalStage": "completed"
+      },
+      "lifecycleCycles": [],
+      "allLifecycleCyclesObserved": true,
+      "acceptanceEvidence": {
+        "samples": 95,
+        "accepted": 95,
+        "rejectedReasons": {},
+        "invalidAcceptedResults": [],
+        "scope": "Existing scheduler gate only; depth and spatial gates are separate"
+      },
+      "rssBytes": {
+        "samples": 7,
+        "first": 508874752,
+        "last": 590491648,
+        "maximum": 595570688
+      },
+      "resourceTrend": [
+        {
+          "elapsedUs": 195,
+          "rssBytes": 508874752,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 1025230,
+          "rssBytes": 577085440,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 2027294,
+          "rssBytes": 595468288,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 3032459,
+          "rssBytes": 589545472,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 4038424,
+          "rssBytes": 590782464,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 5038659,
+          "rssBytes": 595570688,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 6043521,
+          "rssBytes": 590491648,
+          "depthWorkerOwnedInputs": 0
+        }
+      ],
+      "deliveryAgeUs": {
+        "count": 76,
+        "p50": 919261,
+        "p95": 1405509,
+        "maximum": 1491578
+      },
+      "schedulerSamples": {
+        "count": 7,
+        "maximumObservedActiveModelLanes": 1,
+        "maximumObservedQueuedCameraFrames": 0,
+        "atReport": {
+          "activeModelLanes": 0,
+          "queuedCameraFrames": 0,
+          "yoloBusy": false,
+          "depthBusy": false,
+          "depthWorkerOwnedInputs": 0,
+          "depthWorkerQueueScope": "Dart owner active plus newest pending, not native internal queue",
+          "nativeInferenceQueue": "not_instrumented"
+        }
+      },
+      "expectedVerifiedModelReads": 76,
+      "expectedVerifiedPreviewReads": 16,
+      "readCountsMatch": true,
+      "inputCompletionLagUs": 1492739,
+      "maximumInputLagSeconds": 15,
+      "inputTimingPassed": true,
+      "eventRetentionComplete": true
+    },
+    {
+      "sequenceId": "continuity-v2-reopen-5",
+      "deliveredFrames": 76,
+      "exactDeliveredIds": true,
+      "completedInput": true,
+      "checksPassed": true,
+      "eventsByType": {
+        "models_loaded": 1,
+        "playback_started": 1,
+        "resource_sample": 5,
+        "frame_delivered": 76,
+        "quality_skip": 74,
+        "spatial_tick": 32,
+        "perception_acceptance": 5,
+        "yolo_result": 1,
+        "depth_result": 1,
+        "spatial_result": 1,
+        "input_ended": 1
+      },
+      "stream": {
+        "mode": "verified_stream_v1",
+        "maximumBufferedBytes": 8388608,
+        "lookaheadFrames": 3,
+        "bufferedBytes": 0,
+        "bufferedFrames": 0,
+        "peakBufferedBytes": 803227,
+        "peakBufferedFrames": 3,
+        "pendingAssetReads": 0,
+        "completedAssetReads": 92,
+        "previewEveryFrames": 5,
+        "completedPreviewReads": 16,
+        "disposed": false,
+        "assetFailure": null
+      },
+      "streamAtDisposal": {
+        "mode": "verified_stream_v1",
+        "maximumBufferedBytes": 8388608,
+        "lookaheadFrames": 3,
+        "bufferedBytes": 0,
+        "bufferedFrames": 0,
+        "peakBufferedBytes": 803227,
+        "peakBufferedFrames": 3,
+        "pendingAssetReads": 0,
+        "completedAssetReads": 92,
+        "previewEveryFrames": 5,
+        "completedPreviewReads": 16,
+        "disposed": true,
+        "assetFailure": null
+      },
+      "callbackDiagnostics": {
+        "activeFrameCallbacks": 0,
+        "peakFrameCallbacks": 2,
+        "finishedFrameCallbacks": 76,
+        "preloadedBytes": 0,
+        "assetWaitFrames": 0,
+        "stream": {
+          "mode": "verified_stream_v1",
+          "maximumBufferedBytes": 8388608,
+          "lookaheadFrames": 3,
+          "bufferedBytes": 0,
+          "bufferedFrames": 0,
+          "peakBufferedBytes": 803227,
+          "peakBufferedFrames": 3,
+          "pendingAssetReads": 0,
+          "completedAssetReads": 92,
+          "previewEveryFrames": 5,
+          "completedPreviewReads": 16,
+          "disposed": false,
+          "assetFailure": null
+        },
+        "omittedEvents": 0,
+        "elapsedUs": 8007470,
+        "disposed": false,
+        "hostDisposalAcknowledged": false,
+        "hostDisposalStage": "not_started"
+      },
+      "callbacksDrained": true,
+      "disposalObserved": true,
+      "disposalDiagnostics": {
+        "runId": "8ef722e0-2761-4de0-a01e-a3a82ae5f21a",
+        "sequenceId": "continuity-v2-reopen-5",
+        "manifestSha256": "9c9cce91d2ab6c3f5282fcfeae0b7cff047727c663e0d4ab5b9275e224fe8ded",
+        "promotionAllowed": false,
+        "routeCompleted": true,
+        "currentRssBytes": 566665216,
+        "activeFrameCallbacks": 0,
+        "peakFrameCallbacks": 2,
+        "finishedFrameCallbacks": 76,
+        "preloadedBytes": 0,
+        "assetWaitFrames": 0,
+        "stream": {
+          "mode": "verified_stream_v1",
+          "maximumBufferedBytes": 8388608,
+          "lookaheadFrames": 3,
+          "bufferedBytes": 0,
+          "bufferedFrames": 0,
+          "peakBufferedBytes": 803227,
+          "peakBufferedFrames": 3,
+          "pendingAssetReads": 0,
+          "completedAssetReads": 92,
+          "previewEveryFrames": 5,
+          "completedPreviewReads": 16,
+          "disposed": true,
+          "assetFailure": null
+        },
+        "omittedEvents": 0,
+        "elapsedUs": 8041535,
+        "disposed": true,
+        "hostDisposalAcknowledged": true,
+        "hostDisposalStage": "completed"
+      },
+      "lifecycleCycles": [],
+      "allLifecycleCyclesObserved": true,
+      "acceptanceEvidence": {
+        "samples": 5,
+        "accepted": 5,
+        "rejectedReasons": {},
+        "invalidAcceptedResults": [],
+        "scope": "Existing scheduler gate only; depth and spatial gates are separate"
+      },
+      "rssBytes": {
+        "samples": 5,
+        "first": 518094848,
+        "last": 577900544,
+        "maximum": 577900544
+      },
+      "resourceTrend": [
+        {
+          "elapsedUs": 155,
+          "rssBytes": 518094848,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 1007128,
+          "rssBytes": 467853312,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 2007370,
+          "rssBytes": 481325056,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 3009723,
+          "rssBytes": 474656768,
+          "depthWorkerOwnedInputs": 0
+        },
+        {
+          "elapsedUs": 4027069,
+          "rssBytes": 577900544,
+          "depthWorkerOwnedInputs": 0
+        }
+      ],
+      "deliveryAgeUs": {
+        "count": 76,
+        "p50": 7371,
+        "p95": 26459,
+        "maximum": 29335
+      },
+      "schedulerSamples": {
+        "count": 5,
+        "maximumObservedActiveModelLanes": 0,
+        "maximumObservedQueuedCameraFrames": 0,
+        "atReport": {
+          "activeModelLanes": 0,
+          "queuedCameraFrames": 0,
+          "yoloBusy": false,
+          "depthBusy": false,
+          "depthWorkerOwnedInputs": 0,
+          "depthWorkerQueueScope": "Dart owner active plus newest pending, not native internal queue",
+          "nativeInferenceQueue": "not_instrumented"
+        }
+      },
+      "expectedVerifiedModelReads": 76,
+      "expectedVerifiedPreviewReads": 16,
+      "readCountsMatch": true,
+      "inputCompletionLagUs": 4253,
+      "maximumInputLagSeconds": 15,
+      "inputTimingPassed": true,
+      "eventRetentionComplete": true
+    }
+  ],
+  "modelIdentityEvents": [
+    {
+      "sequenceId": "continuity-v2-long",
+      "models": [
+        {
+          "type": "models_loaded",
+          "elapsedUs": 0,
+          "modelHashes": {
+            "assets/yolov8n_int8.tflite": "3f5c681641e439321ec529c26995de18a910d62a25a49ccb02da2a0a771cae02",
+            "assets/midas_small.ncnn.param": "d618bb98777ff7e7adeeef1c8cf50ede79c97c754876681d6a0b26330708e8d3",
+            "assets/midas_small.ncnn.bin": "324412b094f3309c0c7acd506a06ccdc60296749ac382dc58431efdde0f13242"
+          },
+          "liveYolo": true,
+          "liveDepth": true,
+          "depthTier": "ncnnCpu"
+        }
+      ]
+    },
+    {
+      "sequenceId": "continuity-v2-reopen-1",
+      "models": [
+        {
+          "type": "models_loaded",
+          "elapsedUs": 0,
+          "modelHashes": {
+            "assets/yolov8n_int8.tflite": "3f5c681641e439321ec529c26995de18a910d62a25a49ccb02da2a0a771cae02",
+            "assets/midas_small.ncnn.param": "d618bb98777ff7e7adeeef1c8cf50ede79c97c754876681d6a0b26330708e8d3",
+            "assets/midas_small.ncnn.bin": "324412b094f3309c0c7acd506a06ccdc60296749ac382dc58431efdde0f13242"
+          },
+          "liveYolo": true,
+          "liveDepth": true,
+          "depthTier": "ncnnCpu"
+        }
+      ]
+    },
+    {
+      "sequenceId": "continuity-v2-reopen-2",
+      "models": [
+        {
+          "type": "models_loaded",
+          "elapsedUs": 0,
+          "modelHashes": {
+            "assets/yolov8n_int8.tflite": "3f5c681641e439321ec529c26995de18a910d62a25a49ccb02da2a0a771cae02",
+            "assets/midas_small.ncnn.param": "d618bb98777ff7e7adeeef1c8cf50ede79c97c754876681d6a0b26330708e8d3",
+            "assets/midas_small.ncnn.bin": "324412b094f3309c0c7acd506a06ccdc60296749ac382dc58431efdde0f13242"
+          },
+          "liveYolo": true,
+          "liveDepth": true,
+          "depthTier": "ncnnCpu"
+        }
+      ]
+    },
+    {
+      "sequenceId": "continuity-v2-reopen-3",
+      "models": [
+        {
+          "type": "models_loaded",
+          "elapsedUs": 0,
+          "modelHashes": {
+            "assets/yolov8n_int8.tflite": "3f5c681641e439321ec529c26995de18a910d62a25a49ccb02da2a0a771cae02",
+            "assets/midas_small.ncnn.param": "d618bb98777ff7e7adeeef1c8cf50ede79c97c754876681d6a0b26330708e8d3",
+            "assets/midas_small.ncnn.bin": "324412b094f3309c0c7acd506a06ccdc60296749ac382dc58431efdde0f13242"
+          },
+          "liveYolo": true,
+          "liveDepth": true,
+          "depthTier": "ncnnCpu"
+        }
+      ]
+    },
+    {
+      "sequenceId": "continuity-v2-reopen-4",
+      "models": [
+        {
+          "type": "models_loaded",
+          "elapsedUs": 0,
+          "modelHashes": {
+            "assets/yolov8n_int8.tflite": "3f5c681641e439321ec529c26995de18a910d62a25a49ccb02da2a0a771cae02",
+            "assets/midas_small.ncnn.param": "d618bb98777ff7e7adeeef1c8cf50ede79c97c754876681d6a0b26330708e8d3",
+            "assets/midas_small.ncnn.bin": "324412b094f3309c0c7acd506a06ccdc60296749ac382dc58431efdde0f13242"
+          },
+          "liveYolo": true,
+          "liveDepth": true,
+          "depthTier": "ncnnCpu"
+        }
+      ]
+    },
+    {
+      "sequenceId": "continuity-v2-reopen-5",
+      "models": [
+        {
+          "type": "models_loaded",
+          "elapsedUs": 0,
+          "modelHashes": {
+            "assets/yolov8n_int8.tflite": "3f5c681641e439321ec529c26995de18a910d62a25a49ccb02da2a0a771cae02",
+            "assets/midas_small.ncnn.param": "d618bb98777ff7e7adeeef1c8cf50ede79c97c754876681d6a0b26330708e8d3",
+            "assets/midas_small.ncnn.bin": "324412b094f3309c0c7acd506a06ccdc60296749ac382dc58431efdde0f13242"
+          },
+          "liveYolo": true,
+          "liveDepth": true,
+          "depthTier": "ncnnCpu"
+        }
+      ]
+    }
+  ],
+  "controller": {
+    "schemaVersion": 2,
+    "promotionAllowed": false,
+    "runId": "8ef722e0-2761-4de0-a01e-a3a82ae5f21a",
+    "manifestSha256": "9c9cce91d2ab6c3f5282fcfeae0b7cff047727c663e0d4ab5b9275e224fe8ded",
+    "actions": [
+      {
+        "action": "home",
+        "cycle": 0,
+        "elapsedSeconds": 44.640999999995984,
+        "progressUs": 31576917
+      },
+      {
+        "action": "resume",
+        "cycle": 0,
+        "elapsedSeconds": 47.98500000000058
+      },
+      {
+        "action": "home",
+        "cycle": 1,
+        "elapsedSeconds": 134.51599999999598,
+        "progressUs": 121257049
+      },
+      {
+        "action": "resume",
+        "cycle": 1,
+        "elapsedSeconds": 144.875
+      }
+    ],
+    "transportErrors": [],
+    "timedOut": false,
+    "anrObserved": false,
+    "error": null,
+    "resourceSnapshots": [
+      {
+        "elapsedSeconds": 1.9689999999973224,
+        "file": "thermalservice-000.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 1.9689999999973224,
+        "file": "meminfo-001.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 32.11000000000058,
+        "file": "thermalservice-002.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 32.11000000000058,
+        "file": "meminfo-003.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 63.29699999999866,
+        "file": "thermalservice-004.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 63.29699999999866,
+        "file": "meminfo-005.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 94.125,
+        "file": "thermalservice-006.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 94.125,
+        "file": "meminfo-007.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 124.93800000000192,
+        "file": "thermalservice-008.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 124.93800000000192,
+        "file": "meminfo-009.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 155.93800000000192,
+        "file": "thermalservice-010.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 155.93800000000192,
+        "file": "meminfo-011.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 186.5,
+        "file": "thermalservice-012.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 186.5,
+        "file": "meminfo-013.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 217.26599999999598,
+        "file": "thermalservice-014.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 217.26599999999598,
+        "file": "meminfo-015.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 248.11000000000058,
+        "file": "thermalservice-016.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 248.11000000000058,
+        "file": "meminfo-017.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 279.17199999999866,
+        "file": "thermalservice-018.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 279.17199999999866,
+        "file": "meminfo-019.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 310.28199999999924,
+        "file": "thermalservice-020.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 310.28199999999924,
+        "file": "meminfo-021.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 340.9689999999973,
+        "file": "thermalservice-022.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 340.9689999999973,
+        "file": "meminfo-023.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 371.8130000000019,
+        "file": "thermalservice-024.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      },
+      {
+        "elapsedSeconds": 371.8130000000019,
+        "file": "meminfo-025.txt",
+        "scope": "emulator OS diagnostic, not calibrated phone thermal"
+      }
+    ],
+    "processIds": [
+      {
+        "elapsedSeconds": 1.9689999999973224,
+        "pid": "3831"
+      },
+      {
+        "elapsedSeconds": 13.25,
+        "pid": "3831"
+      },
+      {
+        "elapsedSeconds": 32.11000000000058,
+        "pid": "3831"
+      },
+      {
+        "elapsedSeconds": 63.29699999999866,
+        "pid": "3831"
+      },
+      {
+        "elapsedSeconds": 94.125,
+        "pid": "3831"
+      },
+      {
+        "elapsedSeconds": 124.93800000000192,
+        "pid": "3831"
+      },
+      {
+        "elapsedSeconds": 155.93800000000192,
+        "pid": "3831"
+      },
+      {
+        "elapsedSeconds": 186.5,
+        "pid": "3831"
+      },
+      {
+        "elapsedSeconds": 217.26599999999598,
+        "pid": "3831"
+      },
+      {
+        "elapsedSeconds": 248.11000000000058,
+        "pid": "3831"
+      },
+      {
+        "elapsedSeconds": 279.17199999999866,
+        "pid": "3831"
+      },
+      {
+        "elapsedSeconds": 310.28199999999924,
+        "pid": "3831"
+      },
+      {
+        "elapsedSeconds": 340.9689999999973,
+        "pid": "3831"
+      },
+      {
+        "elapsedSeconds": 371.8130000000019,
+        "pid": "3831"
+      },
+      {
+        "elapsedSeconds": 377.140999999996,
+        "pid": "3831"
+      }
+    ]
+  },
+  "oneObservedProcess": true,
+  "failedAttempts": [
+    {
+      "directory": "output/simulation-lab/continuity-v2-smoke2",
+      "runId": "30bac14a-29e1-44a6-8539-a845c7c6587c",
+      "evaluationSha256": "a718d8bdb96f1eb8f6f595a9e78b0fa14352dca5e2167d34ba1f0db843cb5acf",
+      "sealSha256": "a658fd01166594744154448835ddd7414e3448594f01361fec9ec643e047170f",
+      "completedBatch": false,
+      "controller": {
+        "schemaVersion": 2,
+        "promotionAllowed": false,
+        "runId": "30bac14a-29e1-44a6-8539-a845c7c6587c",
+        "manifestSha256": "d2dc8e6f79fa00f5582841f94f29abd198ae764ed834b748b54b5fee3c799ce4",
+        "actions": [],
+        "transportErrors": [],
+        "timedOut": true,
+        "anrObserved": false,
+        "error": "CalledProcessError(1, ['C:\\\\Users\\\\Nurik\\\\AppData\\\\Local\\\\Android\\\\Sdk\\\\platform-tools\\\\adb.exe', '-s', 'emulator-5554', 'shell', 'pidof', 'com.example.bagdar.simulation'])",
+        "resourceSnapshots": [],
+        "processIds": []
+      }
+    },
+    {
+      "directory": "output/simulation-lab/continuity-v2-run1",
+      "runId": "eba25fb8-b15d-4cc4-abd7-4770fc817d37",
+      "evaluationSha256": "62e455b82e74a3f216da07e4cc2364200bf0a8e10a027f21864a6fffd8fe3847",
+      "sealSha256": "8b1e293744849b908f4c4c83310b220816668a6279b1b4518c203b1c65ce8d5a",
+      "completedBatch": false,
+      "controller": {
+        "schemaVersion": 2,
+        "promotionAllowed": false,
+        "runId": "eba25fb8-b15d-4cc4-abd7-4770fc817d37",
+        "manifestSha256": "92d241f7357b83bba3b86afcce7b579e3307e18d1f684fdc5a16b21114bdcaae",
+        "actions": [
+          {
+            "action": "home",
+            "cycle": 0,
+            "elapsedSeconds": 45.51600000000326,
+            "progressUs": 31310656
+          },
+          {
+            "action": "resume",
+            "cycle": 0,
+            "elapsedSeconds": 47.7190000000046
+          },
+          {
+            "action": "home",
+            "cycle": 1,
+            "elapsedSeconds": 135.20300000000134,
+            "progressUs": 120798978
+          },
+          {
+            "action": "resume",
+            "cycle": 1,
+            "elapsedSeconds": 146.29700000000594
+          }
+        ],
+        "transportErrors": [],
+        "timedOut": false,
+        "anrObserved": false,
+        "error": null,
+        "resourceSnapshots": [
+          {
+            "elapsedSeconds": 3.25,
+            "file": "thermalservice-000.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 3.25,
+            "file": "meminfo-001.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 33.687000000005355,
+            "file": "thermalservice-002.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 33.687000000005355,
+            "file": "meminfo-003.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 64.7190000000046,
+            "file": "thermalservice-004.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 64.7190000000046,
+            "file": "meminfo-005.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 95.45300000000134,
+            "file": "thermalservice-006.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 95.45300000000134,
+            "file": "meminfo-007.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 126.98400000000402,
+            "file": "thermalservice-008.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 126.98400000000402,
+            "file": "meminfo-009.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 158.07800000000134,
+            "file": "thermalservice-010.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 158.07800000000134,
+            "file": "meminfo-011.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 188.7190000000046,
+            "file": "thermalservice-012.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 188.7190000000046,
+            "file": "meminfo-013.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 219.3440000000046,
+            "file": "thermalservice-014.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 219.3440000000046,
+            "file": "meminfo-015.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 249.92200000000594,
+            "file": "thermalservice-016.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 249.92200000000594,
+            "file": "meminfo-017.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 280.375,
+            "file": "thermalservice-018.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 280.375,
+            "file": "meminfo-019.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 310.93700000000536,
+            "file": "thermalservice-020.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 310.93700000000536,
+            "file": "meminfo-021.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 341.359000000004,
+            "file": "thermalservice-022.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 341.359000000004,
+            "file": "meminfo-023.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 371.95300000000134,
+            "file": "thermalservice-024.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 371.95300000000134,
+            "file": "meminfo-025.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 403.01600000000326,
+            "file": "thermalservice-026.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 403.01600000000326,
+            "file": "meminfo-027.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          }
+        ],
+        "processIds": [
+          {
+            "elapsedSeconds": 3.25,
+            "pid": "6980"
+          },
+          {
+            "elapsedSeconds": 15.39100000000326,
+            "pid": "6980"
+          },
+          {
+            "elapsedSeconds": 33.687000000005355,
+            "pid": "6980"
+          },
+          {
+            "elapsedSeconds": 64.7190000000046,
+            "pid": "6980"
+          },
+          {
+            "elapsedSeconds": 95.45300000000134,
+            "pid": "6980"
+          },
+          {
+            "elapsedSeconds": 126.98400000000402,
+            "pid": "6980"
+          },
+          {
+            "elapsedSeconds": 158.07800000000134,
+            "pid": "6980"
+          },
+          {
+            "elapsedSeconds": 188.7190000000046,
+            "pid": "6980"
+          },
+          {
+            "elapsedSeconds": 219.3440000000046,
+            "pid": "6980"
+          },
+          {
+            "elapsedSeconds": 249.92200000000594,
+            "pid": "6980"
+          },
+          {
+            "elapsedSeconds": 280.375,
+            "pid": "6980"
+          },
+          {
+            "elapsedSeconds": 310.93700000000536,
+            "pid": "6980"
+          },
+          {
+            "elapsedSeconds": 341.359000000004,
+            "pid": "6980"
+          },
+          {
+            "elapsedSeconds": 371.95300000000134,
+            "pid": "6980"
+          },
+          {
+            "elapsedSeconds": 403.01600000000326,
+            "pid": "6980"
+          },
+          {
+            "elapsedSeconds": 429.89100000000326,
+            "pid": "6980"
+          }
+        ]
+      }
+    },
+    {
+      "directory": "output/simulation-lab/continuity-v2-preview-smoke",
+      "runId": "defedffc-89f4-4ffa-9a67-48f168e5496a",
+      "evaluationSha256": "81236fc25dcb355077f98a14d31c98265f7f4004451a0a4cd901a71ef55f3ac6",
+      "sealSha256": "4f5c3f538ea5ac1e447415cb511adf57938abd6f70090422d0899e6e12e8e156",
+      "completedBatch": true,
+      "controller": {
+        "schemaVersion": 2,
+        "promotionAllowed": false,
+        "runId": "defedffc-89f4-4ffa-9a67-48f168e5496a",
+        "manifestSha256": "06038c3ed8f98f2111e534392867fadae9c7d9dfbbffc3a7fb563769c1f88325",
+        "actions": [
+          {
+            "action": "home",
+            "cycle": 0,
+            "elapsedSeconds": 25.5,
+            "progressUs": 10282836
+          },
+          {
+            "action": "resume",
+            "cycle": 0,
+            "elapsedSeconds": 28.593000000000757
+          },
+          {
+            "action": "home",
+            "cycle": 1,
+            "elapsedSeconds": 46.28100000000268,
+            "progressUs": 31523285
+          },
+          {
+            "action": "resume",
+            "cycle": 1,
+            "elapsedSeconds": 56.82800000000134
+          }
+        ],
+        "transportErrors": [],
+        "timedOut": false,
+        "anrObserved": false,
+        "error": null,
+        "resourceSnapshots": [
+          {
+            "elapsedSeconds": 3.2180000000007567,
+            "file": "thermalservice-000.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 3.2180000000007567,
+            "file": "meminfo-001.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 33.375,
+            "file": "thermalservice-002.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 33.375,
+            "file": "meminfo-003.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 63.65600000000268,
+            "file": "thermalservice-004.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 63.65600000000268,
+            "file": "meminfo-005.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 94.70300000000134,
+            "file": "thermalservice-006.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 94.70300000000134,
+            "file": "meminfo-007.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          }
+        ],
+        "processIds": [
+          {
+            "elapsedSeconds": 3.2180000000007567,
+            "pid": "4306"
+          },
+          {
+            "elapsedSeconds": 15.56199999999808,
+            "pid": "4306"
+          },
+          {
+            "elapsedSeconds": 33.375,
+            "pid": "4306"
+          },
+          {
+            "elapsedSeconds": 63.65600000000268,
+            "pid": "4306"
+          },
+          {
+            "elapsedSeconds": 94.70300000000134,
+            "pid": "4306"
+          },
+          {
+            "elapsedSeconds": 102.28100000000268,
+            "pid": "4306"
+          }
+        ]
+      }
+    },
+    {
+      "directory": "output/simulation-lab/continuity-v2-run2",
+      "runId": "de1044af-9159-46b4-bbd2-adbaa7faaa46",
+      "evaluationSha256": "4a04dfc905688cba885223112664e9de31b879f2d5c24d625585d73f859e48bb",
+      "sealSha256": "e6f9bf43bca9eff548e59e800bc5e79f8f303247b7b8983a2420147729589880",
+      "completedBatch": false,
+      "controller": {
+        "schemaVersion": 2,
+        "promotionAllowed": false,
+        "runId": "de1044af-9159-46b4-bbd2-adbaa7faaa46",
+        "manifestSha256": "9c9cce91d2ab6c3f5282fcfeae0b7cff047727c663e0d4ab5b9275e224fe8ded",
+        "actions": [],
+        "transportErrors": [],
+        "timedOut": false,
+        "anrObserved": false,
+        "error": "host_controller_and_emulator_no_longer_present_before_final_collection",
+        "resourceSnapshots": [
+          {
+            "elapsedSeconds": 7.89100000000326,
+            "file": "thermalservice-000.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 7.89100000000326,
+            "file": "meminfo-001.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 41.5940000000046,
+            "file": "thermalservice-002.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          },
+          {
+            "elapsedSeconds": 41.5940000000046,
+            "file": "meminfo-003.txt",
+            "scope": "emulator OS diagnostic, not calibrated phone thermal"
+          }
+        ],
+        "processIds": [
+          {
+            "elapsedSeconds": 7.89100000000326,
+            "pid": "5838"
+          },
+          {
+            "elapsedSeconds": 34.42200000000594,
+            "pid": "5838"
+          },
+          {
+            "elapsedSeconds": 41.5940000000046,
+            "pid": "5838"
+          }
+        ],
+        "collectionInterrupted": true,
+        "collectionMode": "saved_native_files_after_emulator_restart",
+        "recoveredFiles": [
+          "batch-progress.json",
+          "framework-errors.json",
+          "run-continuity-v2-long.json.progress.json"
+        ]
+      }
+    }
+  ],
+  "verificationLogs": {
+    "analysis-final.log": {
+      "path": "output/simulation-lab/continuity-v2-verification/analysis-final.log",
+      "sha256": "20b1bbda7d53b4354b4f331c84a99cb706af766180e9d2aca60a34694be1bff4"
+    },
+    "emulator-environment.json": {
+      "path": "output/simulation-lab/continuity-v2-verification/emulator-environment.json",
+      "sha256": "64732059f5152d7fb38affbd698b59b92f1ec114f00bb986db9f252cddad05f4"
+    },
+    "flutter-normal-final.log": {
+      "path": "output/simulation-lab/continuity-v2-verification/flutter-normal-final.log",
+      "sha256": "949b2295b6e4b07c031b730d2a0f3c4802f7f5d29f33d1a86fff92e2f5760c27"
+    },
+    "flutter-normal.log": {
+      "path": "output/simulation-lab/continuity-v2-verification/flutter-normal.log",
+      "sha256": "eb5d8afefef44158bdb39d5bc78c5c2d66ace3fc1f60c45f9a930255b2439f1e"
+    },
+    "flutter-simulation-final.log": {
+      "path": "output/simulation-lab/continuity-v2-verification/flutter-simulation-final.log",
+      "sha256": "a1b5537bc66479b3087f154db5daf32f63777d03a2bf7fc04d74c07a42e085e2"
+    },
+    "flutter-simulation.log": {
+      "path": "output/simulation-lab/continuity-v2-verification/flutter-simulation.log",
+      "sha256": "6cbe06f53dc9b61193bb4b1e23ed65ba39aaa2220350a7449e5935581751b266"
+    },
+    "python-tests-final.log": {
+      "path": "output/simulation-lab/continuity-v2-verification/python-tests-final.log",
+      "sha256": "e0cfb2dbe79136209e3513f94419b436b9c2c2c5c15e530f07ddc63a1b10f1c7"
+    },
+    "python-tests.log": {
+      "path": "output/simulation-lab/continuity-v2-verification/python-tests.log",
+      "sha256": "4572c6ac38f13ab959c930e9605c1a37d301a7c0218973d9d032b62dc15d4eca"
+    }
+  },
+  "softwareChecks": {
+    "normalFlutter": 40,
+    "simulationFlutter": 22,
+    "python": 35,
+    "wholeProjectAnalysis": "no_issues"
+  },
+  "priorObserverV2SourcesUnchanged": true,
+  "physicalCamera": "not_run",
+  "physicalAudio": "not_run",
+  "TalkBack": "not_run",
+  "controlledWalking": "not_run",
+  "nativeInternalQueueDepth": "not_instrumented",
+  "phoneThermalValidation": "not_run",
+  "memoryLeakFreedom": "not_established",
+  "modelCorrectness": "not_established",
+  "fullFlutterSuite": "not_run",
+  "generatedPayloadPublication": "local_only_not_uploaded"
+}

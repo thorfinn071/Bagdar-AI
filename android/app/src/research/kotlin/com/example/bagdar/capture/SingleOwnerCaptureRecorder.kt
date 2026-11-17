@@ -8,7 +8,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
-import com.google.ar.core.Config
 import com.google.ar.core.Coordinates2d
 import com.google.ar.core.Frame
 import com.google.ar.core.Session
@@ -91,18 +90,7 @@ internal class SingleOwnerCaptureRecorder(
                 if (stopping.get()) { finish(stopReason, false); return@post }
                 val next = Session(activity)
                 session = next
-                check(next.isDepthModeSupported(Config.DepthMode.RAW_DEPTH_ONLY)) {
-                    "RAW_DEPTH_ONLY unavailable on this device"
-                }
-                next.configure(Config(next).apply {
-                    depthMode = Config.DepthMode.RAW_DEPTH_ONLY
-                    updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
-                    focusMode = Config.FocusMode.AUTO
-                    planeFindingMode = Config.PlaneFindingMode.DISABLED
-                    lightEstimationMode = Config.LightEstimationMode.DISABLED
-                    cloudAnchorMode = Config.CloudAnchorMode.DISABLED
-                    geospatialMode = Config.GeospatialMode.DISABLED
-                })
+                next.configureResearchRgbd()
                 val cameraId = next.cameraConfig.cameraId
                 val characteristics = activity.getSystemService(CameraManager::class.java)
                     .getCameraCharacteristics(cameraId)

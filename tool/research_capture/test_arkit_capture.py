@@ -44,18 +44,18 @@ class ArkitCaptureTest(unittest.TestCase):
         self.row["confidence"] = self.image("confidence", [bytes([2, 2, 2, 1])])
         self.row["validity"] = self.image("validity", [bytes([1, 0, 0, 1])])
 
-    def image(self, kind, payloads):
+    def image(self, kind, payloads, *, frame_id=1, timestamp_us=1000000):
         descriptors = []
         for i, raw in enumerate(payloads):
             w = h = 1 if kind == "rgb" and i == 1 else 2
             bpp = 4 if kind == "depth" else 2 if kind == "rgb" and i == 1 else 1
-            path = f"payloads/1-{kind}-{i}.bin"
+            path = f"payloads/{frame_id}-{kind}-{i}.bin"
             (self.root/"payloads").mkdir(exist_ok=True)
             (self.root/path).write_bytes(raw)
             descriptors.append({"path": path, "sha256": hashlib.sha256(raw).hexdigest(), "byteLength": len(raw),
               "width": w, "height": h, "bytesPerPixel": bpp, "sourceRowStride": w*bpp+8,
               "packing": "row_major_samples_without_padding"})
-        return {"encoding": ENCODINGS[kind], "frameId": 1, "sourceTimestampUs": 1000000,
+        return {"encoding": ENCODINGS[kind], "frameId": frame_id, "sourceTimestampUs": timestamp_us,
                 "width": 2, "height": 2, "planes": descriptors}
 
     def seal(self, rows=None):
@@ -259,7 +259,16 @@ class ArkitCaptureTest(unittest.TestCase):
         import os
         if os.environ.get("BAGDAR_TEST_ARKIT_DART") != "1":
             self.skipTest("opt-in Dart process (run with BAGDAR_TEST_ARKIT_DART=1)")
-        receipt = self.run_audit()
+        missing_depth = {**self.row, "frameIndex": 1, "frameId": 2,
+                         "sourceTimestampSeconds": 1.125, "sourceTimestampUs": 1125000,
+                         "sourceTimestampBits": struct.pack(">d", 1.125).hex(),
+                         "receivedUptimeNs": 400, "payloadsReadyUptimeNs": 500,
+                         "depth": None, "confidence": None, "validity": None}
+        missing_depth["rgb"] = self.image("rgb", [b"\x10"*4, b"\x80\x80"],
+                                          frame_id=2, timestamp_us=1125000)
+        self.manifest["receivedFrames"] = 2
+        self.seal([self.row, missing_depth])
+        receipt = audit(self.root, self.rid)
         audit_path = self.base/"audit.json"
         audit_path.write_text(json.dumps(receipt), encoding="utf-8")
         command = ["dart.bat" if sys.platform == "win32" else "dart", "run",
@@ -269,6 +278,10 @@ class ArkitCaptureTest(unittest.TestCase):
         report = json.loads((self.base/"analysis/feasibility.json").read_text())
         self.assertEqual(report["measuredClearFrames"], 0)
         self.assertEqual(report["frames"][0]["runtimeDecisionStatus"], "not_run")
+        self.assertEqual([row["pairStatus"] for row in report["frames"]],
+                         ["accepted", "missingDepth"])
+        self.assertEqual(report["pairAdmission"]["counts"]["missingDepth"], 1)
+        self.assertEqual(report["frames"][1]["reasons"], ["depth_unavailable"])
         self.assertTrue((self.base/"analysis/coverage.svg").exists())
         profile = {"format": "bagdar-physical-evidence-profile-v1", "schemaVersion": 1,
           "id": "empirical", "recordingId": self.rid, "captureManifestSha256": receipt["manifestSha256"],

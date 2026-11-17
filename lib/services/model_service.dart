@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:convert';
 
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_vision/flutter_vision.dart';
 
+import '../camera/yolo_detection.dart';
+import '../camera/yuv420_frame.dart';
 import '../core/build_profile.dart';
+import '../core/performance/perception_scheduler.dart';
+import '../models/constants.dart';
 import '../models/model_bakeoff_contract.dart';
 import 'settings_service.dart';
 import 'depth_provider.dart';
@@ -21,12 +25,17 @@ class ModelService {
   // Safety audit 2026-06 fix A-1: callback when YOLO cannot be recovered
   void Function()? onYoloUnavailable;
 
-  FlutterVision? _visionImpl;
+  YoloDetectionDecoder? _yoloDecoder;
+  Future<Object?>? _yoloInFlight;
+  Future<void>? _yoloLifecycle;
+  Future<void>? _yoloDisposal;
+  bool _yoloInferenceTimedOut = false;
+  bool _yoloLifecycleTimedOut = false;
+  int _yoloLateReplies = 0;
+  int _yoloBackendRevision = 0;
   DepthProvider? _depthProvider;
   Future<bool>? _depthLoading;
   int _depthGeneration = 0;
-
-  FlutterVision get _vision => _visionImpl ??= FlutterVision();
 
   bool _yoloLoaded = false;
   bool _midasLoaded = false;
@@ -38,14 +47,27 @@ class ModelService {
 
   static const String _standardYoloAsset = 'assets/yolov8n_int8.tflite';
   static const String _smallYoloAsset = 'assets/yolov8n_320_int8.tflite';
+  static const String _yoloLabels = 'assets/labels.txt';
+  static MethodChannel get _yoloChannel =>
+      defaultTargetPlatform == TargetPlatform.android
+      ? const MethodChannel('bagdar/yolo')
+      : const MethodChannel('flutter_vision');
 
-  FlutterVision get vision => _vision;
-  bool get visionInstantiated => _visionImpl != null;
   DepthProvider? get depthProvider => _depthProvider;
   YoloInputTier get currentYoloTier => _currentYoloTier;
 
   bool get yoloLoaded => _yoloLoaded;
+  int get yoloBackendRevision => _yoloBackendRevision;
+  int get yoloLateReplies => _yoloLateReplies;
+  bool get yoloLoading => _yoloLifecycle != null;
+  bool get yoloQuarantined => _yoloInferenceTimedOut || _yoloLifecycleTimedOut;
+  bool get canInferYolo =>
+      _yoloLoaded &&
+      _yoloInFlight == null &&
+      !yoloLoading &&
+      _yoloDisposal == null;
   bool get midasLoaded => _midasLoaded;
+  bool get depthLoading => _depthLoading != null;
   ProductionModelSelection get productionSelection =>
       BagdarModelCatalog.productionSelection;
   List<ModelArtifactContract> get detectorExperiments =>
@@ -69,16 +91,8 @@ class ModelService {
   Future<Set<String>> _loadAssetManifest() async {
     if (_availableAssets != null) return _availableAssets!;
     try {
-      final manifest = await rootBundle.loadString('AssetManifest.json');
-      final parsed = <String>{};
-      final trimmed = manifest.trim();
-      if (trimmed.startsWith('{')) {
-        final keyPattern = RegExp(r'"([^"]+)"\s*:');
-        for (final m in keyPattern.allMatches(trimmed)) {
-          parsed.add(m.group(1)!);
-        }
-      }
-      _availableAssets = parsed;
+      final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+      _availableAssets = manifest.listAssets().toSet();
     } catch (e) {
       debugPrint('ModelService: AssetManifest load failed ($e)');
       _availableAssets = <String>{};
@@ -102,32 +116,126 @@ class ModelService {
     return YoloInputTier.standard;
   }
 
-  Future<void> loadYolo({bool? useGpu, int? numThreads}) async {
+  Future<void> loadYolo({bool? useGpu, int? numThreads}) {
     final gpu = useGpu ?? Settings.instance.useGpu;
     final threads = numThreads ?? Settings.instance.numThreads;
-    final tier = await _desiredTierForDevice();
-    await _loadYoloAtTier(tier: tier, gpu: gpu, threads: threads);
+    return _changeYoloBackend((revision) async {
+      final tier = await _desiredTierForDevice();
+      await _loadYoloAtTier(
+        tier: tier,
+        gpu: gpu,
+        threads: threads,
+        revision: revision,
+      );
+    });
+  }
+
+  static const _modelLifecycleWait = Duration(seconds: 30);
+
+  Future<void> _changeYoloBackend(Future<void> Function(int) change) {
+    if (yoloLoading || _yoloDisposal != null) {
+      return Future.error(PlatformException(code: 'YOLO_LIFECYCLE_BUSY'));
+    }
+    final revision = ++_yoloBackendRevision;
+    _yoloLoaded = false;
+    final lifecycle = Future<void>.microtask(() => change(revision))
+        .whenComplete(() {
+          _yoloLifecycle = null;
+          _yoloLifecycleTimedOut = false;
+        });
+    _yoloLifecycle = lifecycle;
+    // The host may proceed, while the lifecycle retains exclusive ownership.
+    return lifecycle.timeout(
+      _modelLifecycleWait,
+      onTimeout: () {
+        _yoloLifecycleTimedOut = true;
+        throw PlatformException(code: 'YOLO_LIFECYCLE_TIMEOUT');
+      },
+    );
+  }
+
+  Future<YoloDecodeResult> inferYolo(UprightYuv420Frame frame) async {
+    final decoder = _yoloDecoder;
+    if (!_yoloLoaded || decoder == null) {
+      throw PlatformException(code: 'MODEL_NOT_LOADED');
+    }
+    if (!canInferYolo) {
+      throw PlatformException(code: 'YOLO_INFERENCE_IN_FLIGHT');
+    }
+    // flutter_vision 2.0.0 Android concatenates chunks [0], [2], [1]
+    // before NV21 conversion. Supply packed Y and interleaved VU here.
+    // Read the untyped reply so one malformed row cannot prevent decoding
+    // valid neighbors in the same native batch.
+    final elapsed = Stopwatch()..start();
+    final response = _yoloChannel
+        .invokeMethod<Object?>('yoloOnFrame', {
+          'bytesList': [frame.luma, Uint8List(0), frame.chromaVu],
+          'imageHeight': frame.height,
+          'imageWidth': frame.width,
+          'iouThreshold': 0.45,
+          'confThreshold': kDetConfThreshold,
+          'classThreshold': kDetConfThreshold,
+        })
+        .whenComplete(() {
+          if (_yoloInferenceTimedOut) _yoloLateReplies++;
+          _yoloInFlight = null;
+          _yoloInferenceTimedOut = false;
+        });
+    _yoloInFlight = response;
+    final reply = await response.timeout(
+      perceptionResultDeadline,
+      onTimeout: () {
+        _yoloInferenceTimedOut = true;
+        throw PlatformException(code: 'YOLO_INFERENCE_TIMEOUT');
+      },
+    );
+    if (elapsed.elapsed >= perceptionResultDeadline) {
+      _yoloLateReplies++;
+      throw PlatformException(code: 'YOLO_INFERENCE_TIMEOUT');
+    }
+    return decoder.decode(reply, frame.size);
+  }
+
+  Future<void> _closeYoloModel() async {
+    // The Dart gate also covers transitions between camera screens and model
+    // reloads, where the plugin's busy response would otherwise look empty.
+    try {
+      await _yoloInFlight;
+    } catch (_) {
+      // A settled failure still releases the owner; closing is safe now.
+    }
+    await _yoloChannel.invokeMethod<Object?>('closeYoloModel');
   }
 
   Future<void> _loadYoloAtTier({
     required YoloInputTier tier,
     required bool gpu,
     required int threads,
+    required int revision,
   }) async {
+    _yoloDecoder ??= YoloDetectionDecoder(
+      const LineSplitter().convert(await rootBundle.loadString(_yoloLabels)),
+    );
     final modelPath = await _resolveYoloModelPath(tier);
     final effectiveTier = modelPath == _standardYoloAsset
         ? YoloInputTier.standard
         : tier;
 
     Future<void> tryLoad(bool gpuVal) async {
-      await _vision.closeYoloModel();
-      await _vision.loadYoloModel(
-        labels: 'assets/labels.txt',
-        modelPath: modelPath,
-        modelVersion: 'yolov8',
-        numThreads: threads,
-        useGpu: gpuVal,
-      );
+      if (revision != _yoloBackendRevision) return;
+      await _closeYoloModel();
+      if (revision != _yoloBackendRevision) return;
+      await _yoloChannel.invokeMethod<Object?>('loadYoloModel', {
+        'labels': _yoloLabels,
+        'modelPath': modelPath,
+        'modelVersion': 'yolov8',
+        'numThreads': threads,
+        'useGpu': gpuVal,
+        'isAsset': true,
+        // The bundled graph has quantized internal weights and FLOAT32 I/O.
+        'quantization': false,
+        'rotation': 0, // Frames reach the plugin in their final upright axes.
+      });
     }
 
     try {
@@ -139,6 +247,7 @@ class ModelService {
         rethrow;
       }
     }
+    if (revision != _yoloBackendRevision) return;
     _yoloLoaded = true;
     _currentYoloTier = effectiveTier;
     _lastLoadThreads = threads;
@@ -178,31 +287,31 @@ class ModelService {
     if (desired == YoloInputTier.small && !(await hasSmallYoloAsset())) {
       return;
     }
+    if (!_yoloLoaded || _yoloReloadBusy || yoloQuarantined || yoloLoading) {
+      return;
+    }
     _yoloReloadBusy = true;
-    _yoloLoaded = false;
     try {
-      await _loadYoloAtTier(
-        tier: desired,
-        gpu: _lastLoadGpu,
-        threads: _lastLoadThreads,
-      );
+      await _changeYoloBackend((revision) async {
+        try {
+          await _loadYoloAtTier(
+            tier: desired,
+            gpu: _lastLoadGpu,
+            threads: _lastLoadThreads,
+            revision: revision,
+          );
+        } catch (_) {
+          await _loadYoloAtTier(
+            tier: _currentYoloTier,
+            gpu: _lastLoadGpu,
+            threads: _lastLoadThreads,
+            revision: revision,
+          );
+        }
+      });
     } catch (e) {
       debugPrint('ModelService: thermal-aware YOLO reload failed ($e)');
-      // Safety audit 2026-06 fix A-1: attempt rollback to previous tier
-      // _currentYoloTier still holds the old value because _loadYoloAtTier
-      // only updates it on success (line 124). The old model was already
-      // closed inside _loadYoloAtTier, so we must reload it.
-      try {
-        await _loadYoloAtTier(
-          tier: _currentYoloTier,
-          gpu: _lastLoadGpu,
-          threads: _lastLoadThreads,
-        );
-      } catch (e2) {
-        debugPrint('ModelService: YOLO rollback also failed ($e2)');
-        // Safety audit 2026-06 fix A-1: notify host that YOLO is dead
-        onYoloUnavailable?.call();
-      }
+      onYoloUnavailable?.call();
     } finally {
       _yoloReloadBusy = false;
     }
@@ -255,18 +364,27 @@ class ModelService {
   }
 
   Future<void> dispose() async {
+    _yoloBackendRevision++;
+    _yoloLoaded = false;
     _depthGeneration++;
     final provider = _depthProvider;
     _depthProvider = null;
-    provider?.dispose();
-    if (_visionImpl != null) {
-      try {
-        await _visionImpl!.closeYoloModel();
-      } catch (_) {}
-    }
-    if (provider is NcnnDepthProvider) await provider.shutdown();
-    _yoloLoaded = false;
     _midasLoaded = false;
+    provider?.dispose();
+    final closing = _yoloDisposal ??= Future<void>.microtask(() async {
+      try {
+        await _yoloLifecycle;
+      } catch (_) {}
+      if (_yoloDecoder != null) {
+        try {
+          await _closeYoloModel();
+        } catch (_) {}
+      }
+    }).whenComplete(() => _yoloDisposal = null);
+    await Future.wait<void>([
+      closing,
+      if (provider is NcnnDepthProvider) provider.shutdown(),
+    ]).timeout(_modelLifecycleWait, onTimeout: () => <void>[]);
   }
 
   @visibleForTesting

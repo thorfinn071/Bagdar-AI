@@ -36,7 +36,8 @@ class _Backend implements NcnnDepthBackend {
     }
     if (mode == 'wrong-shape') return Float32List(3);
     if (mode == 'throw') throw StateError('inference failed');
-    sleep(Duration(milliseconds: input.planes[0][0]));
+    final delay = input.planes[0][0];
+    sleep(Duration(milliseconds: mode == 'scaled-delay' ? delay * 5 : delay));
     return Float32List.fromList([
       for (var y = 0; y < 256; y++)
         for (var x = 0; x < 256; x++) 0.2 + y / 256 + x / 1024,
@@ -226,6 +227,14 @@ void main() {
       expect(reply.result.health.rejectionReason, 'worker_timeout');
       expect(worker.queuedInputs, 1);
       expect(worker.timeoutCount, 1);
+      expect(worker.isQuarantined, isTrue);
+      expect(
+        (await worker.analyze(
+          _input(id: 2).freeze(),
+        )).result.health.rejectionReason,
+        'worker_quarantined',
+      );
+      expect(worker.queuedInputs, 1);
       final shutdown = Stopwatch()..start();
       expect(await worker.close(), isTrue);
       expect(shutdown.elapsedMilliseconds, greaterThan(70));
@@ -240,11 +249,11 @@ void main() {
   test(
     'pending keeps deadline measured from enqueue, including dispatch',
     () async {
-      final worker = await _start(timeoutMs: 100);
+      final worker = await _start(mode: 'scaled-delay', timeoutMs: 650);
       try {
-        final first = worker.analyze(_input(blockMs: 60).freeze());
-        final pending = worker.analyze(_input(id: 2, blockMs: 200).freeze());
-        await first;
+        final first = worker.analyze(_input(blockMs: 50).freeze());
+        final pending = worker.analyze(_input(id: 2, blockMs: 100).freeze());
+        expect((await first).result.frame, isNotNull);
         expect((await pending).result.health.rejectionReason, 'worker_timeout');
         expect(worker.timeoutCount, greaterThanOrEqualTo(1));
       } finally {

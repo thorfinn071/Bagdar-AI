@@ -43,6 +43,7 @@ class InspectionSceneStatus {
     required DateTime now,
     required bool cameraReady,
     required bool orientationValid,
+    bool? freshGeometry,
   }) {
     final capability = runtime.shadowPassage == null
         ? InspectionClearanceCapability.notAvailable
@@ -80,6 +81,9 @@ class InspectionSceneStatus {
       return state(InspectionObservationState.stale);
     }
     if (!orientationValid) return state(InspectionObservationState.adjustPhone);
+    if (freshGeometry == false) {
+      return state(InspectionObservationState.unavailable);
+    }
     final scene = runtime.snapshotAt(now);
     if (header.health != ObservationHealth.healthy ||
         !header.confidence.isFinite ||

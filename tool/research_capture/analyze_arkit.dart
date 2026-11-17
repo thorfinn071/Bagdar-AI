@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:bagdar/research/recorded_rgbd.dart';
+import 'package:bagdar/research/rgbd_replay_admission.dart';
 import 'package:bagdar/safety/perception/passage_clearance.dart';
 import 'package:crypto/crypto.dart';
 
@@ -133,18 +134,65 @@ void main(List<String> args) {
       maximumProcessingLatencyUs: 100000,
       minimumConfidence: .99,
     );
+    final admission = RgbdReplayAdmission(
+      maximumAgeUs: policy.maximumAgeUs,
+      maximumPairSkewUs: policy.maximumPairSkewUs,
+    )..beginSession(1);
+    final pairCounts = {
+      for (final status in RgbdPairStatus.values) status.name: 0,
+    };
     final reports = <Map<String, Object?>>[];
     final timing = <int>[];
     for (final row in rows) {
       final watch = Stopwatch()..start();
+      final rgb = row['rgb'] as Map<String, dynamic>;
       final depth = row['depth'] as Map<String, dynamic>?;
-      if (depth == null) {
+      Uint8List imageBytes(Map<String, dynamic> image) =>
+          payload((image['planes'] as List).single as Map<String, dynamic>);
+      Uint8List auxiliary(String key) {
+        final image = row[key] as Map<String, dynamic>?;
+        return image == null ? Uint8List(0) : imageBytes(image);
+      }
+
+      final bytes = depth == null ? null : imageBytes(depth);
+      final confidence = auxiliary('confidence');
+      final validity = auxiliary('validity');
+      final generation = row['sessionGeneration'] as int;
+      final transformId =
+          '${row['orientation']}:${rgb['width']}x${rgb['height']}';
+      // Capture v1 binds both images to the enclosing ARFrame time.
+      RgbdFrameIdentity identity(Map<String, dynamic> image) => (
+        generation: generation,
+        frameId: image['frameId'] as int,
+        timestampUs:
+            RecordedReplayClock.anchorUs +
+            (image['sourceTimestampUs'] as int) -
+            clock.firstSourceUs,
+        transformId: transformId,
+      );
+      final rgbIdentity = identity(rgb);
+      final pairStatus = admission.check(
+        rgb: rgbIdentity,
+        depth: depth == null ? null : identity(depth),
+        nowUs: rgbIdentity.timestampUs + watch.elapsedMicroseconds,
+      );
+      pairCounts.update(pairStatus.name, (count) => count + 1);
+      if (depth == null ||
+          bytes == null ||
+          pairStatus != RgbdPairStatus.accepted) {
         watch.stop();
         timing.add(watch.elapsedMicroseconds);
         reports.add({
           'frameId': row['frameId'],
           'status': 'unavailable',
-          'reasons': ['depth_unavailable'],
+          'pairStatus': pairStatus.name,
+          'reasons': [
+            switch (pairStatus) {
+              RgbdPairStatus.missingDepth => 'depth_unavailable',
+              RgbdPairStatus.stale => 'stale_frame',
+              _ => 'rgbd_pair_${pairStatus.name}',
+            },
+          ],
           'runtimeDecisionStatus': 'not_run',
           'analysisElapsedUs': watch.elapsedMicroseconds,
           'replayAgeUs': watch.elapsedMicroseconds,
@@ -153,16 +201,7 @@ void main(List<String> args) {
         continue;
       }
       final width = depth['width'] as int, height = depth['height'] as int;
-      final bytes = payload(
-        (depth['planes'] as List).single as Map<String, dynamic>,
-      );
       final b = ByteData.sublistView(bytes);
-      Uint8List auxiliary(String key) => row[key] == null
-          ? Uint8List(0)
-          : payload(
-              ((row[key]['planes'] as List).single as Map)
-                  .cast<String, dynamic>(),
-            );
       final frame = RecordedRgbdFrame(
         recordingId: rid,
         sourceIdentity: audit['manifestSha256'],
@@ -172,14 +211,14 @@ void main(List<String> args) {
         sourceTimestampUs: row['sourceTimestampUs'],
         width: width,
         height: height,
-        rgbWidth: row['rgb']['width'],
-        rgbHeight: row['rgb']['height'],
+        rgbWidth: rgb['width'],
+        rgbHeight: rgb['height'],
         axisDepthM: Float32List.fromList([
           for (var i = 0; i < width * height; i++)
             b.getFloat32(i * 4, Endian.little),
         ]),
-        confidence: auxiliary('confidence'),
-        validity: auxiliary('validity'),
+        confidence: confidence,
+        validity: validity,
         rgbIntrinsics: (row['intrinsics'] as List)
             .cast<num>()
             .map((v) => v.toDouble())
@@ -221,6 +260,7 @@ void main(List<String> args) {
       reports.add({
         'frameId': frame.frameId,
         'status': proof.status.name,
+        'pairStatus': pairStatus.name,
         'reasons': source.reasonsAt(stamp + watch.elapsedMicroseconds),
         'evaluatorReasons': proof.reasons.map((v) => v.name).toList(),
         'geometry': geometry,
@@ -244,6 +284,10 @@ void main(List<String> args) {
       'scope': 'recorded-provider-feasibility-only',
       'captureManifestSha256': audit['manifestSha256'],
       'frames': reports,
+      'pairAdmission': {
+        'timestampBasis': 'declared_same_arframe_timestamp',
+        'counts': pairCounts,
+      },
       'measuredClearFrames': 0,
       'falseStopReductionEstablished': false,
       'runtimeComparisonStatus':

@@ -5,40 +5,28 @@ import 'package:flutter/material.dart';
 import '../../tracker/track.dart';
 
 class Mapping {
-  final double scale, dx, dy;
-  const Mapping(this.scale, this.dx, this.dy);
+  final double scaleX, scaleY;
+  const Mapping(this.scaleX, this.scaleY);
 
-  Rect toRect(double x1, double y1, double x2, double y2) => Rect.fromLTRB(
-    x1 * scale + dx,
-    y1 * scale + dy,
-    x2 * scale + dx,
-    y2 * scale + dy,
-  );
+  Rect toRect(double x1, double y1, double x2, double y2) =>
+      Rect.fromLTRB(x1 * scaleX, y1 * scaleY, x2 * scaleX, y2 * scaleY);
 }
 
+/// [canvasSize] is the laid-out preview itself, excluding any letterboxing.
 Mapping mapImageToCanvas({
   required Size canvasSize,
   required double imgW,
   required double imgH,
-}) {
-  final scaleX = canvasSize.width / imgW;
-  final scaleY = canvasSize.height / imgH;
-  final scale = math.min(scaleX, scaleY);
-  final dx = (canvasSize.width - imgW * scale) / 2.0;
-  final dy = (canvasSize.height - imgH * scale) / 2.0;
-  return Mapping(scale, dx, dy);
-}
+}) => Mapping(canvasSize.width / imgW, canvasSize.height / imgH);
 
 class TrackPainter extends CustomPainter {
   final List<Track> tracks;
   final int imgW, imgH;
-  final Size? previewSize;
 
   const TrackPainter({
     required this.tracks,
     required this.imgW,
     required this.imgH,
-    required this.previewSize,
   });
 
   @override

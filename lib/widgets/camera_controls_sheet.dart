@@ -34,6 +34,7 @@ class CameraSettingsSheet extends StatefulWidget {
   final DominantHand dominantHand;
   final DepthTier? depthTier;
   final bool midasReady;
+  final String? depthStatusText;
   final String? sosContactNumber;
 
   final ValueChanged<AppLanguage> onLanguageChanged;
@@ -92,6 +93,7 @@ class CameraSettingsSheet extends StatefulWidget {
     required this.dominantHand,
     this.depthTier,
     required this.midasReady,
+    this.depthStatusText,
     required this.sosContactNumber,
     required this.onLanguageChanged,
     required this.onUseGpuChanged,
@@ -150,7 +152,6 @@ class _CameraSettingsSheetState extends State<CameraSettingsSheet> {
   late HapticStrength _hapticStrength;
   late SosTrigger _sosTrigger;
   late DominantHand _dominantHand;
-  late bool _clearPathAnnounce;
   late bool _batteryAnnounce;
   late bool _modeAnnounce;
 
@@ -174,7 +175,6 @@ class _CameraSettingsSheetState extends State<CameraSettingsSheet> {
     _hapticStrength = widget.hapticStrength;
     _sosTrigger = widget.sosTrigger;
     _dominantHand = widget.dominantHand;
-    _clearPathAnnounce = Settings.instance.clearPathAnnounce;
     _batteryAnnounce = Settings.instance.batteryAnnounce;
     _modeAnnounce = Settings.instance.modeAnnounce;
   }
@@ -386,20 +386,6 @@ class _CameraSettingsSheetState extends State<CameraSettingsSheet> {
                   ),
                 ),
                 Semantics(
-                  label: S.get('pref_clear_path_announce'),
-                  child: SwitchListTile(
-                    title: Text(
-                      S.get('pref_clear_path_announce'),
-                      style: TextStyle(color: colors.textPrimary),
-                    ),
-                    value: _clearPathAnnounce,
-                    onChanged: (v) {
-                      setState(() => _clearPathAnnounce = v);
-                      Settings.instance.setClearPathAnnounce(v);
-                    },
-                  ),
-                ),
-                Semantics(
                   label: S.get('pref_battery_announce'),
                   child: SwitchListTile(
                     title: Text(
@@ -542,9 +528,11 @@ class _CameraSettingsSheetState extends State<CameraSettingsSheet> {
                   },
                 ),
                 Semantics(
-                  label: widget.midasReady
-                      ? S.get('settings_depth_active')
-                      : S.get('settings_depth_not_ready'),
+                  label:
+                      widget.depthStatusText ??
+                      (widget.midasReady
+                          ? S.get('settings_depth_active')
+                          : S.get('settings_depth_not_ready')),
                   child: ListTile(
                     textColor: colors.textPrimary,
                     iconColor: widget.midasReady
@@ -557,9 +545,10 @@ class _CameraSettingsSheetState extends State<CameraSettingsSheet> {
                           : colors.textSecondary,
                     ),
                     title: Text(
-                      widget.midasReady
-                          ? S.get('settings_depth_active')
-                          : S.get('settings_depth_not_ready'),
+                      widget.depthStatusText ??
+                          (widget.midasReady
+                              ? S.get('settings_depth_active')
+                              : S.get('settings_depth_not_ready')),
                       style: TextStyle(
                         color: widget.midasReady
                             ? colors.textPrimary
@@ -858,11 +847,6 @@ class _CameraSettingsSheetState extends State<CameraSettingsSheet> {
                     _EarconTestButton(
                       label: 'Ушёл',
                       earcon: Earcon.objectLeft,
-                      onPlay: widget.onPlayEarcon,
-                    ),
-                    _EarconTestButton(
-                      label: 'Анализ активен',
-                      earcon: Earcon.pathClear,
                       onPlay: widget.onPlayEarcon,
                     ),
                     _EarconTestButton(

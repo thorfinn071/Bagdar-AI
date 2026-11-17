@@ -38,6 +38,7 @@ class FeedbackCommand {
   final String ruleId;
   final List<String> hazardIds;
   final double pan;
+  final bool Function()? isRelevant;
 
   FeedbackCommand({
     required this.actionId,
@@ -57,6 +58,7 @@ class FeedbackCommand {
     required this.ruleId,
     required List<String> hazardIds,
     this.pan = 0,
+    this.isRelevant,
   }) : assert(actionId != ''),
        assert(speechKey != ''),
        assert(replaceKey != ''),
@@ -66,10 +68,13 @@ class FeedbackCommand {
        assert(!expiresAt.isBefore(createdAt)),
        hazardIds = List.unmodifiable(hazardIds);
 
-  bool isExpiredAt(DateTime now) => now.isAfter(expiresAt);
+  bool isExpiredAt(DateTime now) =>
+      now.isAfter(expiresAt) || !(isRelevant?.call() ?? true);
 
   bool hasSameResponseAs(FeedbackCommand other) =>
-      actionKind == other.actionKind && direction == other.direction;
+      actionKind == other.actionKind &&
+      direction == other.direction &&
+      speechKey == other.speechKey;
 
   bool isMeaningfulEscalationOver(
     FeedbackCommand other, {
@@ -115,6 +120,7 @@ class FeedbackCommand {
     ruleId: ruleId ?? this.ruleId,
     hazardIds: hazardIds ?? this.hazardIds,
     pan: pan ?? this.pan,
+    isRelevant: isRelevant,
   );
 
   FeedbackCommand mergeHazards(FeedbackCommand other) {

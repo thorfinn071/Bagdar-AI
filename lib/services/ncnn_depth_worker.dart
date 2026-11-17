@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:isolate';
 
+import '../core/performance/perception_scheduler.dart';
 import 'ncnn_depth_bridge.dart';
 import 'ncnn_depth_processor.dart';
 import 'ncnn_depth_worker_types.dart';
@@ -57,6 +58,7 @@ class _DepthRequest {
   final NcnnDepthTransfer input;
   final Completer<NcnnDepthReply> completion = Completer<NcnnDepthReply>();
   Timer? deadline;
+  bool timedOut = false;
   final Stopwatch age = Stopwatch()..start();
 
   _DepthRequest(this.id, this.input);
@@ -101,7 +103,7 @@ class NcnnDepthWorker {
   static Future<NcnnDepthWorker> start(
     NcnnDepthWorkerConfig config, {
     Duration startupTimeout = const Duration(seconds: 30),
-    Duration replyTimeout = const Duration(seconds: 2),
+    Duration replyTimeout = perceptionResultDeadline,
     NcnnDepthBackendFactory? backendFactory,
   }) async {
     if (replyTimeout <= Duration.zero || startupTimeout <= Duration.zero) {
@@ -141,10 +143,15 @@ class NcnnDepthWorker {
 
   int get queuedInputs =>
       (_active == null ? 0 : 1) + (_pending == null ? 0 : 1);
+  bool get isQuarantined => _active?.timedOut ?? false;
+  bool get isRunning => !_closing && _requests != null;
 
   Future<NcnnDepthReply> analyze(NcnnDepthTransfer input) {
-    if (_closing || _requests == null) {
+    if (!isRunning) {
       return Future.value(NcnnDepthReply.unavailable('worker_closed'));
+    }
+    if (isQuarantined) {
+      return Future.value(NcnnDepthReply.unavailable('worker_quarantined'));
     }
     final request = _DepthRequest(++_nextId, input);
     if (_active == null) {
@@ -174,7 +181,13 @@ class NcnnDepthWorker {
 
   void _expire(_DepthRequest request) {
     if (identical(_active, request) || identical(_pending, request)) {
-      if (identical(_pending, request)) _pending = null;
+      if (identical(_pending, request)) {
+        _pending = null;
+      } else {
+        request.timedOut = true;
+        _pending?.finish(NcnnDepthReply.unavailable('worker_quarantined'));
+        _pending = null;
+      }
       timeoutCount++;
       request.finish(NcnnDepthReply.unavailable('worker_timeout'));
     }
@@ -198,10 +211,12 @@ class NcnnDepthWorker {
       case 'result':
         final request = _active;
         if (request == null || request.id != values[1]) return;
-        if (request.age.elapsed >= replyTimeout) {
+        if (request.timedOut || request.age.elapsed >= replyTimeout) {
           if (!request.completion.isCompleted) timeoutCount++;
           lateReplyCount++;
           request.finish(NcnnDepthReply.unavailable('worker_timeout'));
+          _pending?.finish(NcnnDepthReply.unavailable('worker_quarantined'));
+          _pending = null;
         } else {
           request.finish(values[2] as NcnnDepthReply);
         }

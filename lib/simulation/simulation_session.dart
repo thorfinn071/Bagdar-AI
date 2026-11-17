@@ -7,8 +7,9 @@ import 'package:sensors_plus/sensors_plus.dart';
 
 import '../core/simulation_build.dart';
 import 'simulation_bundle.dart';
+import 'simulation_frame_stream.dart';
 
-/// Preloaded inputs, real elapsed-time delivery and no synthetic model outputs.
+/// Verified inputs, real elapsed-time delivery and no synthetic model outputs.
 class SimulationSession extends ChangeNotifier {
   final SimulationBundle bundle;
   final SimulationSequence sequence;
@@ -27,6 +28,12 @@ class SimulationSession extends ChangeNotifier {
   int _activeCallbacks = 0, _peakCallbacks = 0, _finishedCallbacks = 0;
   int _lastResourceSampleUs = -1000000, _preloadedBytes = 0;
   int _omittedEvents = 0;
+  int _assetWaits = 0, _lastWaitFrame = -1;
+  int _previewNotifications = 0;
+  int _callbackInvocationCount = 0, _callbackInvocationTotalUs = 0;
+  int _callbackInvocationMaximumUs = 0;
+  bool _prepared = false;
+  SimulationFrameStream? _frameStream;
   bool _disposed = false, _completed = false;
   bool _hostDisposalAcknowledged = false;
   String _hostDisposalStage = 'not_started';
@@ -48,6 +55,16 @@ class SimulationSession extends ChangeNotifier {
     'peakFrameCallbacks': _peakCallbacks,
     'finishedFrameCallbacks': _finishedCallbacks,
     'preloadedBytes': _preloadedBytes,
+    'assetWaitFrames': _assetWaits,
+    'previewNotifications': _previewNotifications,
+    'callbackInvocationTiming': {
+      'count': _callbackInvocationCount,
+      'totalUs': _callbackInvocationTotalUs,
+      'maximumUs': _callbackInvocationMaximumUs,
+      'scope':
+          'Synchronous invocation until callback returns its Future, not inference completion',
+    },
+    if (_frameStream != null) 'stream': _frameStream!.diagnostics,
     'omittedEvents': _omittedEvents,
     'elapsedUs': _clock.elapsedMicroseconds,
     'disposed': _disposed,
@@ -65,7 +82,20 @@ class SimulationSession extends ChangeNotifier {
   }
 
   Future<void> prepare() async {
-    if (_pixels.isNotEmpty) return;
+    if (_prepared) return;
+    if (sequence.streamAssets) {
+      final stream = _frameStream = SimulationFrameStream(
+        sequence: sequence,
+        read: (asset, limit) => bundle.readAsset(asset, maximumBytes: limit),
+      );
+      await stream.prepare();
+      if (_disposed) {
+        stream.dispose();
+        return;
+      }
+      _prepared = true;
+      return;
+    }
     final bytesPerFrame = sequence.width * sequence.height * 3 ~/ 2;
     if (bytesPerFrame * sequence.frames.length > 256 * 1024 * 1024) {
       throw const FormatException('Sequence exceeds preload budget');
@@ -110,13 +140,14 @@ class SimulationSession extends ChangeNotifier {
     _pixels.addAll(pixels);
     _previews.addAll(previews);
     _preloadedBytes = totalBytes;
+    _prepared = true;
     preview = _previews.first;
     notifyListeners();
   }
 
   void start(Future<void> Function(SimulationImage) onFrame) {
     if (_disposed || _completed || running) return;
-    if (_pixels.length != sequence.frames.length) {
+    if (!_prepared) {
       throw StateError('Prepare before playback');
     }
     _onFrame = onFrame;
@@ -135,6 +166,12 @@ class SimulationSession extends ChangeNotifier {
   void _tick(int generation) {
     if (_disposed || generation != _generation) return;
     final elapsed = _clock.elapsedMicroseconds;
+    if (_frameStream?.failure != null) {
+      record('asset_error', {'error': _frameStream!.failure.toString()});
+      pause();
+      if (!_finished.isCompleted) _finished.complete();
+      return;
+    }
     if (elapsed - _lastResourceSampleUs >= 1000000) {
       _lastResourceSampleUs = elapsed;
       record('resource_sample', {
@@ -143,6 +180,7 @@ class SimulationSession extends ChangeNotifier {
         ...diagnostics,
         if (runtimeSnapshot != null) 'scheduler': runtimeSnapshot!(),
       });
+      unawaited(_writeProgress('running'));
     }
     while (_nextSensor < sequence.sensors.length &&
         (sequence.sensors[_nextSensor]['offsetUs'] as int) <= elapsed) {
@@ -166,33 +204,61 @@ class SimulationSession extends ChangeNotifier {
       final frame = sequence.frames[_nextFrame];
       final offset = frame['offsetUs'] as int;
       if (offset + (frame['deliveryDelayUs'] as int) > elapsed) break;
+      final streamed = _frameStream?.take(_nextFrame);
+      if (_frameStream != null && streamed == null) {
+        if (_lastWaitFrame != _nextFrame) {
+          _lastWaitFrame = _nextFrame;
+          _assetWaits++;
+          record('asset_wait', {'frameId': frame['frameId']});
+        }
+        break;
+      }
       final index = _nextFrame++;
       final id = frame['frameId'] as int;
       if (frame['drop'] == true) {
         record('frame_dropped', {'frameId': id, 'captureOffsetUs': offset});
         continue;
       }
-      preview = _previews[index];
+      final previewChanged = _frameStream == null || streamed!.preview != null;
+      if (_frameStream != null) {
+        if (streamed!.preview != null) preview = streamed.preview;
+      } else {
+        preview = _previews[index];
+      }
       final capture = _epoch!.add(Duration(microseconds: offset));
       record('frame_delivered', {
         'frameId': id,
         'captureOffsetUs': offset,
         'captureTimestampUs': capture.microsecondsSinceEpoch,
         'deliveryAgeUs': DateTime.now().difference(capture).inMicroseconds,
+        if (streamed != null) ...{
+          'modelReadUs': streamed.modelReadUs,
+          'previewReadUs': streamed.previewReadUs,
+          'bufferResidenceUs': streamed.bufferResidenceUs,
+          'previewUpdated': previewChanged,
+        },
       });
       final image = SimulationImage(
         sourceFrameId: id,
         capturedAt: capture,
         width: sequence.width,
         height: sequence.height,
-        i420: _pixels[index],
+        i420: streamed?.pixels ?? _pixels[index],
       );
       // The real scheduler decides whether to accept, drop or stagger work.
       // Awaiting inference here would silently slow the simulated camera.
       _activeCallbacks++;
       if (_activeCallbacks > _peakCallbacks) _peakCallbacks = _activeCallbacks;
+      final invocationClock = Stopwatch()..start();
+      final callback = Future<void>.sync(() => _onFrame!(image));
+      final invocationUs = invocationClock.elapsedMicroseconds;
+      _callbackInvocationCount++;
+      _callbackInvocationTotalUs += invocationUs;
+      if (invocationUs > _callbackInvocationMaximumUs) {
+        _callbackInvocationMaximumUs = invocationUs;
+      }
       unawaited(
-        Future<void>.sync(() => _onFrame!(image))
+        callback
             .catchError((Object e, StackTrace stack) {
               record('callback_error', {'frameId': id, 'error': e.toString()});
             })
@@ -201,7 +267,10 @@ class SimulationSession extends ChangeNotifier {
               _finishedCallbacks++;
             }),
       );
-      notifyListeners();
+      if (previewChanged) {
+        _previewNotifications++;
+        notifyListeners();
+      }
     }
     if (_nextFrame == sequence.frames.length &&
         _nextSensor == sequence.sensors.length) {
@@ -237,7 +306,10 @@ class SimulationSession extends ChangeNotifier {
   }
 
   Future<void> _progressWrite = Future.value();
+  bool _progressPending = false;
   Future<void> _writeProgress(String phase) {
+    if (_progressPending) return _progressWrite;
+    _progressPending = true;
     final snapshot = {
       'runId': runId,
       'sequenceId': sequence.id,
@@ -256,7 +328,8 @@ class SimulationSession extends ChangeNotifier {
         })
         .catchError((Object error) {
           record('progress_error', {'error': error.toString()});
-        });
+        })
+        .whenComplete(() => _progressPending = false);
     return _progressWrite;
   }
 
@@ -274,6 +347,20 @@ class SimulationSession extends ChangeNotifier {
         ...diagnostics,
       }),
     );
+  }
+
+  Future<void> waitForQuiescence({
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    await _frameStream?.idle.timeout(timeout);
+    await _progressWrite.timeout(timeout);
+    final limit = Stopwatch()..start();
+    while (_activeCallbacks != 0) {
+      if (limit.elapsed >= timeout) {
+        throw TimeoutException('Frame callbacks did not drain');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
   }
 
   Future<void> writeReport({Map<String, Object?> extra = const {}}) async {
@@ -310,6 +397,8 @@ class SimulationSession extends ChangeNotifier {
     runtimeSnapshot = null;
     _pixels.clear();
     _previews.clear();
+    _preloadedBytes = 0;
+    _frameStream?.dispose();
     preview = null;
     unawaited(_accelerometer.close());
     unawaited(_gyroscope.close());

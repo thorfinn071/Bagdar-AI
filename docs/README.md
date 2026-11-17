@@ -6,10 +6,17 @@ A passing replay or emulator run does not establish physical-device readiness.
 
 ## Current entry points
 
+- [Аудит логики, надёжности и безопасности Bagdar, 2026-11-12](bagdar-logic-reliability-safety-audit-2026-11-12.md)
 - [Repository map and cleanup record](repository-structure.md)
 - [Contribution and verification conventions](../CONTRIBUTING.md)
 - [Research dataset provisioning and publication status](../tool/datasets/README.md)
 - [Core scope](bagdar-core-scope.md) and [Core verifier](../tool/verify_core.md)
+- [Дорожная карта Bagdar с LiDAR, ARKit и ARCore](bagdar-rgbd-roadmap-2026-11-10.md)
+- [Quality observer v2: frozen evaluation, 2026-10-28](quality-observer-v2-evaluation-2026-10-28.md)
+- [Five-minute streamed continuity: v2 implementation and validation plan](continuity-v2-plan-2026-10-28.md)
+- [Five-minute streamed continuity: measured evaluation, 2026-10-29](continuity-v2-evaluation-2026-10-29.md)
+- [Laptop freshness: diagnostic and replay notification plan, 2026-10-29](laptop-freshness-plan-2026-10-29.md)
+- [Laptop freshness: measured evaluation and remaining IO bottleneck, 2026-10-29](laptop-freshness-evaluation-2026-10-29.md)
 - [Quality and continuity: executed evaluation, 2026-10-27](quality-and-continuity-evaluation-2026-10-27.md)
 - [Quality and continuity: implementation plan and remaining milestones](quality-and-continuity-implementation-plan-2026-10-27.md)
 - [Simulation lab: batch results, 2026-10-27](simulation-lab-continuation-2026-10-27.md)
@@ -77,6 +84,12 @@ records what was actually measured.
 
 ### Image quality, simulation and continuity
 
+- [Laptop freshness: diagnostic and replay notification plan](laptop-freshness-plan-2026-10-29.md)
+- [Laptop freshness: measured emulator evaluation](laptop-freshness-evaluation-2026-10-29.md)
+- [Five-minute continuity v2: implementation plan and limits](continuity-v2-plan-2026-10-28.md)
+- [Five-minute continuity v2: executed emulator evaluation](continuity-v2-evaluation-2026-10-29.md)
+- [Quality observer v2: bounded plan and screening criteria](quality-observer-v2-protocol-2026-10-28.md)
+- [Quality observer v2: same-pixel comparison and rejected candidate](quality-observer-v2-evaluation-2026-10-28.md)
 - [Bagdar: проверка пар качества в Android-приложении](image-quality-android-probe-2026-10-27.md)
 - [Bagdar: независимая проверка фильтра резкости](image-quality-evaluation-2026-10-27.md)
 - [Независимая проверка фильтра качества Bagdar](image-quality-protocol-2026-10-27.md)
@@ -88,6 +101,7 @@ records what was actually measured.
 
 ### Device performance and optional hardware
 
+- [Дорожная карта Bagdar с LiDAR, ARKit и ARCore](bagdar-rgbd-roadmap-2026-11-10.md)
 - [Условное использование аппаратуры телефона](optional-hardware-plan-2026-10-05.md)
 - [План производительности Bagdar на Android](phone-performance-plan-2026-10-05.md)
 - [Протокол измерения Core на телефоне](phone-performance-protocol-2026-10-05.md)
@@ -106,6 +120,9 @@ records what was actually measured.
 
 ### Perception, scene experiments and replay evidence
 
+- [Bagdar AI — план исследования предупреждений о препятствиях](bagdar-obstacle-warning-research-plan.md)
+- [Bagdar — obstacle warning study manuscript](bagdar-obstacle-warning-manuscript.md)
+- [Bagdar AI — сценарии съёмки и проверки предупреждений](bagdar-obstacle-warning-test-scenarios.md)
 - [Bagdar AI: внутренние переходы и восстановление после SOS](bagdar-accessible-transitions-2026-10-12.md)
 - [Bagdar: контекстный Blender-корпус и проверка perception → action](blender-context-evaluation-2026-09-23.md)
 - [Bagdar: проверка детекторов на синтетических сценах препятствий](blender-detector-evaluation-2026-09-22.md)

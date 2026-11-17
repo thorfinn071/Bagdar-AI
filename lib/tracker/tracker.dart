@@ -475,6 +475,7 @@ class Tracker {
 
   void clear() {
     _tracks.clear();
+    _graveyard.clear();
     _predictTick = 0;
     _predictOnlyFrames.clear();
     lastVehicleApproachingAcousticAt = null;

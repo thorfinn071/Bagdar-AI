@@ -1,9 +1,10 @@
 import 'dart:math' as math;
 
-import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 
+import '../camera/yuv420_frame.dart';
 import '../models/constants.dart';
+import '../models/frame_packet.dart';
 
 enum MotionIntrusionSide { left, center, right }
 
@@ -83,21 +84,26 @@ class MotionPreAlert {
   bool _lowLightHint = false;
 
   MotionIntrusionEvent? feed(
-    CameraImage image,
+    Yuv420Frame frame,
     DateTime now, {
+    required FrameTransform transform,
     bool weatherDegraded = false,
     bool aeTransitioning = false,
     bool indoor = false,
     bool rainActive = false,
     bool lowLight = false,
   }) {
-    if (image.planes.isEmpty) return null;
     if (aeTransitioning) return null;
     _weatherDegradedHint = weatherDegraded;
     _indoorHint = indoor;
     _rainHint = rainActive;
     _lowLightHint = lowLight;
-    _downsampleImage(image);
+    frame.sampleUprightLumaGrid(
+      transform,
+      _grid,
+      gridWidth: kEventGridW,
+      gridHeight: kEventGridH,
+    );
     return _processFrame(now);
   }
 
@@ -120,19 +126,18 @@ class MotionPreAlert {
   }
 
   void reset() {
+    clearFrameHistory();
+    _lastCriticalAt = DateTime.fromMillisecondsSinceEpoch(0);
+    _lastSoftAt = DateTime.fromMillisecondsSinceEpoch(0);
+  }
+
+  /// Prime on the next usable frame after a geometry change. Keep the alert
+  /// cooldowns across rotations within the same camera session.
+  void clearFrameHistory() {
     _hasPrev = false;
     _blobsCurCount = 0;
     _blobsPrevCount = 0;
-    _lastCriticalAt = DateTime.fromMillisecondsSinceEpoch(0);
-    _lastSoftAt = DateTime.fromMillisecondsSinceEpoch(0);
-    const n = kEventGridW * kEventGridH;
-    for (int i = 0; i < n; i++) {
-      _grid[i] = 0;
-      _prev[i] = 0;
-      _base[i] = 0;
-      _events[i] = 0;
-      _labels[i] = 0;
-    }
+    _base.fillRange(0, _base.length, 0);
   }
 
   MotionIntrusionEvent? _processFrame(DateTime now) {
@@ -236,24 +241,6 @@ class MotionPreAlert {
     _blobsPrev = tmp;
     _blobsPrevCount = _blobsCurCount;
     _blobsCurCount = 0;
-  }
-
-  void _downsampleImage(CameraImage image) {
-    final plane = image.planes[0];
-    final bytes = plane.bytes;
-    final stride = plane.bytesPerRow;
-    final w = image.width;
-    final h = image.height;
-    final binW = w / kEventGridW;
-    final binH = h / kEventGridH;
-    for (int gy = 0; gy < kEventGridH; gy++) {
-      final srcY = (gy * binH + binH / 2).toInt().clamp(0, h - 1);
-      final rowStart = srcY * stride;
-      for (int gx = 0; gx < kEventGridW; gx++) {
-        final srcX = (gx * binW + binW / 2).toInt().clamp(0, w - 1);
-        _grid[gy * kEventGridW + gx] = bytes[rowStart + srcX] & 0xFF;
-      }
-    }
   }
 
   int _connectedComponents() {

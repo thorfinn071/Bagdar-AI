@@ -33,6 +33,22 @@ class DepthHazardAlert {
   const DepthHazardAlert({required this.hazard, required this.isCritical});
 }
 
+class DepthObservationEvidence {
+  final DepthValueSemantics? semantics;
+  final bool depthUsable;
+  final bool geometryUsable;
+  final String? reason;
+  final String? geometryReason;
+
+  const DepthObservationEvidence({
+    this.semantics,
+    this.depthUsable = false,
+    this.geometryUsable = false,
+    this.reason,
+    this.geometryReason,
+  });
+}
+
 class _ObservationIdentity {
   final String providerId;
   final String modelId;
@@ -47,7 +63,7 @@ class _ObservationIdentity {
   });
 }
 
-/// Coarse "is depth working?" status the controller exposes to its host.
+/// Per-result diagnostic state. The camera host owns readiness and expiry.
 ///
 /// Safety audit 3.2 + 3.3: the controller used to silently skip frames
 /// when RANSAC plane-fit failed or when MiDaS confidence was below 0.4.
@@ -109,12 +125,10 @@ class DepthPipelineController {
   FramePacket? lastAcceptedPacket;
   ObservationHeader? lastAcceptedObservationHeader;
 
-  DateTime _lastRunAt = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastYoloAt = DateTime.fromMillisecondsSinceEpoch(0);
   int _yoloImageWidth = 0;
   int? _yoloImageHeight, _yoloRotationDegrees;
   bool? _yoloMirrored;
-  Duration interval = const Duration(milliseconds: 800);
   bool _providerReady = false;
   bool _inFlight = false;
   int _activeSessionGeneration;
@@ -139,8 +153,7 @@ class DepthPipelineController {
   int _consecutiveAnalyzeFailures = 0;
   DepthPipelineStatus _status = DepthPipelineStatus.ok;
 
-  /// Called once per status transition so the host (camera_screen) can
-  /// announce a single TTS message + earcon when depth health changes.
+  /// Called when internal depth diagnostics change.
   void Function(DepthPipelineStatus from, DepthPipelineStatus to)?
   onStatusChanged;
 
@@ -207,9 +220,6 @@ class DepthPipelineController {
     _setStatus(DepthPipelineStatus.lowConfidence);
   }
 
-  bool shouldRun(DateTime now) =>
-      _providerReady && !_inFlight && now.difference(_lastRunAt) >= interval;
-
   void updateYoloTracks(
     List<Track> tracks, {
     required int imgW,
@@ -217,18 +227,52 @@ class DepthPipelineController {
     int? rotationDegrees,
     bool? mirrored,
     DateTime? now,
+  }) => _updateYoloTracks(
+    tracks,
+    imgW: imgW,
+    imgH: imgH,
+    rotationDegrees: rotationDegrees,
+    mirrored: mirrored,
+    now: now ?? DateTime.now(),
+  );
+
+  /// Live YOLO boxes already use the full upright frame shared with generic
+  /// geometry. The source metadata still identifies the matching depth input.
+  void updateUprightYoloTracks(
+    List<Track> tracks, {
+    required FrameTransform transform,
+    required DateTime now,
+  }) => _updateYoloTracks(
+    tracks,
+    imgW: transform.sourceSize.width,
+    imgH: transform.sourceSize.height,
+    rotationDegrees: transform.sensorRotationDeg,
+    mirrored: transform.mirrored,
+    uprightSize: transform.uprightSize,
+    now: now,
+  );
+
+  void _updateYoloTracks(
+    List<Track> tracks, {
+    required int imgW,
+    required int? imgH,
+    required int? rotationDegrees,
+    required bool? mirrored,
+    required DateTime now,
+    FrameSize? uprightSize,
   }) {
     _yoloImageWidth = imgW;
     _yoloImageHeight = imgH;
     _yoloRotationDegrees = rotationDegrees;
     _yoloMirrored = mirrored;
-    _lastYoloAt = now ?? DateTime.now();
+    _lastYoloAt = now;
     _lastYoloTracks = List<_YoloTrackSample>.unmodifiable(
-      tracks.map(_YoloTrackSample.new),
+      tracks.map((track) => _YoloTrackSample(track, uprightSize)),
     );
     _yoloHazardConfByZone.clear();
-    if (imgW <= 0 || tracks.isEmpty) return;
-    final zoneWidth = imgW / HazardZone.values.length;
+    final trackWidth = uprightSize?.width ?? imgW;
+    if (trackWidth <= 0 || tracks.isEmpty) return;
+    final zoneWidth = trackWidth / HazardZone.values.length;
     for (final t in tracks) {
       if (t.dist != 'very close' && t.dist != 'close') continue;
 
@@ -263,6 +307,8 @@ class DepthPipelineController {
     CameraImage image,
     DateTime now, {
     CallbackFrameTiming? timing,
+    String? Function()? ownershipRejection,
+    void Function(DepthObservationEvidence)? onObservation,
   }) async {
     final clock = timing ?? CallbackFrameTiming(now.microsecondsSinceEpoch);
     final measurement = _DepthMeasurement(vm.cameraSession.generation);
@@ -280,8 +326,14 @@ class DepthPipelineController {
         _setStatus(DepthPipelineStatus.unalignedStale);
         return const [];
       }
-      return await _analyze(image, now, clock, measurement);
+      return await _analyze(image, now, clock, measurement, ownershipRejection);
     } finally {
+      onObservation?.call(
+        measurement.evidence ??
+            DepthObservationEvidence(
+              reason: measurement.rejectionReason ?? 'no_depth_observation',
+            ),
+      );
       final sample = DepthPerformanceSample(
         sessionGeneration: measurement.generation,
         frameId: measurement.frameId,
@@ -304,6 +356,7 @@ class DepthPipelineController {
     DateTime now,
     CallbackFrameTiming clock,
     _DepthMeasurement measurement,
+    String? Function()? hostRejection,
   ) async {
     final packet = _buildPacket(image, now);
     measurement.frameId = packet.frameId;
@@ -325,7 +378,6 @@ class DepthPipelineController {
       return const <DepthHazardAlert>[];
     }
     _inFlight = true;
-    _lastRunAt = now;
     final provider = models.depthProvider;
     if (provider == null || !provider.isReady) {
       // Safety audit 2026-06 fix: provider unavailable (e.g. NCNN session
@@ -386,6 +438,11 @@ class DepthPipelineController {
       );
       inferenceTimer.stop();
       measurement.providerUs = inferenceTimer.elapsedMicroseconds;
+      if (detailed.health.rejectionReason == 'worker_timeout') {
+        measurement.evidence = const DepthObservationEvidence(
+          reason: 'worker_timeout',
+        );
+      }
 
       final identity = _identityFor(provider, detailed);
       var observation = PerceptionObservation<DepthAnalysisResult>(
@@ -402,18 +459,25 @@ class DepthPipelineController {
         payload: detailed,
       );
 
-      final ownershipRejection = _ownershipRejection(
-        packet,
-        observation.header,
-      );
+      final hostReason = hostRejection?.call();
+      final ownershipRejection =
+          hostReason ??
+          (identical(provider, models.depthProvider)
+              ? _ownershipRejection(packet, observation.header)
+              : 'backend_mismatch');
       if (ownershipRejection != null) {
         _inFlight = false;
-        lastFrameRejectionReason = ownershipRejection;
-        measurement.rejectionReason = lastFrameRejectionReason;
+        measurement.rejectionReason = ownershipRejection;
         onFrameRejected?.call(
           ownershipRejection,
           observation.header.confidence,
         );
+        if (!_requestIsCurrent(packet) ||
+            !identical(provider, models.depthProvider) ||
+            hostReason != null) {
+          return const [];
+        }
+        lastFrameRejectionReason = ownershipRejection;
         if (ownershipRejection == 'stale_observation_latency' ||
             ownershipRejection == 'observation_header_mismatch') {
           _setStatus(DepthPipelineStatus.unalignedStale);
@@ -454,7 +518,9 @@ class DepthPipelineController {
         ),
         payload: detailed,
       );
-      final releaseRejection = _ownershipRejection(packet, observation.header);
+      final releaseRejection =
+          hostRejection?.call() ??
+          _ownershipRejection(packet, observation.header);
       if (releaseRejection != null) {
         _inFlight = false;
         lastFrameRejectionReason = releaseRejection;
@@ -473,6 +539,51 @@ class DepthPipelineController {
       if (!measurement.accepted) {
         measurement.rejectionReason = detailed.health.rejectionReason;
       }
+      final frame = detailed.frame;
+      final health = detailed.health;
+      final reason = health.rejectionReason;
+      const config = GenericObstacleConfig.engineeringDefaults;
+      final hasUsableDepth =
+          frame != null &&
+          frame.width > 0 &&
+          frame.height > 0 &&
+          frame.frameQuality.isFinite &&
+          frame.frameQuality >= config.minHealthyFrameQuality &&
+          health.components.validCoverage.isFinite &&
+          health.components.validCoverage >= config.minValidCoverage &&
+          switch (frame.semantics) {
+            DepthValueSemantics.relativeProximity =>
+              frame.provider == DepthProviderKind.ncnnRelative &&
+                  (health.capability == DepthCapability.healthyRelative ||
+                      (reason?.startsWith('plane_unreliable:') ?? false)),
+            DepthValueSemantics.metricMeters =>
+              frame.provider == DepthProviderKind.arcoreMetric &&
+                  health.capability == DepthCapability.healthyMetric &&
+                  (frame.intrinsics?.isUsable ?? false),
+          };
+      final planeOk =
+          detailed.planeFitQuality?.accepted ?? provider.lastPlaneFitOk;
+      final genericOk =
+          genericReject == ObstacleRejectReason.none ||
+          genericReject == ObstacleRejectReason.emptyCorridor;
+      measurement.evidence = DepthObservationEvidence(
+        semantics: frame?.semantics,
+        depthUsable: hasUsableDepth,
+        geometryUsable:
+            hasUsableDepth &&
+            planeOk &&
+            genericOk &&
+            !context.rollExcessive &&
+            vm.orientation.state == DevicePitch.optimal,
+        reason: hasUsableDepth ? null : reason ?? 'invalid_depth_observation',
+        geometryReason: !hasUsableDepth
+            ? reason ?? 'invalid_depth_observation'
+            : !planeOk
+            ? reason ?? 'plane_unreliable'
+            : !genericOk
+            ? genericReject.name
+            : 'geometry_orientation',
+      );
       _inFlight = false;
 
       // Safety audit 2026-06 fix: analyze() returned without throwing, so the
@@ -484,7 +595,7 @@ class DepthPipelineController {
 
       _applyHealthStatus(
         detailed.health,
-        detailed.planeFitQuality?.accepted ?? provider.lastPlaneFitOk,
+        planeOk,
         genericReject: genericReject,
       );
 
@@ -531,10 +642,10 @@ class DepthPipelineController {
       measurement.providerUs = inferenceTimer.elapsedMicroseconds;
       _inFlight = false;
       debugPrint('Depth analysis error: $e');
-      if (!_requestIsCurrent(packet)) {
-        lastFrameRejectionReason = 'late_error_discarded';
-        measurement.rejectionReason = lastFrameRejectionReason;
-        onFrameRejected?.call('late_error_discarded', 0);
+      if (!_requestIsCurrent(packet) ||
+          !identical(provider, models.depthProvider) ||
+          hostRejection?.call() != null) {
+        measurement.rejectionReason = 'late_error_discarded';
         return const <DepthHazardAlert>[];
       }
       lastFrameRejectionReason = 'provider_analyze_exception';
@@ -690,13 +801,7 @@ class DepthPipelineController {
 
   void resetFusion() {
     _fusion.reset();
-    _yoloHazardConfByZone.clear();
-    _lastYoloTracks = const [];
-    _lastYoloAt = DateTime.fromMillisecondsSinceEpoch(0);
-    _yoloImageWidth = 0;
-    _yoloImageHeight = null;
-    _yoloRotationDegrees = null;
-    _yoloMirrored = null;
+    clearYoloTracks();
     _genericTracker.reset();
     lastGenericDecisions = const [];
     lastGenericDetection = null;
@@ -706,6 +811,16 @@ class DepthPipelineController {
     lastHealth = null;
     lastAcceptedPacket = null;
     lastAcceptedObservationHeader = null;
+  }
+
+  void clearYoloTracks() {
+    _yoloHazardConfByZone.clear();
+    _lastYoloTracks = const [];
+    _lastYoloAt = DateTime.fromMillisecondsSinceEpoch(0);
+    _yoloImageWidth = 0;
+    _yoloImageHeight = null;
+    _yoloRotationDegrees = null;
+    _yoloMirrored = null;
   }
 
   void _applyHealthStatus(
@@ -938,16 +1053,14 @@ class DepthPipelineController {
     for (final t in context?.yoloTracks ?? _lastYoloTracks) {
       if (t.dist != 'very close' && t.dist != 'close') continue;
       if (t.avgConf < config.semanticMinConf) continue;
-      final raw = Rect.fromLTRB(
-        t.x1 / imgW,
-        t.y1 / imgH,
-        t.x2 / imgW,
-        t.y2 / imgH,
+      // Generic observations are expanded back to full upright coordinates.
+      // Only legacy replay tracks in sensor axes need the rotation here.
+      final normalized = t.normalizedBounds(
+        t.uprightSize ?? transform.sourceSize,
       );
-      // Generic observations are expanded back to full upright coordinates,
-      // so semantic boxes use the same transform but intentionally stop
-      // before the depth crop.
-      final upright = transform.mapSourceRectToUpright(raw);
+      final upright = t.uprightSize != null
+          ? normalized
+          : transform.mapSourceRectToUpright(normalized);
       final iou = _rectIou(obs.normalizedBounds, upright);
       if (iou >= config.semanticMatchIou && iou > bestIou) {
         best = t;
@@ -1114,6 +1227,7 @@ class _DepthMeasurement {
   bool providerCalled = false;
   bool accepted = false;
   String? rejectionReason;
+  DepthObservationEvidence? evidence;
   _DepthMeasurement(this.generation);
 }
 
@@ -1123,8 +1237,9 @@ class _YoloTrackSample {
   final String dist;
   final double avgConf;
   final double x1, y1, x2, y2;
+  final FrameSize? uprightSize;
 
-  _YoloTrackSample(Track track)
+  _YoloTrackSample(Track track, this.uprightSize)
     : id = track.id,
       label = track.label,
       dist = track.dist,
@@ -1133,6 +1248,13 @@ class _YoloTrackSample {
       y1 = track.y1,
       x2 = track.x2,
       y2 = track.y2;
+
+  Rect normalizedBounds(FrameSize size) => Rect.fromLTRB(
+    x1 / size.width,
+    y1 / size.height,
+    x2 / size.width,
+    y2 / size.height,
+  );
 }
 
 class _DepthFrameContext {

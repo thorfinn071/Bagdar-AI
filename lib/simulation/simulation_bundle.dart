@@ -72,6 +72,8 @@ class SimulationSequence {
   final String id;
   final int width, height, rotation;
   final bool mirrored;
+  final bool streamAssets;
+  final int previewEveryFrames;
   final List<Map> frames, sensors;
 
   SimulationSequence._(
@@ -80,6 +82,8 @@ class SimulationSequence {
     this.height,
     this.rotation,
     this.mirrored,
+    this.streamAssets,
+    this.previewEveryFrames,
     this.frames,
     this.sensors,
   );
@@ -89,6 +93,17 @@ class SimulationSequence {
     final width = row['width'] as int;
     final height = row['height'] as int;
     final rotation = row['rotationDegrees'] as int;
+    if (row.containsKey('streamAssets') && row['streamAssets'] is! bool) {
+      throw const FormatException('Invalid streaming mode');
+    }
+    final streaming = row['streamAssets'] == true;
+    final previewEveryFrames = row['previewEveryFrames'] ?? 1;
+    if (previewEveryFrames is! int ||
+        previewEveryFrames < 1 ||
+        previewEveryFrames > 15 ||
+        (!streaming && previewEveryFrames != 1)) {
+      throw const FormatException('Invalid preview cadence');
+    }
     if (!RegExp(r'^[a-z0-9][a-z0-9-]{0,120}$').hasMatch(id) ||
         width < 2 ||
         height < 2 ||
@@ -103,7 +118,7 @@ class SimulationSequence {
     final frames = (row['frames'] as List).cast<Map>();
     final sensors = (row['sensors'] as List).cast<Map>();
     if (frames.isEmpty ||
-        frames.length > 1800 ||
+        frames.length > (streaming ? 5000 : 1800) ||
         sensors.isEmpty ||
         sensors.length > 20000) {
       throw const FormatException('Invalid sequence length');
@@ -115,7 +130,7 @@ class SimulationSequence {
       final delay = f['deliveryDelayUs'] as int;
       if (id <= previousId ||
           time <= previousTime ||
-          time > 120000000 ||
+          time > (streaming ? 310000000 : 120000000) ||
           delay < 0 ||
           delay > 10000000 ||
           time + delay < previousDelivery ||
@@ -131,7 +146,9 @@ class SimulationSequence {
     var sensorTime = -1;
     for (final s in sensors) {
       final time = s['offsetUs'] as int;
-      if (time <= sensorTime || time < 0 || time > 130000000) {
+      if (time <= sensorTime ||
+          time < 0 ||
+          time > (streaming ? 310000000 : 130000000)) {
         throw const FormatException('Invalid sensor order');
       }
       for (final key in ['accelerometer', 'gyroscope']) {
@@ -161,6 +178,8 @@ class SimulationSequence {
       height,
       rotation,
       row['mirrored'] as bool,
+      streaming,
+      previewEveryFrames,
       List.unmodifiable(frames.map(freeze)),
       List.unmodifiable(sensors.map(freeze)),
     );

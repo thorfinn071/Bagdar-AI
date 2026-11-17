@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.RingtoneManager
@@ -34,6 +35,7 @@ import android.telephony.SmsManager
 import android.telephony.SmsMessage
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
+import android.view.Surface
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -59,6 +61,8 @@ class MainActivity : FlutterActivity() {
     private var incomingSmsSink: EventChannel.EventSink? = null
     private var incomingSmsReceiver: BroadcastReceiver? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val displayManager by lazy { getSystemService(Context.DISPLAY_SERVICE) as DisplayManager }
+    private var cameraDisplayListener: DisplayManager.DisplayListener? = null
 
     private var lastPingTime: Long = 0
     private val watchdogHandler = Handler(Looper.getMainLooper())
@@ -104,6 +108,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        stopCameraDisplayListener()
         wakeWordPlugin?.dispose()
         wakeWordPlugin = null
         onboardingVoicePlugin?.dispose()
@@ -129,6 +134,10 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        if (!flutterEngine.plugins.has(BagdarYoloPlugin::class.java)) {
+            flutterEngine.plugins.add(BagdarYoloPlugin())
+        }
+        configureCameraDisplayRotation(flutterEngine)
         onboardingVoicePlugin?.dispose()
         onboardingVoicePlugin = OnboardingVoicePlugin(
             applicationContext,
@@ -470,6 +479,52 @@ class MainActivity : FlutterActivity() {
                 }
             })
         }
+    }
+
+    private fun stopCameraDisplayListener() {
+        cameraDisplayListener?.let { displayManager.unregisterDisplayListener(it) }
+        cameraDisplayListener = null
+    }
+
+    @Suppress("DEPRECATION")
+    private fun configureCameraDisplayRotation(flutterEngine: FlutterEngine) {
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "bagdar/camera_display_rotation",
+        ).setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                stopCameraDisplayListener()
+                var lastDegrees: Int? = null
+                fun emitRotation() {
+                    val currentDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        display
+                    } else {
+                        windowManager.defaultDisplay
+                    }
+                    val degrees = when (currentDisplay?.rotation) {
+                        Surface.ROTATION_0 -> 0
+                        Surface.ROTATION_90 -> 90
+                        Surface.ROTATION_180 -> 180
+                        Surface.ROTATION_270 -> 270
+                        else -> null
+                    }
+                    if (degrees != lastDegrees || degrees == null) {
+                        lastDegrees = degrees
+                        events.success(degrees)
+                    }
+                }
+                val listener = object : DisplayManager.DisplayListener {
+                    override fun onDisplayAdded(displayId: Int) = emitRotation()
+                    override fun onDisplayChanged(displayId: Int) = emitRotation()
+                    override fun onDisplayRemoved(displayId: Int) = emitRotation()
+                }
+                cameraDisplayListener = listener
+                displayManager.registerDisplayListener(listener, mainHandler)
+                emitRotation()
+            }
+
+            override fun onCancel(arguments: Any?) = stopCameraDisplayListener()
+        })
     }
 
     private fun registerIncomingSmsReceiver() {

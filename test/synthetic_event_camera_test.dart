@@ -1,7 +1,10 @@
 import 'dart:typed_data';
 
+import 'package:bagdar/camera/yuv420_frame.dart';
 import 'package:bagdar/models/constants.dart';
+import 'package:bagdar/models/frame_packet.dart';
 import 'package:bagdar/services/motion_prealert.dart';
+import 'package:bagdar/simulation/simulation_bundle.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Uint8List _uniformGrid(int value) {
@@ -30,7 +33,150 @@ Uint8List _gridWithRect({
   return grid;
 }
 
+FrameTransform _sensorTransform(int rotation, {bool mirrored = false}) {
+  final swapsAxes = rotation == 90 || rotation == 270;
+  return FrameTransform.forSensor(
+    sensorRotationDeg: rotation,
+    mirrored: mirrored,
+    sourceSize: FrameSize(
+      2 * (swapsAxes ? kEventGridH : kEventGridW),
+      2 * (swapsAxes ? kEventGridW : kEventGridH),
+    ),
+  );
+}
+
+Yuv420Frame _sensorFrame(Uint8List grid, FrameTransform sensor, DateTime at) {
+  final size = sensor.sourceSize;
+  final pixels = Uint8List(size.area * 3 ~/ 2);
+  for (var y = 0; y < size.height; y++) {
+    for (var x = 0; x < size.width; x++) {
+      final upright = sensor.mapSourcePointToUpright(
+        Offset((x + 0.5) / size.width, (y + 0.5) / size.height),
+      );
+      final gx = (upright.dx * kEventGridW).toInt();
+      final gy = (upright.dy * kEventGridH).toInt();
+      pixels[y * size.width + x] = grid[gy * kEventGridW + gx];
+    }
+  }
+  return Yuv420Frame(
+    SimulationImage(
+      sourceFrameId: 1,
+      capturedAt: at,
+      width: size.width,
+      height: size.height,
+      i420: pixels,
+    ),
+  );
+}
+
 void main() {
+  group('MotionPreAlert camera frame orientation', () {
+    final t0 = DateTime.utc(2025);
+    final quiet = _uniformGrid(50);
+    final centerIntrusion = _gridWithRect(
+      baseValue: 50,
+      rectValue: 200,
+      x0: 30,
+      y0: 20,
+      w: 20,
+      h: 20,
+    );
+
+    for (final rotation in [0, 90, 180, 270]) {
+      final sensor = _sensorTransform(rotation);
+      for (final mirrored in [false, true]) {
+        final transform = _sensorTransform(rotation, mirrored: mirrored);
+        test(
+          '$rotation°, mirrored=$mirrored gives upright sides and velocity',
+          () {
+            for (final startColumn in [10, 62]) {
+              final alert = MotionPreAlert();
+              alert.feed(
+                _sensorFrame(quiet, sensor, t0),
+                t0,
+                transform: transform,
+              );
+              MotionIntrusionEvent? event;
+              for (var step = 0; step < 6 && event == null; step++) {
+                final at = t0.add(Duration(milliseconds: 100 * (step + 1)));
+                final grid = _gridWithRect(
+                  baseValue: 50,
+                  rectValue: 200,
+                  x0: startColumn + step,
+                  y0: 30,
+                  w: 1,
+                  h: 10,
+                );
+                event = alert.feed(
+                  _sensorFrame(grid, sensor, at),
+                  at,
+                  transform: transform,
+                );
+              }
+              final isLeft = (startColumn == 10) != mirrored;
+              expect(event, isNotNull);
+              expect(event!.classGuess, MotionEventClass.personLike);
+              expect(
+                event.side,
+                isLeft ? MotionIntrusionSide.left : MotionIntrusionSide.right,
+              );
+              expect(event.vxPxS, closeTo(mirrored ? -10 : 10, 1e-6));
+              expect(event.vyPxS, 0);
+            }
+          },
+        );
+
+        test(
+          '$rotation°, mirrored=$mirrored preserves the center corridor',
+          () {
+            final alert = MotionPreAlert();
+            alert.feed(
+              _sensorFrame(quiet, sensor, t0),
+              t0,
+              transform: transform,
+            );
+            final at = t0.add(const Duration(milliseconds: 100));
+            final event = alert.feed(
+              _sensorFrame(centerIntrusion, sensor, at),
+              at,
+              transform: transform,
+            );
+            expect(event?.side, MotionIntrusionSide.center);
+            expect(event?.isCritical, isFalse);
+          },
+        );
+      }
+    }
+
+    test('after rotation, a stationary scene starts a new motion history', () {
+      final alert = MotionPreAlert();
+      final before = _sensorTransform(0);
+      final after = _sensorTransform(90);
+      MotionIntrusionEvent? feed(
+        Uint8List grid,
+        FrameTransform transform,
+        int ms,
+      ) {
+        final at = t0.add(Duration(milliseconds: ms));
+        return alert.feed(
+          _sensorFrame(grid, transform, at),
+          at,
+          transform: transform,
+        );
+      }
+
+      expect(feed(quiet, before, 0), isNull);
+      alert.clearFrameHistory();
+      expect(feed(centerIntrusion, after, 100), isNull);
+      expect(feed(centerIntrusion, after, 200), isNull);
+      expect(feed(quiet, after, 300)?.side, MotionIntrusionSide.center);
+
+      alert.clearFrameHistory();
+      expect(feed(quiet, before, 400), isNull);
+      expect(feed(centerIntrusion, before, 500), isNull);
+    });
+  });
+
   group('MotionPreAlert synthetic event camera', () {
     test('first frame returns null (warm-up)', () {
       final pa = MotionPreAlert();

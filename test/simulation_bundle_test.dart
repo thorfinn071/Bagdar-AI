@@ -184,6 +184,10 @@ void main() {
         await session.finished.timeout(const Duration(seconds: 3));
         expect(session.diagnostics['activeFrameCallbacks'], 3);
         expect(session.diagnostics['peakFrameCallbacks'], 3);
+        expect(
+          (session.diagnostics['callbackInvocationTiming'] as Map)['count'],
+          3,
+        );
         final previewSize = await File('${directory.path}/frame.png').length();
         expect(session.diagnostics['preloadedBytes'], 6 + previewSize);
         session.dispose();

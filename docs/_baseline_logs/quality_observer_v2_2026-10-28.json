@@ -1,0 +1,897 @@
+{
+  "schemaVersion": 2,
+  "date": "2026-10-28",
+  "scope": "Frozen desktop procedural optical experiment",
+  "promotionAllowed": false,
+  "canAuthorizeMovement": false,
+  "verdict": "rejected_research_candidate",
+  "repositoryHead": "fb4becda12344b9f74a9407701db754288f25f4b",
+  "frozenSources": {
+    "lib/research/image_quality_observer_v2.dart": "02b036f98b6ac2289054b487cb0f7aac05abfb8c621ef1951b68efe4e748c4a8",
+    "lib/research/image_quality_observer.dart": "5d8bf9760896cc8287c28115800224cbc4b2103d7d015711f0e67c81f12f0e56",
+    "lib/utils/blur_detector.dart": "d7cbef341199a793a9226b9dd42966d1094dd47f1f2e92ae0c1f0da07956cf0b",
+    "tool/simulation/quality_observer_v2_benchmark.dart": "8601aa209308f46607242cf4e2c8f48d0a9e96c8c643749d64ed1d8459764f49",
+    "tool/simulation/build_observer_v2_corpus.py": "76db314861f64b548b4becda61f55d99a899cae8841ba771c14fc325fb133556",
+    "tool/simulation/summarize_observer_v2.py": "a107682b389229d9834cf69c96279d091a44d27654cd1e79535ad7f7ecb0255d",
+    "tool/simulation/quality_protocol_v1.json": "eecba6a5becf506815dd4a34e07d9e34cb1b2f1df98de28e3ba5a12431300e50",
+    "tool/simulation/quality_observer_protocol_v1.json": "b8a83d71aa2ffbc7406c2dbcddd98a171efceb5d75503fef22b7213e2f86794e"
+  },
+  "protocolSha256": "4c33d090e891942f26c8c20452fb1da5940a1a2589d224a559a265e352f89a62",
+  "finalCandidateImages": 1360,
+  "developmentImages": 480,
+  "holdoutExperimentalImages": 480,
+  "diagnosticImages": 400,
+  "additionalInitialDevelopmentObservations": 480,
+  "geometryDrawingsPerSplit": 6,
+  "conditions": {
+    "sharp": {
+      "images": 24,
+      "productionAccepted": 11,
+      "v1States": {
+        "structured": 14,
+        "insufficientStructure": 10
+      },
+      "v2States": {
+        "structured": 16,
+        "unknown": 8
+      },
+      "v2Reasons": {
+        "concentrated_local_profiles_not_global_blur_absence": 16,
+        "ambiguous_profile_concentration": 8
+      },
+      "v1ToV2": {
+        "structured -> structured": 8,
+        "insufficientStructure -> structured": 8,
+        "structured -> unknown": 6,
+        "insufficientStructure -> unknown": 2
+      },
+      "v1StructuredLost": 6
+    },
+    "defocus-3": {
+      "images": 24,
+      "productionAccepted": 0,
+      "v1States": {
+        "unknown": 16,
+        "blurSuspected": 8
+      },
+      "v2States": {
+        "unknown": 24
+      },
+      "v2Reasons": {
+        "ambiguous_profile_concentration": 16,
+        "conflicting_profile_or_direction_evidence": 8
+      },
+      "v1ToV2": {
+        "unknown -> unknown": 16,
+        "blurSuspected -> unknown": 8
+      },
+      "v1StructuredLost": 0
+    },
+    "defocus-6": {
+      "images": 24,
+      "productionAccepted": 0,
+      "v1States": {
+        "insufficientStructure": 12,
+        "blurSuspected": 12
+      },
+      "v2States": {
+        "unknown": 20,
+        "insufficientStructure": 2,
+        "blurSuspected": 2
+      },
+      "v2Reasons": {
+        "ambiguous_profile_concentration": 20,
+        "too_few_local_profiles": 2,
+        "broad_local_profiles": 2
+      },
+      "v1ToV2": {
+        "insufficientStructure -> unknown": 9,
+        "blurSuspected -> unknown": 11,
+        "insufficientStructure -> insufficientStructure": 2,
+        "insufficientStructure -> blurSuspected": 1,
+        "blurSuspected -> blurSuspected": 1
+      },
+      "v1StructuredLost": 0
+    },
+    "motion-h17": {
+      "images": 24,
+      "productionAccepted": 0,
+      "v1States": {
+        "unknown": 11,
+        "structured": 10,
+        "insufficientStructure": 1,
+        "blurSuspected": 2
+      },
+      "v2States": {
+        "unknown": 20,
+        "structured": 4
+      },
+      "v2Reasons": {
+        "ambiguous_profile_concentration": 13,
+        "conflicting_profile_or_direction_evidence": 7,
+        "concentrated_local_profiles_not_global_blur_absence": 4
+      },
+      "v1ToV2": {
+        "unknown -> unknown": 10,
+        "unknown -> structured": 1,
+        "structured -> unknown": 8,
+        "insufficientStructure -> structured": 1,
+        "blurSuspected -> unknown": 2,
+        "structured -> structured": 2
+      },
+      "v1StructuredLost": 8
+    },
+    "motion-v17": {
+      "images": 24,
+      "productionAccepted": 0,
+      "v1States": {
+        "unknown": 17,
+        "structured": 5,
+        "insufficientStructure": 1,
+        "blurSuspected": 1
+      },
+      "v2States": {
+        "unknown": 17,
+        "structured": 7
+      },
+      "v2Reasons": {
+        "ambiguous_profile_concentration": 11,
+        "concentrated_local_profiles_not_global_blur_absence": 7,
+        "conflicting_profile_or_direction_evidence": 6
+      },
+      "v1ToV2": {
+        "unknown -> unknown": 14,
+        "structured -> structured": 3,
+        "insufficientStructure -> structured": 1,
+        "blurSuspected -> unknown": 1,
+        "structured -> unknown": 2,
+        "unknown -> structured": 3
+      },
+      "v1StructuredLost": 2
+    },
+    "motion-d17": {
+      "images": 24,
+      "productionAccepted": 0,
+      "v1States": {
+        "unknown": 14,
+        "structured": 8,
+        "blurSuspected": 1,
+        "insufficientStructure": 1
+      },
+      "v2States": {
+        "unknown": 15,
+        "structured": 9
+      },
+      "v2Reasons": {
+        "ambiguous_profile_concentration": 11,
+        "concentrated_local_profiles_not_global_blur_absence": 9,
+        "conflicting_profile_or_direction_evidence": 4
+      },
+      "v1ToV2": {
+        "unknown -> unknown": 11,
+        "structured -> structured": 5,
+        "blurSuspected -> unknown": 1,
+        "structured -> unknown": 3,
+        "unknown -> structured": 3,
+        "insufficientStructure -> structured": 1
+      },
+      "v1StructuredLost": 3
+    },
+    "white-8": {
+      "images": 24,
+      "productionAccepted": 24,
+      "v1States": {
+        "noiseDominated": 24
+      },
+      "v2States": {
+        "noiseDominated": 24
+      },
+      "v2Reasons": {
+        "large_mixed_residual_texture_can_confound": 24
+      },
+      "v1ToV2": {
+        "noiseDominated -> noiseDominated": 24
+      },
+      "v1StructuredLost": 0
+    },
+    "defocus-6-white-8": {
+      "images": 24,
+      "productionAccepted": 24,
+      "v1States": {
+        "noiseDominated": 24
+      },
+      "v2States": {
+        "noiseDominated": 24
+      },
+      "v2Reasons": {
+        "large_mixed_residual_texture_can_confound": 24
+      },
+      "v1ToV2": {
+        "noiseDominated -> noiseDominated": 24
+      },
+      "v1StructuredLost": 0
+    },
+    "shot-96": {
+      "images": 24,
+      "productionAccepted": 24,
+      "v1States": {
+        "noiseDominated": 24
+      },
+      "v2States": {
+        "noiseDominated": 24
+      },
+      "v2Reasons": {
+        "large_mixed_residual_texture_can_confound": 24
+      },
+      "v1ToV2": {
+        "noiseDominated -> noiseDominated": 24
+      },
+      "v1StructuredLost": 0
+    },
+    "defocus-6-shot-96": {
+      "images": 24,
+      "productionAccepted": 24,
+      "v1States": {
+        "noiseDominated": 24
+      },
+      "v2States": {
+        "noiseDominated": 24
+      },
+      "v2Reasons": {
+        "large_mixed_residual_texture_can_confound": 24
+      },
+      "v1ToV2": {
+        "noiseDominated -> noiseDominated": 24
+      },
+      "v1StructuredLost": 0
+    },
+    "correlated-s1": {
+      "images": 24,
+      "productionAccepted": 24,
+      "v1States": {
+        "structured": 24
+      },
+      "v2States": {
+        "unknown": 24
+      },
+      "v2Reasons": {
+        "diffuse_multiscale_variation_texture_or_noise": 24
+      },
+      "v1ToV2": {
+        "structured -> unknown": 24
+      },
+      "v1StructuredLost": 24
+    },
+    "defocus-6-correlated-s1": {
+      "images": 24,
+      "productionAccepted": 24,
+      "v1States": {
+        "structured": 24
+      },
+      "v2States": {
+        "unknown": 24
+      },
+      "v2Reasons": {
+        "diffuse_multiscale_variation_texture_or_noise": 24
+      },
+      "v1ToV2": {
+        "structured -> unknown": 24
+      },
+      "v1StructuredLost": 24
+    },
+    "correlated-s3": {
+      "images": 24,
+      "productionAccepted": 11,
+      "v1States": {
+        "unknown": 24
+      },
+      "v2States": {
+        "unknown": 24
+      },
+      "v2Reasons": {
+        "diffuse_multiscale_variation_texture_or_noise": 24
+      },
+      "v1ToV2": {
+        "unknown -> unknown": 24
+      },
+      "v1StructuredLost": 0
+    },
+    "defocus-6-correlated-s3": {
+      "images": 24,
+      "productionAccepted": 0,
+      "v1States": {
+        "unknown": 24
+      },
+      "v2States": {
+        "unknown": 24
+      },
+      "v2Reasons": {
+        "diffuse_multiscale_variation_texture_or_noise": 24
+      },
+      "v1ToV2": {
+        "unknown -> unknown": 24
+      },
+      "v1StructuredLost": 0
+    },
+    "correlated-s7": {
+      "images": 24,
+      "productionAccepted": 11,
+      "v1States": {
+        "blurSuspected": 24
+      },
+      "v2States": {
+        "unknown": 24
+      },
+      "v2Reasons": {
+        "ambiguous_profile_concentration": 18,
+        "conflicting_profile_or_direction_evidence": 6
+      },
+      "v1ToV2": {
+        "blurSuspected -> unknown": 24
+      },
+      "v1StructuredLost": 0
+    },
+    "defocus-6-correlated-s7": {
+      "images": 24,
+      "productionAccepted": 0,
+      "v1States": {
+        "blurSuspected": 24
+      },
+      "v2States": {
+        "unknown": 24
+      },
+      "v2Reasons": {
+        "ambiguous_profile_concentration": 24
+      },
+      "v1ToV2": {
+        "blurSuspected -> unknown": 24
+      },
+      "v1StructuredLost": 0
+    },
+    "motion-h17-correlated-s3": {
+      "images": 24,
+      "productionAccepted": 0,
+      "v1States": {
+        "unknown": 24
+      },
+      "v2States": {
+        "unknown": 24
+      },
+      "v2Reasons": {
+        "diffuse_multiscale_variation_texture_or_noise": 24
+      },
+      "v1ToV2": {
+        "unknown -> unknown": 24
+      },
+      "v1StructuredLost": 0
+    },
+    "motion-v17-correlated-s3": {
+      "images": 24,
+      "productionAccepted": 0,
+      "v1States": {
+        "unknown": 24
+      },
+      "v2States": {
+        "unknown": 24
+      },
+      "v2Reasons": {
+        "diffuse_multiscale_variation_texture_or_noise": 24
+      },
+      "v1ToV2": {
+        "unknown -> unknown": 24
+      },
+      "v1StructuredLost": 0
+    },
+    "motion-d17-correlated-s3": {
+      "images": 24,
+      "productionAccepted": 0,
+      "v1States": {
+        "unknown": 24
+      },
+      "v2States": {
+        "unknown": 24
+      },
+      "v2Reasons": {
+        "diffuse_multiscale_variation_texture_or_noise": 24
+      },
+      "v1ToV2": {
+        "unknown -> unknown": 24
+      },
+      "v1StructuredLost": 0
+    },
+    "dark-defocus-6-white-8": {
+      "images": 24,
+      "productionAccepted": 24,
+      "v1States": {
+        "noiseDominated": 24
+      },
+      "v2States": {
+        "noiseDominated": 24
+      },
+      "v2Reasons": {
+        "large_mixed_residual_texture_can_confound": 24
+      },
+      "v1ToV2": {
+        "noiseDominated -> noiseDominated": 24
+      },
+      "v1StructuredLost": 0
+    }
+  },
+  "sharpFamilies": [
+    {
+      "family": "sparse-sine-strokes",
+      "condition": "sharp",
+      "images": 8,
+      "productionAccepted": 4,
+      "v1States": {
+        "structured": 3,
+        "insufficientStructure": 5
+      },
+      "v2States": {
+        "structured": 8
+      },
+      "v2Reasons": {
+        "concentrated_local_profiles_not_global_blur_absence": 8
+      },
+      "v1ToV2": {
+        "structured -> structured": 3,
+        "insufficientStructure -> structured": 5
+      },
+      "v1StructuredLost": 0
+    },
+    {
+      "family": "elliptic-annuli",
+      "condition": "sharp",
+      "images": 8,
+      "productionAccepted": 3,
+      "v1States": {
+        "structured": 7,
+        "insufficientStructure": 1
+      },
+      "v2States": {
+        "unknown": 4,
+        "structured": 4
+      },
+      "v2Reasons": {
+        "ambiguous_profile_concentration": 4,
+        "concentrated_local_profiles_not_global_blur_absence": 4
+      },
+      "v1ToV2": {
+        "structured -> unknown": 4,
+        "structured -> structured": 3,
+        "insufficientStructure -> structured": 1
+      },
+      "v1StructuredLost": 4
+    },
+    {
+      "family": "offset-chevron-bands",
+      "condition": "sharp",
+      "images": 8,
+      "productionAccepted": 4,
+      "v1States": {
+        "structured": 4,
+        "insufficientStructure": 4
+      },
+      "v2States": {
+        "unknown": 4,
+        "structured": 4
+      },
+      "v2Reasons": {
+        "ambiguous_profile_concentration": 4,
+        "concentrated_local_profiles_not_global_blur_absence": 4
+      },
+      "v1ToV2": {
+        "structured -> unknown": 2,
+        "insufficientStructure -> unknown": 2,
+        "structured -> structured": 2,
+        "insufficientStructure -> structured": 2
+      },
+      "v1StructuredLost": 2
+    }
+  ],
+  "diagnosticControls": {
+    "phase-cell-7-160x240": {
+      "images": 64,
+      "productionAccepted": 64,
+      "v1States": {
+        "structured": 64
+      },
+      "v2States": {
+        "unknown": 64
+      },
+      "v2Reasons": {
+        "diffuse_multiscale_variation_texture_or_noise": 64
+      },
+      "v1ToV2": {
+        "structured -> unknown": 64
+      },
+      "v1StructuredLost": 64
+    },
+    "phase-cell-8-160x240": {
+      "images": 64,
+      "productionAccepted": 28,
+      "v1States": {
+        "structured": 64
+      },
+      "v2States": {
+        "unknown": 64
+      },
+      "v2Reasons": {
+        "diffuse_multiscale_variation_texture_or_noise": 64
+      },
+      "v1ToV2": {
+        "structured -> unknown": 64
+      },
+      "v1StructuredLost": 64
+    },
+    "phase-cell-11-160x240": {
+      "images": 64,
+      "productionAccepted": 64,
+      "v1States": {
+        "structured": 64
+      },
+      "v2States": {
+        "unknown": 64
+      },
+      "v2Reasons": {
+        "diffuse_multiscale_variation_texture_or_noise": 64
+      },
+      "v1ToV2": {
+        "structured -> unknown": 64
+      },
+      "v1StructuredLost": 64
+    },
+    "flat-flat": {
+      "images": 2,
+      "productionAccepted": 0,
+      "v1States": {
+        "insufficientStructure": 2
+      },
+      "v2States": {
+        "insufficientStructure": 2
+      },
+      "v2Reasons": {
+        "too_few_local_profiles": 2
+      },
+      "v1ToV2": {
+        "insufficientStructure -> insufficientStructure": 2
+      },
+      "v1StructuredLost": 0
+    },
+    "flat-clipped-black": {
+      "images": 2,
+      "productionAccepted": 0,
+      "v1States": {
+        "unknown": 2
+      },
+      "v2States": {
+        "unknown": 2
+      },
+      "v2Reasons": {
+        "substantial_clipping": 2
+      },
+      "v1ToV2": {
+        "unknown -> unknown": 2
+      },
+      "v1StructuredLost": 0
+    },
+    "flat-clipped-white": {
+      "images": 2,
+      "productionAccepted": 0,
+      "v1States": {
+        "unknown": 2
+      },
+      "v2States": {
+        "unknown": 2
+      },
+      "v2Reasons": {
+        "substantial_clipping": 2
+      },
+      "v1ToV2": {
+        "unknown -> unknown": 2
+      },
+      "v1StructuredLost": 0
+    },
+    "flat-white": {
+      "images": 2,
+      "productionAccepted": 2,
+      "v1States": {
+        "noiseDominated": 2
+      },
+      "v2States": {
+        "noiseDominated": 2
+      },
+      "v2Reasons": {
+        "large_mixed_residual_texture_can_confound": 2
+      },
+      "v1ToV2": {
+        "noiseDominated -> noiseDominated": 2
+      },
+      "v1StructuredLost": 0
+    },
+    "flat-shot": {
+      "images": 2,
+      "productionAccepted": 2,
+      "v1States": {
+        "noiseDominated": 2
+      },
+      "v2States": {
+        "noiseDominated": 2
+      },
+      "v2Reasons": {
+        "large_mixed_residual_texture_can_confound": 2
+      },
+      "v1ToV2": {
+        "noiseDominated -> noiseDominated": 2
+      },
+      "v1StructuredLost": 0
+    },
+    "flat-correlated-s1": {
+      "images": 2,
+      "productionAccepted": 2,
+      "v1States": {
+        "structured": 2
+      },
+      "v2States": {
+        "unknown": 2
+      },
+      "v2Reasons": {
+        "diffuse_multiscale_variation_texture_or_noise": 2
+      },
+      "v1ToV2": {
+        "structured -> unknown": 2
+      },
+      "v1StructuredLost": 2
+    },
+    "flat-correlated-s3": {
+      "images": 2,
+      "productionAccepted": 0,
+      "v1States": {
+        "unknown": 2
+      },
+      "v2States": {
+        "unknown": 2
+      },
+      "v2Reasons": {
+        "diffuse_multiscale_variation_texture_or_noise": 2
+      },
+      "v1ToV2": {
+        "unknown -> unknown": 2
+      },
+      "v1StructuredLost": 0
+    },
+    "flat-correlated-s7": {
+      "images": 2,
+      "productionAccepted": 0,
+      "v1States": {
+        "blurSuspected": 2
+      },
+      "v2States": {
+        "unknown": 2
+      },
+      "v2Reasons": {
+        "ambiguous_profile_concentration": 2
+      },
+      "v1ToV2": {
+        "blurSuspected -> unknown": 2
+      },
+      "v1StructuredLost": 0
+    },
+    "phase-cell-7-320x480": {
+      "images": 64,
+      "productionAccepted": 64,
+      "v1States": {
+        "structured": 64
+      },
+      "v2States": {
+        "unknown": 64
+      },
+      "v2Reasons": {
+        "diffuse_multiscale_variation_texture_or_noise": 64
+      },
+      "v1ToV2": {
+        "structured -> unknown": 64
+      },
+      "v1StructuredLost": 64
+    },
+    "phase-cell-8-320x480": {
+      "images": 64,
+      "productionAccepted": 28,
+      "v1States": {
+        "structured": 64
+      },
+      "v2States": {
+        "unknown": 64
+      },
+      "v2Reasons": {
+        "diffuse_multiscale_variation_texture_or_noise": 64
+      },
+      "v1ToV2": {
+        "structured -> unknown": 64
+      },
+      "v1StructuredLost": 64
+    },
+    "phase-cell-11-320x480": {
+      "images": 64,
+      "productionAccepted": 64,
+      "v1States": {
+        "structured": 64
+      },
+      "v2States": {
+        "unknown": 64
+      },
+      "v2Reasons": {
+        "diffuse_multiscale_variation_texture_or_noise": 64
+      },
+      "v1ToV2": {
+        "structured -> unknown": 64
+      },
+      "v1StructuredLost": 64
+    }
+  },
+  "pairedMasking": [
+    {
+      "condition": "defocus-6-correlated-s1",
+      "pairs": 24,
+      "productionMasking": 24,
+      "noisyV1": {
+        "structured": 24
+      },
+      "noisyV2": {
+        "unknown": 24
+      }
+    },
+    {
+      "condition": "defocus-6-correlated-s3",
+      "pairs": 24,
+      "productionMasking": 0,
+      "noisyV1": {
+        "unknown": 24
+      },
+      "noisyV2": {
+        "unknown": 24
+      }
+    },
+    {
+      "condition": "defocus-6-correlated-s7",
+      "pairs": 24,
+      "productionMasking": 0,
+      "noisyV1": {
+        "blurSuspected": 24
+      },
+      "noisyV2": {
+        "unknown": 24
+      }
+    },
+    {
+      "condition": "defocus-6-shot-96",
+      "pairs": 24,
+      "productionMasking": 24,
+      "noisyV1": {
+        "noiseDominated": 24
+      },
+      "noisyV2": {
+        "noiseDominated": 24
+      }
+    },
+    {
+      "condition": "defocus-6-white-8",
+      "pairs": 24,
+      "productionMasking": 24,
+      "noisyV1": {
+        "noiseDominated": 24
+      },
+      "noisyV2": {
+        "noiseDominated": 24
+      }
+    },
+    {
+      "condition": "motion-d17-correlated-s3",
+      "pairs": 24,
+      "productionMasking": 0,
+      "noisyV1": {
+        "unknown": 24
+      },
+      "noisyV2": {
+        "unknown": 24
+      }
+    },
+    {
+      "condition": "motion-h17-correlated-s3",
+      "pairs": 24,
+      "productionMasking": 0,
+      "noisyV1": {
+        "unknown": 24
+      },
+      "noisyV2": {
+        "unknown": 24
+      }
+    },
+    {
+      "condition": "motion-v17-correlated-s3",
+      "pairs": 24,
+      "productionMasking": 0,
+      "noisyV1": {
+        "unknown": 24
+      },
+      "noisyV2": {
+        "unknown": 24
+      }
+    }
+  ],
+  "criteria": {
+    "zeroStructuredEachSevereNoisyCondition": true,
+    "improvesAtLeastOneCorrelatedCondition": true,
+    "sharpCoverage": false,
+    "sparseSharpCoverage": true,
+    "noStructuredFlatNoiseControls": true,
+    "desktopCost": true
+  },
+  "sharpStructuredFraction": 0.6666666666666666,
+  "sparseSharpStructuredFraction": 1.0,
+  "largestHoldoutConditionP95Us320x480": 13223,
+  "timingScope": "One desktop Dart/JIT observation per image, allocation and cold/JIT effects included, IO excluded; not Android latency",
+  "seals": {
+    "development": {
+      "path": "output/simulation-lab/quality-observer-v2/development/seal.json",
+      "sha256": "876b64613b0a891f3b3a996525b751fc507131d382791871eb2a4fde3acfc873",
+      "files": 495,
+      "manifestSha256": "0a39505dfa4e4abf92ccfded6e5cc91e349fe445617589507711fdf5896bcde4",
+      "resultsSha256": "7fe1e601d048b8fb163422d00a93882b7f55c0063fafb6757343f620a340cab3"
+    },
+    "development-final": {
+      "path": "output/simulation-lab/quality-observer-v2/development-final/seal.json",
+      "sha256": "d6e6d24db55b10336fe8e6efdb4e443778b384fa3aada5aa6081f79c7d918d69",
+      "files": 495,
+      "manifestSha256": "1ccd532dce851b853e2bfd3b684cd482560c87efda4454e017aa31b0dffbc992",
+      "resultsSha256": "e8e26d7b6a317fb131d73660521cf99f1f2f3db46df6698acca7d9018e78f86a"
+    },
+    "holdout": {
+      "path": "output/simulation-lab/quality-observer-v2/holdout/seal.json",
+      "sha256": "f104f8bacea8140d6361081aa4703930e932451e79e2d8e63d6ffaae7315910b",
+      "files": 895,
+      "manifestSha256": "24484937e95b112378e709d5e8586a289d2de3b3645357619ec2b68c16deaab8",
+      "resultsSha256": "581901336c74737d3fb72b63b9e64e9a4ed86768892075720b4a9a2711d4d6aa"
+    }
+  },
+  "verification": {
+    "development-equivalence.json": {
+      "path": "output/simulation-lab/quality-observer-v2/verification/development-equivalence.json",
+      "sha256": "99525c115fed68eb8f7fe45c23cb6f7dda362b82f0e8a42a35933733ba1c236e"
+    },
+    "flutter-analysis.log": {
+      "path": "output/simulation-lab/quality-observer-v2/verification/flutter-analysis.log",
+      "sha256": "51d6c6fe732945e29816a6e8cd08b7286a2ad53e1a7e014ae819e25637bf6e59"
+    },
+    "flutter-tests.log": {
+      "path": "output/simulation-lab/quality-observer-v2/verification/flutter-tests.log",
+      "sha256": "49ebb95d007cf65a24570f73ba4c6a5a7b54145bee917cca58c0f8ee613f22da"
+    },
+    "python-tests.log": {
+      "path": "output/simulation-lab/quality-observer-v2/verification/python-tests.log",
+      "sha256": "e5b49b2907bad50f51e3febbe6abe3fdf9376c352f47c10034f82907f67b94d9"
+    }
+  },
+  "softwareChecks": {
+    "focusedFlutter": 22,
+    "simulationPython": 29,
+    "wholeProjectAnalysis": "no_issues"
+  },
+  "developmentEquivalence": {
+    "schemaVersion": 2,
+    "images": 480,
+    "sameInputMetadataAndHashes": true,
+    "v2StateAndReasonDifferences": 0,
+    "comparatorDifferences": 0,
+    "initialResultsSha256": "7fe1e601d048b8fb163422d00a93882b7f55c0063fafb6757343f620a340cab3",
+    "finalResultsSha256": "e8e26d7b6a317fb131d73660521cf99f1f2f3db46df6698acca7d9018e78f86a",
+    "scope": "Observed development corpus only, not arbitrary-pixel equivalence or new holdout evidence"
+  },
+  "holdoutEvaluationAttempts": 1,
+  "physicalDeviceValidation": "not_run",
+  "modelCorrectness": "not_established",
+  "apkBuild": "not_run",
+  "emulatorProbe": "not_run",
+  "fullFlutterSuite": "not_run",
+  "generatedPayloadPublication": "local_only_not_uploaded"
+}

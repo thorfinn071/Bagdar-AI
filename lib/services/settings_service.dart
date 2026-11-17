@@ -57,7 +57,6 @@ class SettingsService {
   // V5.3: Cross-session exponential backoff for NCNN failures.
   static const _kNcnnBackoffLevel = 'ncnn_backoff_level';
   static const _kNcnnBackoffUntilMs = 'ncnn_backoff_until_ms';
-  static const _kClearPathAnnounce = 'pref_clear_path_announce';
   static const _kBatteryAnnounce = 'pref_battery_announce';
   static const _kModeAnnounce = 'pref_mode_announce';
   static const _kAudioTourSeen = 'audio_tour_seen';
@@ -279,10 +278,6 @@ class SettingsService {
     await (_prefs?.remove(_kNcnnBackoffLevel) ?? Future<void>.value());
     await (_prefs?.remove(_kNcnnBackoffUntilMs) ?? Future<void>.value());
   }
-
-  bool get clearPathAnnounce => _prefs?.getBool(_kClearPathAnnounce) ?? false;
-  Future<void> setClearPathAnnounce(bool v) async =>
-      _prefs!.setBool(_kClearPathAnnounce, v);
 
   bool get batteryAnnounce => _prefs?.getBool(_kBatteryAnnounce) ?? true;
   Future<void> setBatteryAnnounce(bool v) async =>

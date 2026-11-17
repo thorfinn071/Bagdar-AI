@@ -33,6 +33,16 @@ Future<void> main() async {
       control['runId'] as String? ??
       DateTime.now().microsecondsSinceEpoch.toString();
   final frameworkErrors = <Map<String, Object?>>[];
+  await File(
+    '${bundle.manifest.parent.path}/framework-errors.json',
+  ).writeAsString(
+    jsonEncode({
+      'runId': runId,
+      'manifestSha256': bundle.manifestHash,
+      'promotionAllowed': false,
+      'errors': frameworkErrors,
+    }),
+  );
   Future<void> errorWrite = Future.value();
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
@@ -196,6 +206,9 @@ class _SimulationLauncherState extends State<SimulationLauncher> {
       await runSimulationEpisode(
         context: context,
         automatic: autoClose,
+        timeout: Duration(
+          microseconds: (sequence.frames.last['offsetUs'] as int) + 120000000,
+        ),
         builder: (_) => AiCameraScreen(
           initialMode: AppMode.street,
           simulation: session,
@@ -203,9 +216,21 @@ class _SimulationLauncherState extends State<SimulationLauncher> {
         ),
       );
       routeCompleted = true;
+    } catch (error) {
+      session.record('episode_error', {'error': error.toString()});
+      rethrow;
     } finally {
       if (!session.disposed) session.dispose();
-      await session.writeDisposalReport(routeCompleted: routeCompleted);
+      try {
+        await session.waitForQuiescence();
+      } finally {
+        if (!await File(session.outputPath).exists()) {
+          await session.writeReport(
+            extra: {'partialFailure': true, 'routeCompleted': routeCompleted},
+          );
+        }
+        await session.writeDisposalReport(routeCompleted: routeCompleted);
+      }
     }
   }
 

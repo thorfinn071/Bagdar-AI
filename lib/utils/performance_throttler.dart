@@ -8,22 +8,15 @@ import '../services/thermal_monitor.dart';
 enum MemoryPressureLevel { normal, low, critical }
 
 class PerformanceThrottler {
+  final DateTime Function() _clock;
   double _avgInfMs = 0;
-  DateTime _midasPausedUntil = DateTime.fromMillisecondsSinceEpoch(0);
-  bool _midasPaused = false;
-  DateTime _lastFpsTick = DateTime.now();
+  late DateTime _lastFpsTick = _clock();
   int _frameCount = 0;
   double _detectFps = 0;
   bool _isLowPowerMode = false;
   int _thermalBurstCount = 0;
   static const int _kThermalBurstFrames = 3;
   static const int _kThermalIdleMs = 500;
-
-  /// Fires once on each transition between MiDaS-running and MiDaS-paused
-  /// (driven by thermal/memory/inference pressure inside [update]). Used by
-  /// camera_screen.dart to announce "reduced mode" / "depth restored" via
-  /// TTS — same one-shot pattern as DepthPipelineController.onStatusChanged.
-  void Function(bool midasPaused)? onMidasPauseChanged;
 
   bool _indoorMode = false;
   MotionState _motionState = MotionState.walking;
@@ -38,12 +31,11 @@ class PerformanceThrottler {
   /// → hot recovery happens in 30 s instead of 60 s.
   DateTime _thermalDropStartedAt = DateTime.fromMillisecondsSinceEpoch(0);
 
-  /// V2.1: Tracks when the next ground-safety MiDaS burst may run during
-  /// critical thermal (once per [kCriticalThermalGroundSafetyIntervalMs]).
-  DateTime _groundSafetyMidasNextAt = DateTime.fromMillisecondsSinceEpoch(0);
-
   DateTime _gateResumeUntil = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastCriticalAlertAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  PerformanceThrottler({DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
 
   double get avgInfMs => _avgInfMs;
   double get detectFps => _detectFps;
@@ -56,7 +48,7 @@ class PerformanceThrottler {
       _thermalBurstCount < _kThermalBurstFrames;
 
   void setThermal(ThermalReadings readings, {DateTime? now}) {
-    final t = now ?? DateTime.now();
+    final t = now ?? _clock();
     final raw = readings.severity;
     if (raw.index > _committedSeverity.index) {
       // Escalation: always immediate; reset drop tracker.
@@ -83,23 +75,6 @@ class PerformanceThrottler {
     _thermalDropStartedAt = DateTime.fromMillisecondsSinceEpoch(0);
   }
 
-  /// V2.1: Returns true when a ground-safety MiDaS pass is overdue at
-  /// critical thermal.  Even with MiDaS otherwise paused, one inference
-  /// every [kCriticalThermalGroundSafetyIntervalMs] ms is allowed to preserve
-  /// curb / step-down detection.
-  bool isGroundSafetyMidasDue(DateTime now) {
-    if (_committedSeverity != ThermalSeverity.critical) return false;
-    return !now.isBefore(_groundSafetyMidasNextAt);
-  }
-
-  /// Mark that the ground-safety MiDaS burst has been consumed; schedules
-  /// the next allowed run.
-  void markGroundSafetyMidasDone(DateTime now) {
-    _groundSafetyMidasNextAt = now.add(
-      const Duration(milliseconds: kCriticalThermalGroundSafetyIntervalMs),
-    );
-  }
-
   void setLowPowerMode(bool enabled) {
     _isLowPowerMode = enabled;
   }
@@ -113,17 +88,17 @@ class PerformanceThrottler {
   }
 
   void noteCriticalAlert({DateTime? now}) {
-    _lastCriticalAlertAt = now ?? DateTime.now();
+    _lastCriticalAlertAt = now ?? _clock();
   }
 
   void signalActivity({DateTime? now}) {
-    _gateResumeUntil = (now ?? DateTime.now()).add(kStationaryGateResumeWindow);
+    _gateResumeUntil = (now ?? _clock()).add(kStationaryGateResumeWindow);
   }
 
   bool isStationaryGateActive({DateTime? now}) {
     if (_motionState != MotionState.stationary) return false;
     if (_indoorMode) return false;
-    final t = now ?? DateTime.now();
+    final t = now ?? _clock();
     if (t.isBefore(_gateResumeUntil)) return false;
     if (t.difference(_lastCriticalAlertAt) < kStationaryGatePostCriticalBlock) {
       return false;
@@ -149,35 +124,8 @@ class PerformanceThrottler {
       _avgInfMs = _avgInfMs * (1.0 - alpha) + ms * alpha;
     }
 
-    final severity = _committedSeverity;
-    final isOverheating =
-        severity == ThermalSeverity.critical ||
-        _isLowPowerMode ||
-        _memory == MemoryPressureLevel.critical;
-
-    if (isOverheating || _avgInfMs > kInfTimeCriticalMs) {
-      _midasPausedUntil = now.add(
-        Duration(
-          seconds: _isLowPowerMode
-              ? 10
-              : (severity == ThermalSeverity.critical ? 8 : 5),
-        ),
-      );
-    } else if (_avgInfMs > kInfTimeSlowMs || severity == ThermalSeverity.hot) {
-      _midasPausedUntil = now.add(const Duration(seconds: 3));
-    } else if (_avgInfMs < kInfTimeFastMs + 20 &&
-        now.isAfter(_midasPausedUntil)) {
-      _midasPausedUntil = DateTime.fromMillisecondsSinceEpoch(0);
-    }
-
-    final pausedNow = now.isBefore(_midasPausedUntil);
-    if (pausedNow != _midasPaused) {
-      _midasPaused = pausedNow;
-      onMidasPauseChanged?.call(pausedNow);
-    }
-
     _frameCount++;
-    final fpsNow = DateTime.now();
+    final fpsNow = now;
     final diffMs = fpsNow.difference(_lastFpsTick).inMilliseconds;
     if (diffMs >= 1000) {
       _detectFps = _frameCount * 1000 / diffMs;
@@ -186,10 +134,8 @@ class PerformanceThrottler {
     }
   }
 
-  bool isMidasPaused(DateTime now) => now.isBefore(_midasPausedUntil);
-
-  Duration detectInterval(int batteryMs) {
-    if (isStationaryGateActive()) {
+  Duration detectInterval(int batteryMs, {DateTime? now}) {
+    if (isStationaryGateActive(now: now)) {
       final gatedMs = math.max(batteryMs, kStationaryGateDetectMs);
       return Duration(
         milliseconds: math.min(gatedMs, kDetectIntervalSafetyCeilingMs),
@@ -238,18 +184,14 @@ class PerformanceThrottler {
     int requestedMs;
     if (severity == ThermalSeverity.critical && !_isLowPowerMode) {
       if (_thermalBurstCount < _kThermalBurstFrames) {
-        _thermalBurstCount++;
         requestedMs = math.max(batteryMs, (perfMs + thermalPenalty ~/ 2));
       } else {
-        _thermalBurstCount = 0;
-
         requestedMs = math.min(
           math.max(batteryMs, _kThermalIdleMs + base),
           kDetectIntervalSafetyCeilingMs,
         );
       }
     } else {
-      _thermalBurstCount = 0;
       requestedMs = math.max(batteryMs, base);
     }
 
@@ -265,13 +207,53 @@ class PerformanceThrottler {
     );
   }
 
-  Duration midasInterval(int batteryMs) {
+  void noteDetectionStarted() {
+    if (_committedSeverity == ThermalSeverity.critical && !_isLowPowerMode) {
+      _thermalBurstCount =
+          (_thermalBurstCount + 1) % (_kThermalBurstFrames + 1);
+    } else {
+      _thermalBurstCount = 0;
+    }
+  }
+
+  /// Source of truth for dispatch and readiness in the camera host. Explicit
+  /// stationary inspection still needs depth samples while the user is still.
+  ({Duration? interval, String? reason}) depthCadence(
+    int batteryMs, {
+    required DateTime now,
+    required bool stationaryInspection,
+  }) {
+    if (batteryMs <= 0 || _isLowPowerMode) {
+      return (interval: null, reason: 'depth_paused_power');
+    }
+    if (_memory == MemoryPressureLevel.critical) {
+      return (interval: null, reason: 'depth_paused_memory');
+    }
+    if (!stationaryInspection && isStationaryGateActive(now: now)) {
+      return (interval: null, reason: 'depth_paused_stationary');
+    }
+    final interval = midasInterval(batteryMs, stationaryInspection: true);
+    if (_committedSeverity == ThermalSeverity.critical) {
+      const minimum = Duration(
+        milliseconds: kCriticalThermalGroundSafetyIntervalMs,
+      );
+      return (
+        interval: interval < minimum ? minimum : interval,
+        reason: 'depth_thermal_sparse',
+      );
+    }
+    return (interval: interval, reason: null);
+  }
+
+  Duration midasInterval(int batteryMs, {bool stationaryInspection = false}) {
     if (batteryMs <= 0) return kStationaryGateMidasOff;
     if (_memory == MemoryPressureLevel.critical) {
       return kStationaryGateMidasOff;
     }
 
-    if (isStationaryGateActive()) return kStationaryGateMidasOff;
+    if (!stationaryInspection && isStationaryGateActive()) {
+      return kStationaryGateMidasOff;
+    }
     final severity = _committedSeverity;
     int thermalMultiplier = 1;
     if (severity == ThermalSeverity.warm) thermalMultiplier = 2;
@@ -337,7 +319,7 @@ class PerformanceThrottler {
   }
 
   Duration stallWatchdogThreshold({DateTime? now}) {
-    final t = now ?? DateTime.now();
+    final t = now ?? _clock();
     final transitionAge = t.difference(_lastSeverityTransitionAt);
     if (transitionAge < kThermalTransitionSilence &&
         _committedSeverity.index > ThermalSeverity.normal.index) {

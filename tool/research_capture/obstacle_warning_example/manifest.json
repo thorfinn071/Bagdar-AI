@@ -1,0 +1,18 @@
+{
+  "scope": "Development excerpts from the Stray Scanner heading comparison",
+  "source_journal": "third-test/offline-replay-2026-11-16/heading-comparison-frames.csv",
+  "source_journal_sha256": "07cd34f0074245f8f2c056a4eea9ff3bff1f5647795e2a8bfaf4a5ef8379f972",
+  "methods": ["lidar_camera", "lidar_motion"],
+  "passes": [
+    {
+      "id": "empty_corridor",
+      "archive": "second-test/empty_corridor_01.zip",
+      "archive_sha256": "33092baf86a83280beec1e49d513de19c2eacf030b917510c7ac3c3eb926ffcd"
+    },
+    {
+      "id": "20_cm_box_new",
+      "archive": "third-test/20_cm_box.zip",
+      "archive_sha256": "f0571f315c40468f341e5d90a4f45b5d92535cd2cab66895fa26b06aa9bd58ff"
+    }
+  ]
+}

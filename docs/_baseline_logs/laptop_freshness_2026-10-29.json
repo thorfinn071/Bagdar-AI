@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-10-29",
+  "promotionAllowed": false,
+  "scope": "Laptop emulator/replay notification and freshness diagnostics; both completed native runs failed unchanged timing and short-pause-duration screens. No phone or perception readiness claim.",
+  "artifactRoot": "output/simulation-lab/laptop-freshness-2026-10-29",
+  "sourceHashes": {
+    "lib/simulation/simulation_frame_stream.dart": "66533e477a70e049207acf26767ff215b7c251afdc5bc20570771d92fd3ca38c",
+    "lib/simulation/simulation_session.dart": "125c8ed44ea4e265180402e6be1cecf1767930c7b30fa2fdfe2745aa69aa27cf",
+    "test/simulation_stream_test.dart": "67914f7fe34281752703c7d8bdbf7881bb5423766d6e7b92fd4d79e463b7b185",
+    "test/simulation_bundle_test.dart": "35005d5d04882ccc1703383e25515a396781db4b28310c0e9d8e2927c4083513",
+    "tool/simulation/diagnose_replay.py": "7ef36d82ae8ae98557dd2500ca0282b77a9dc15eeaac6389b37849bbb6a5d17c",
+    "tool/simulation/test_diagnose_replay.py": "dce81a15b1db9fceda6857600a17611edd73ceca6048f3ee2130e4c0ef4221e8",
+    "docs/laptop-freshness-plan-2026-10-29.md": "5aedcc6a676caceb3ccb84a75c3b97a6eae4a8953cc4179ae33d7fecc5f763e2",
+    "docs/laptop-freshness-evaluation-2026-10-29.md": "b382eb882c47d24b8f8d95a1b0460fe5006f0f77bbf692ecced7a0691dcc6afb",
+    "docs/README.md": "97d70939998b5d0b3f5c8523b7aa25ae636fb12f65c2d6c9be862b24b24b799c",
+    "tool/simulation/README.md": "96cc9c74ec5216135db227bb3ed58dda2a3ca7a44d5fb8ddc04793a06944c4c0"
+  },
+  "artifacts": {
+    "protocol.json": "6ddebed6cedf053bb8a9449edd62c8a1b66396af2aa7c582bc29aa6a11341d12",
+    "preservation.json": "c9707f1a4bc8fd9a22edcdcdd742f05987c591db5377d2403982e513ccb1e483",
+    "before-source-hashes.json": "7d6d1e01d6877075d7d6a4cf4a8b385fb65262841eec9469cf41011b15a5a190",
+    "baseline-build-receipt.json": "7a051b07b03995ea8219b6085bb20a2cf6755481ef50c56f60186fe6001aa1cf",
+    "revised-build-receipt.json": "55b078b3943b1109591b05861282b31407d0110a9cab3eb2e51ddcec726b1f74",
+    "installed-build-verification.json": "570345ca451900548eab2bf48a424c1ab32e4949848d90c0ea7d396b6c383c59",
+    "flutter-normal.log": "958eb2fc991b0833514de4769020d348b47aeaf99d6c17738e1bb5f295c85d7b",
+    "flutter-simulation.log": "d645b90dc3ba1717f2f7892dc696ff87599964a2446b190c905ad6e36358deff",
+    "flutter-stream-final.log": "e56b0081c9f463668465a045134a5ff9d6a07a67d5819889cbc361186cd98021",
+    "python-tests.log": "ee24dd157dd568fc2f1e2a9fb7bc131baf38dd3eb3f0db4fd1d4893bd1042998",
+    "python-diagnostics-final.log": "3a986b0b2fb4824bd84840d9a269efb606c229059de931927f7af89da47fceb6",
+    "analyze.log": "a1e0053cea482ab02aba66662f7a69062b1e1797f573f2009ab8a56678e8464a",
+    "build.log": "6380c555c272169f8217395ff1c2b0160d42fb5972a13b08eb7c0e44826316d4",
+    "baseline-diagnostics.json": "b1fa5307e34752edf1a873476efaa5b33624218938803f9bad5e8c55668273a7",
+    "revised-diagnostics.json": "ecf0d084d423c9e2290df65638f16b35bc2bfe45338c97fca644c4d3e5995c60",
+    "historical-diagnostics-final.json": "b3be21541aff643a942fd1aa42e15688b065320497d88385bd02680b7ec26a5b",
+    "baseline/seal.json": "15b0f63e1027a8d233d075fe58c05a902454be95e928a6c43d810fef3d398e64",
+    "baseline/host-exit.json": "44353774e0c378d4ca9032e49e7f8eeb5da45fd1c8af7d8c6b07f4383a2bd44c",
+    "baseline-repeat/seal.json": "a5dbf39d29265293b222effaaed7b7e73d1a1343e85376468f160101173aab4f",
+    "baseline-repeat/continuity-v2-evaluation.json": "33159556f4ed31a55a166ae7e4c1ed209a4b2c5efa59e40d97ea9199ec924b15",
+    "baseline-repeat/host-exit.json": "44353774e0c378d4ca9032e49e7f8eeb5da45fd1c8af7d8c6b07f4383a2bd44c",
+    "revised/seal.json": "c80e89ada07d66e778462d5756f8e2612f69bc835383554a678386b41b4ac98e",
+    "revised/continuity-v2-evaluation.json": "bba18469bc6640aa9e05f25ca8ea006fa09839951916b2a4cd67d20bc01d3b5f",
+    "revised/host-exit.json": "44353774e0c378d4ca9032e49e7f8eeb5da45fd1c8af7d8c6b07f4383a2bd44c",
+    "final-sources/docs/laptop-freshness-evaluation-2026-10-29.md": "b382eb882c47d24b8f8d95a1b0460fe5006f0f77bbf692ecced7a0691dcc6afb",
+    "final-sources/docs/laptop-freshness-plan-2026-10-29.md": "5aedcc6a676caceb3ccb84a75c3b97a6eae4a8953cc4179ae33d7fecc5f763e2",
+    "final-sources/docs/README.md": "97d70939998b5d0b3f5c8523b7aa25ae636fb12f65c2d6c9be862b24b24b799c",
+    "final-sources/lib/simulation/simulation_frame_stream.dart": "66533e477a70e049207acf26767ff215b7c251afdc5bc20570771d92fd3ca38c",
+    "final-sources/lib/simulation/simulation_session.dart": "125c8ed44ea4e265180402e6be1cecf1767930c7b30fa2fdfe2745aa69aa27cf",
+    "final-sources/test/simulation_bundle_test.dart": "35005d5d04882ccc1703383e25515a396781db4b28310c0e9d8e2927c4083513",
+    "final-sources/test/simulation_stream_test.dart": "67914f7fe34281752703c7d8bdbf7881bb5423766d6e7b92fd4d79e463b7b185",
+    "final-sources/tool/simulation/diagnose_replay.py": "7ef36d82ae8ae98557dd2500ca0282b77a9dc15eeaac6389b37849bbb6a5d17c",
+    "final-sources/tool/simulation/README.md": "96cc9c74ec5216135db227bb3ed58dda2a3ca7a44d5fb8ddc04793a06944c4c0",
+    "final-sources/tool/simulation/test_diagnose_replay.py": "dce81a15b1db9fceda6857600a17611edd73ceca6048f3ee2130e4c0ef4221e8"
+  },
+  "verification": {
+    "normalFlutterChecks": 17,
+    "simulationFlutterChecks": 23,
+    "finalStreamRecheck": 8,
+    "simulationPythonChecks": 39,
+    "finalDiagnosticRecheck": 4,
+    "countsOverlap": true,
+    "wholeProjectAnalyze": "no_issues",
+    "simulationApkBuild": "passed",
+    "declaredApplicationSourceHashesVerified": 270
+  },
+  "runs": {
+    "baseline-repeat": {
+      "runId": "16f5fccb-912d-408c-852b-4bcb12170655",
+      "manifestSha256": "8cf499b346c8e80b53e7c1274d276e20ffcf804648be3436317e8dc58c31a2bd",
+      "completedBatch": true,
+      "softwareProbeChecksPassed": false,
+      "deliveredFrames": 1731,
+      "longInputCompletionLagUs": 60384978,
+      "shortPausedIntervalUs": 1249799,
+      "sealSha256": "a5dbf39d29265293b222effaaed7b7e73d1a1343e85376468f160101173aab4f"
+    },
+    "revised": {
+      "runId": "6bbfcef5-ed9a-45b1-bb04-d63ff2685218",
+      "manifestSha256": "8cf499b346c8e80b53e7c1274d276e20ffcf804648be3436317e8dc58c31a2bd",
+      "completedBatch": true,
+      "softwareProbeChecksPassed": false,
+      "deliveredFrames": 1731,
+      "longInputCompletionLagUs": 41405160,
+      "shortPausedIntervalUs": 663195,
+      "sealSha256": "c80e89ada07d66e778462d5756f8e2612f69bc835383554a678386b41b4ac98e"
+    }
+  },
+  "preservation": {
+    "existingFilesChecked": 2388,
+    "unchangedFiles": 2382,
+    "changedPaths": [
+      "lib/simulation/simulation_frame_stream.dart",
+      "test/simulation_stream_test.dart",
+      "docs/README.md",
+      "lib/simulation/simulation_session.dart",
+      "test/simulation_bundle_test.dart",
+      "tool/simulation/README.md"
+    ],
+    "otherApplicationFilesPreserved": 268,
+    "missingFiles": []
+  },
+  "remaining": {
+    "fullFlutterSuite": "not_run",
+    "physicalCamera": "not_run",
+    "physicalAudio": "not_run",
+    "TalkBack": "not_run",
+    "phoneThermals": "not_run",
+    "controlledWalking": "not_run",
+    "nativeInternalQueue": "not_instrumented",
+    "leakFreedom": "not_established",
+    "modelAccuracy": "not_measured"
+  }
+}

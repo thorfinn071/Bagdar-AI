@@ -29,7 +29,8 @@ class NcnnDepthProvider implements DepthProvider {
   bool _permanentlyDisabled = false;
   int _generation = 0;
   int _requestId = 0;
-  final List<DateTime> _recentFailures = [];
+  final Stopwatch _failureClock = Stopwatch()..start();
+  final List<Duration> _recentFailures = [];
   double _lastOutputConfidence = 0;
   double _lastPreprocessMs = 0;
   double _lastInferenceMs = 0;
@@ -54,7 +55,11 @@ class NcnnDepthProvider implements DepthProvider {
   @override
   DepthTier get tier => _isVulkan ? DepthTier.ncnnVulkan : DepthTier.ncnnCpu;
   @override
-  bool get isReady => _ready && !_disposed && !_permanentlyDisabled;
+  bool get isReady =>
+      _ready &&
+      !_disposed &&
+      !_permanentlyDisabled &&
+      (_worker?.isRunning ?? false);
   @override
   bool get nativeBridgeEnabled => true;
   @override
@@ -74,6 +79,8 @@ class NcnnDepthProvider implements DepthProvider {
   @override
   bool get lastPlaneFitOk => _lastPlaneFitOk;
   int get queuedInputs => _worker?.queuedInputs ?? 0;
+  int get lateReplyCount => _worker?.lateReplyCount ?? 0;
+  bool get isQuarantined => _worker?.isQuarantined ?? false;
   @override
   void setNativeBridgeEnabled(bool enabled) {}
 
@@ -189,6 +196,9 @@ class NcnnDepthProvider implements DepthProvider {
         _permanentlyDisabled ? 'session_disabled' : 'not_ready',
       ).result;
     }
+    if (worker.isQuarantined) {
+      return NcnnDepthReply.unavailable('worker_quarantined').result;
+    }
     final generation = _generation;
     final requestId = ++_requestId;
     final roundTrip = Stopwatch()..start();
@@ -223,6 +233,8 @@ class NcnnDepthProvider implements DepthProvider {
     final reason = reply.result.health.rejectionReason;
     if (reply.result.health.capability == DepthCapability.providerUnavailable &&
         reason != 'worker_superseded' &&
+        reason != 'worker_timeout' &&
+        reason != 'worker_quarantined' &&
         reason != 'worker_closed') {
       _recordFailure();
     }
@@ -239,8 +251,8 @@ class NcnnDepthProvider implements DepthProvider {
   }
 
   void _recordFailure() {
-    final now = DateTime.now();
-    _recentFailures.removeWhere((t) => now.difference(t) > _kFailureWindow);
+    final now = _failureClock.elapsed;
+    _recentFailures.removeWhere((t) => now - t > _kFailureWindow);
     _recentFailures.add(now);
     if (_recentFailures.length >= _kMaxFailuresInWindow) {
       _markSessionDisabled();
