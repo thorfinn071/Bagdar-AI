@@ -49,6 +49,13 @@ class CameraLifecycleController {
   Timer? _pausedEarconTimer;
   int _pausedRepeatCount = 0;
 
+  /// Bumped by every pause, resume and dispose. An async resume step that
+  /// finds a different value was superseded and must not publish readiness.
+  int _lifecycleEpoch = 0;
+  final int Function() _nowUs;
+
+  static final Stopwatch _monotonic = Stopwatch()..start();
+
   CameraLifecycleController({
     required this.host,
     required this.tts,
@@ -57,7 +64,8 @@ class CameraLifecycleController {
     this.onBackgroundVibrate,
     this.motionStateProvider,
     this.onPausedWalkingEarcon,
-  });
+    int Function()? monotonicMicros,
+  }) : _nowUs = monotonicMicros ?? (() => _monotonic.elapsedMicroseconds);
 
   bool get backgroundWarned => _backgroundWarned;
 
@@ -72,6 +80,7 @@ class CameraLifecycleController {
   }
 
   void _handlePaused() {
+    _lifecycleEpoch++;
     host.onBackgroundEntered();
     indoorGate.reset();
 
@@ -167,6 +176,9 @@ class CameraLifecycleController {
 
   // Safety audit 2026-06 fix A-7: made async so startImageStream errors are caught
   Future<void> _handleResumed() async {
+    final epoch = ++_lifecycleEpoch;
+    final resumedAtUs = _nowUs();
+    int sinceResumeMs() => (_nowUs() - resumedAtUs) ~/ 1000;
     _cancelPausedWalkingTimers();
     if (_backgroundWarned) {
       _backgroundWarned = false;
@@ -179,20 +191,59 @@ class CameraLifecycleController {
     final ctrl = host.cameraController;
     if (ctrl != null && ctrl.value.isInitialized && _streamPaused) {
       _streamPaused = false;
+      var firstFrameSeen = false;
+      void onFrame(CameraImage image) {
+        if (!firstFrameSeen) {
+          firstFrameSeen = true;
+          if (epoch == _lifecycleEpoch) {
+            fieldLog.log('lifecycle_first_frame', {
+              'resumeType': 'warm',
+              'sinceResumeMs': sinceResumeMs(),
+            });
+          }
+        }
+        host.onFrame(image);
+      }
+
       try {
         // Establish the new generation before the first resumed callback.
         host.onCameraSessionStarting();
         // Safety audit 2026-06 fix A-7: await the Future to catch async errors
-        await ctrl.startImageStream(host.onFrame);
-        host.isCameraReady = true;
-        sessionGeneration += 1;
-      } catch (_) {
-        // Async or sync error — fall back to cold restart
+        await ctrl.startImageStream(onFrame);
+      } catch (error) {
+        if (epoch != _lifecycleEpoch) return;
+        fieldLog.logLifecycle(
+          'resumed',
+          resumeType: 'warm_failed',
+          blindMs: sinceResumeMs(),
+        );
+        // The warm stream could not start: a cold restart follows.
         host.cameraController?.dispose();
         host.cameraController = null;
+        fieldLog.logLifecycle('resumed', resumeType: 'cold');
         unawaited(host.initCamera());
+        host.onForegroundResumed();
+        return;
       }
-      fieldLog.logLifecycle('resumed', resumeType: 'warm', blindMs: 0);
+      if (epoch != _lifecycleEpoch) {
+        // Paused or disposed while the stream was starting. That transition
+        // already owns readiness; only release the stream this step started.
+        if (_streamPaused && identical(host.cameraController, ctrl)) {
+          try {
+            await ctrl.stopImageStream();
+          } catch (_) {}
+        }
+        return;
+      }
+      host.isCameraReady = true;
+      sessionGeneration += 1;
+      // Time from resume until frames were requested again; the first frame
+      // itself is logged separately as lifecycle_first_frame.
+      fieldLog.logLifecycle(
+        'resumed',
+        resumeType: 'warm',
+        blindMs: sinceResumeMs(),
+      );
     } else if (ctrl == null || !ctrl.value.isInitialized) {
       _streamPaused = false;
       tts.say(S.alert('camera_reinit'), SpeechPriority.warning, pan: 0.0);
@@ -214,6 +265,7 @@ class CameraLifecycleController {
   }
 
   void dispose() {
+    _lifecycleEpoch++;
     _lazyDisposeTimer?.cancel();
     _lazyDisposeTimer = null;
     _reinitHeartbeat?.cancel();

@@ -914,7 +914,9 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       loadMs: timer.elapsedMilliseconds,
       success: failure == null && _models.yoloLoaded,
       tier: _models.currentYoloTier.name,
-      gpu: _useGpu,
+      gpu: _models.yoloOnGpu,
+      gpuRequested: _useGpu,
+      gpuFallbackReason: _models.yoloGpuFallbackReason,
       threads: _numThreads,
       error: failure?.toString(),
     );
@@ -1324,6 +1326,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     performanceWindow['observationFreshness'] = _observations.takeWindow();
     performanceWindow['observationRuntime'] = {
       'yoloLoaded': _models.yoloLoaded,
+      'yoloGpu': _models.yoloOnGpu,
+      'yoloGpuFallback': _models.yoloGpuFallbackReason,
       'yoloQuarantined': _models.yoloQuarantined,
       'yoloLateReplies': _models.yoloLateReplies,
       'yoloPeriodUs': _detectInterval.inMicroseconds,

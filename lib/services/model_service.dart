@@ -42,7 +42,10 @@ class ModelService {
   YoloInputTier _currentYoloTier = YoloInputTier.standard;
   Set<String>? _availableAssets;
   int _lastLoadThreads = 2;
+
+  /// Backend the loaded interpreter actually runs on, not the one asked for.
   bool _lastLoadGpu = false;
+  String? _yoloGpuFallbackReason;
   bool _yoloReloadBusy = false;
 
   static const String _standardYoloAsset = 'assets/yolov8n_int8.tflite';
@@ -57,6 +60,12 @@ class ModelService {
   YoloInputTier get currentYoloTier => _currentYoloTier;
 
   bool get yoloLoaded => _yoloLoaded;
+
+  /// Whether the loaded YOLO interpreter runs on the GPU delegate.
+  bool get yoloOnGpu => _yoloLoaded && _lastLoadGpu;
+
+  /// Why a requested GPU load fell back to CPU; null when it did not.
+  String? get yoloGpuFallbackReason => _yoloGpuFallbackReason;
   int get yoloBackendRevision => _yoloBackendRevision;
   int get yoloLateReplies => _yoloLateReplies;
   bool get yoloLoading => _yoloLifecycle != null;
@@ -238,23 +247,29 @@ class ModelService {
       });
     }
 
+    var onGpu = gpu;
+    String? fallbackReason;
     try {
       await tryLoad(gpu);
-    } catch (_) {
-      if (gpu) {
-        await tryLoad(false);
-      } else {
-        rethrow;
-      }
+    } catch (error) {
+      if (!gpu) rethrow;
+      fallbackReason = error is PlatformException
+          ? 'gpu_load_failed:${error.code}'
+          : 'gpu_load_failed:${error.runtimeType}';
+      onGpu = false;
+      await tryLoad(false);
     }
     if (revision != _yoloBackendRevision) return;
     _yoloLoaded = true;
     _currentYoloTier = effectiveTier;
     _lastLoadThreads = threads;
-    _lastLoadGpu = gpu;
+    // Later reloads (thermal tier changes) reuse the backend that worked.
+    _lastLoadGpu = onGpu;
+    _yoloGpuFallbackReason = fallbackReason;
     debugPrint(
       'ModelService: YOLO loaded tier=$effectiveTier '
-      'path=$modelPath gpu=$gpu threads=$threads',
+      'path=$modelPath gpu=$onGpu threads=$threads'
+      '${fallbackReason == null ? '' : ' fallback=$fallbackReason'}',
     );
   }
 

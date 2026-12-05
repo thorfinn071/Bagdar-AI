@@ -259,6 +259,8 @@ class FieldLogger {
     required bool success,
     String? tier,
     bool? gpu,
+    bool? gpuRequested,
+    String? gpuFallbackReason,
     int? threads,
     String? error,
   }) {
@@ -268,6 +270,8 @@ class FieldLogger {
       'success': success,
       if (tier != null) 'tier': tier,
       if (gpu != null) 'gpu': gpu,
+      if (gpuRequested != null) 'gpuRequested': gpuRequested,
+      if (gpuFallbackReason != null) 'gpuFallbackReason': gpuFallbackReason,
       if (threads != null) 'threads': threads,
       if (error != null) 'error': error,
     });

@@ -294,7 +294,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'mode_scan': 'Сканирование',
     'mode_street_desc': 'Машины, люди, препятствия — полный стек алертов',
     'mode_cane_desc': 'Максимально частая вибрация, минимум речи',
-    'mode_scan_desc': 'Словесное описание окружения каждые 4 секунды',
+    'mode_scan_desc':
+        'Осмотр на месте: объекты не озвучиваются, предупреждения о препятствиях по глубине остаются',
 
     'perm_camera': 'Камера',
     'perm_camera_reason': 'Основная функция приложения',
@@ -1252,7 +1253,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'mode_scan': 'Сканерлеу',
     'mode_street_desc': 'Көліктер, адамдар, кедергілер — толық ескерту',
     'mode_cane_desc': 'Жиі діріл, сөз ең аз',
-    'mode_scan_desc': 'Әр 4 секунд сайын қоршаған ортаны сипаттау',
+    'mode_scan_desc':
+        'Орнында тұрып қарау: заттар айтылмайды, тереңдік бойынша кедергі ескертулері қалады',
 
     'perm_camera': 'Камера',
     'perm_camera_reason': 'Қосымшаның негізгі функциясы',
@@ -2215,7 +2217,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'mode_scan': 'Scan',
     'mode_street_desc': 'Cars, people, obstacles — full alert stack',
     'mode_cane_desc': 'Maximum haptics, minimum speech',
-    'mode_scan_desc': 'Verbal scene description every 4 seconds',
+    'mode_scan_desc':
+        'Standing inspection: objects are not announced; depth-based obstacle warnings remain',
 
     'perm_camera': 'Camera',
     'perm_camera_reason': 'Core app function',
