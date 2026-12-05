@@ -48,6 +48,7 @@ import 'services/voice_command_service.dart' show VoiceCommand;
 import 'widgets/sos_contact_dialog.dart';
 import 'widgets/inspection_utility_routes.dart';
 import 'camera/inspection_system_status.dart';
+import 'camera/ocr_read_session.dart';
 import 'camera/inspection_observation_warnings.dart';
 import 'widgets/a11y/voice_layer.dart';
 import 'viewmodels/camera_view_model.dart';
@@ -169,8 +170,16 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   Timer? _calibrationTimeoutTimer;
   bool _useHardwareDepthMode = false;
   final bool _exclusiveDepthTransition = false;
-  bool _wantOcr = false;
-  DateTime _ocrStartedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  late final OcrReadSession _ocrSession = OcrReadSession(
+    recognize: (frame) => _vm.ocr.recognizeFromFrame(frame, stabilize: true),
+    speakText: (text) => _vm.tts.say(text, SpeechPriority.info, pan: 0.0),
+    onTimeout: () {
+      if (!mounted) return;
+      _vm.tts.say(S.get('ocr_timeout'), SpeechPriority.info, pan: 0.0);
+    },
+    generationIsCurrent: (generation) =>
+        mounted && _vm.cameraSession.accepts(generation),
+  );
   TrafficLightColor? _lastAnnouncedLight;
 
   ShelfTask _shelfTask = ShelfTask.camera;
@@ -416,8 +425,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           HapticService.vibrate(const [0, 100, 50, 100]);
           return;
         }
-        _wantOcr = true;
-        _ocrStartedAt = DateTime.now();
+        _ocrSession.start();
         _vm.tts.say(S.get('ocr_reading'), SpeechPriority.info, pan: 0.0);
       },
       onSosRequested: _triggerSos,
@@ -696,6 +704,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
 
   @override
   void dispose() {
+    _ocrSession.dispose();
     widget.simulation?.noteHostDisposal('entered');
     widget.simulation?.removeListener(_onSimulationChanged);
     widget.simulation?.dispose();
@@ -1628,13 +1637,10 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     setState(() => _shelfTask = task);
     switch (task) {
       case ShelfTask.camera:
-        if (_wantOcr) {
-          _wantOcr = false;
-        }
+        _ocrSession.cancel();
         break;
       case ShelfTask.read:
-        _wantOcr = true;
-        _ocrStartedAt = DateTime.now();
+        _ocrSession.start();
         _vm.tts.say(S.get('shelf_read_started'), SpeechPriority.info, pan: 0.0);
         break;
       case ShelfTask.navigate:
@@ -2097,7 +2103,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         }
         return;
       }
-      _vm.ocr.sensorOrientationDeg = back.sensorOrientation;
       _vm.cameraMirrored = back.lensDirection == CameraLensDirection.front;
       cameraController = ctrl;
       // Establish the generation before the callback can deliver its first
@@ -2467,21 +2472,13 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     Stopwatch? yoloTimer;
     var yoloCompleted = false;
     try {
-      if (_wantOcr) {
-        if (now.difference(_ocrStartedAt) > const Duration(seconds: 10)) {
-          _wantOcr = false;
-          _vm.tts.say(S.get('ocr_timeout'), SpeechPriority.info, pan: 0.0);
-        } else if (_vm.fallDetector.motionState == MotionState.walking) {
-        } else {
-          final text = await _vm.ocr.recognizeFromFrame(image, stabilize: true);
-          if (text != null && text.isNotEmpty) {
-            _vm.tts.say(text, SpeechPriority.info, pan: 0.0);
-            _wantOcr = false;
-          }
-        }
-      }
-
       final upright = yuv.toUpright(transform);
+      // OCR gets its own slot and is never awaited here, so reading text
+      // cannot delay or block the hazard detector on the same frame.
+      if (_ocrSession.active &&
+          _vm.fallDetector.motionState != MotionState.walking) {
+        _ocrSession.offer(upright, generation: yoloTicket.frame.generation);
+      }
       if (!_acceptPerceptionResult(yoloTicket, beforeDispatch: true)) return;
       _lastDetectStartUs = _observationClock.elapsedMicroseconds;
       _vm.throttler.noteDetectionStarted();
@@ -3590,8 +3587,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
                   HapticService.vibrate(const [0, 100, 50, 100]);
                   return;
                 }
-                _wantOcr = true;
-                _ocrStartedAt = DateTime.now();
+                _ocrSession.start();
                 _vm.tts.say(
                   S.get('ocr_reading'),
                   SpeechPriority.info,

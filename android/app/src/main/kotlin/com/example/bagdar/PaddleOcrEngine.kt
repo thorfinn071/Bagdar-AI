@@ -68,7 +68,8 @@ class PaddleOcrEngine(private val context: Context) {
     }
 
     /**
-     * Run det + cls + rec on a YUV420 frame, returning ranked text lines
+     * Run det + cls + rec on an upright NV21 frame (Bagdar sends
+     * `bytesPerRow == width` and `rotationDeg == 0`), returning ranked text lines
      * sorted by reading order. The returned list is **never** null —
      * even on engine failure we return an empty list so the Dart side
      * can fall back without an exception round-trip.
@@ -88,7 +89,7 @@ class PaddleOcrEngine(private val context: Context) {
         // future commit that drops in PaddleLite only has to fill in
         // the four marked TODOs:
         //
-        //   1. YUV → RGB via libyuv (ships in PaddleLite). Resize the
+        //   1. NV21 → RGB via libyuv (ships in PaddleLite). Resize the
         //      long edge to `MAX_INPUT_EDGE_PX` keeping aspect ratio.
         //   2. det predictor → returns N axis-aligned boxes.
         //   3. cls predictor → 0°/180° rotation per box. Skip if the

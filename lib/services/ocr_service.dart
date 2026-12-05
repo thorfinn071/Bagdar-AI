@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:ui';
 
-import 'package:camera/camera.dart';
+import '../camera/yuv420_frame.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
@@ -39,10 +39,10 @@ class OcrService {
   /// monitor reports `MemoryPressureLevel.critical`.
   OcrService({MemoryMonitor? memoryMonitor}) : _memoryMonitor = memoryMonitor;
 
-  int sensorOrientationDeg = 90;
-
+  /// Recognizes text in an upright NV21 frame, the same validated pixels
+  /// YOLO receives. Returns null while another recognition is running.
   Future<String?> recognizeFromFrame(
-    CameraImage image, {
+    UprightYuv420Frame image, {
     bool stabilize = false,
   }) async {
     if (_busy) return null;
@@ -105,7 +105,7 @@ class OcrService {
 
   double _confidenceThreshold = _kPaddleConfidenceThreshold;
 
-  Future<String?> _tryPaddleOcr(CameraImage image) async {
+  Future<String?> _tryPaddleOcr(UprightYuv420Frame image) async {
     if (!_isKazakhStackV2Enabled()) return null;
     final bridge = PaddleOcrBridge.instance;
     if (!bridge.isInitialized) {
@@ -117,18 +117,13 @@ class OcrService {
     }
     if (!bridge.isAvailable) return null;
 
-    final concatenated = _concatenatePlanes(image);
-    if (concatenated == null) return null;
-
     final stopwatch = Stopwatch()..start();
     final lines = await bridge.recognize(
-      yuvBytes: concatenated,
+      yuvBytes: image.nv21,
       width: image.width,
       height: image.height,
-      bytesPerRow: image.planes.isNotEmpty
-          ? image.planes[0].bytesPerRow
-          : image.width,
-      rotationDeg: sensorOrientationDeg,
+      bytesPerRow: image.width,
+      rotationDeg: 0,
       languagePref: _languagePref(),
     );
     stopwatch.stop();
@@ -179,9 +174,8 @@ class OcrService {
 
   /// Legacy ML Kit recognition. Kept verbatim from Phase 0 so the
   /// fallback path matches the pre-Phase-3 behavior bit-for-bit.
-  Future<String?> _runMlKit(CameraImage image) async {
-    final inputImage = _buildInputImage(image);
-    if (inputImage == null) return null;
+  Future<String?> _runMlKit(UprightYuv420Frame image) async {
+    final inputImage = buildInputImage(image);
 
     final recognizers = switch (AppStrings.current) {
       AppLanguage.en => <TextRecognizer>[_latinRecognizer],
@@ -266,63 +260,19 @@ class OcrService {
     }
   }
 
-  /// Flattens a YUV420 [CameraImage] into a single byte buffer that the
-  /// native side can hand to libyuv for RGB conversion. Plane order is
-  /// preserved (Y, U, V).
-  Uint8List? _concatenatePlanes(CameraImage image) {
-    try {
-      var totalLen = 0;
-      for (final plane in image.planes) {
-        totalLen += plane.bytes.length;
-      }
-      final out = Uint8List(totalLen);
-      var offset = 0;
-      for (final plane in image.planes) {
-        out.setRange(offset, offset + plane.bytes.length, plane.bytes);
-        offset += plane.bytes.length;
-      }
-      return out;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  InputImage? _buildInputImage(CameraImage image) {
-    try {
-      final WriteBuffer buffer = WriteBuffer();
-      for (final plane in image.planes) {
-        buffer.putUint8List(plane.bytes);
-      }
-      final bytes = buffer.done().buffer.asUint8List();
-
-      final metadata = InputImageMetadata(
-        size: Size(image.width.toDouble(), image.height.toDouble()),
-        rotation: _rotationFromDegrees(sensorOrientationDeg),
-        format: InputImageFormat.yuv420,
-        bytesPerRow: image.planes[0].bytesPerRow,
+  /// ML Kit input for an upright frame. Android's `InputImage.fromByteArray`
+  /// accepts NV21 and YV12 only, and the frame is already upright.
+  @visibleForTesting
+  static InputImage buildInputImage(UprightYuv420Frame image) =>
+      InputImage.fromBytes(
+        bytes: image.nv21,
+        metadata: InputImageMetadata(
+          size: Size(image.width.toDouble(), image.height.toDouble()),
+          rotation: InputImageRotation.rotation0deg,
+          format: InputImageFormat.nv21,
+          bytesPerRow: image.width,
+        ),
       );
-
-      return InputImage.fromBytes(bytes: bytes, metadata: metadata);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  static InputImageRotation _rotationFromDegrees(int deg) {
-    final normalized = ((deg % 360) + 360) % 360;
-    switch (normalized) {
-      case 0:
-        return InputImageRotation.rotation0deg;
-      case 90:
-        return InputImageRotation.rotation90deg;
-      case 180:
-        return InputImageRotation.rotation180deg;
-      case 270:
-        return InputImageRotation.rotation270deg;
-      default:
-        return InputImageRotation.rotation90deg;
-    }
-  }
 
   /// Lower the confidence threshold from tests so canned mock lines
   /// reach the final string. Production code never calls this.

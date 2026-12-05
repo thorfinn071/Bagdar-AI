@@ -184,6 +184,10 @@ final class UprightYuv420Frame implements CameraImage {
   @override
   double? get sensorSensitivity => _source.sensorSensitivity;
 
+  /// The whole frame as packed NV21: [size.width]-byte rows of luma, then
+  /// interleaved V and U, already upright (rotation 0).
+  Uint8List get nv21 => _nv21;
+
   late final Uint8List luma = Uint8List.sublistView(_nv21, 0, size.area);
   late final Uint8List chromaVu = Uint8List.sublistView(_nv21, size.area);
 
