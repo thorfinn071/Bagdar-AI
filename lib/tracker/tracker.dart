@@ -15,24 +15,32 @@ bool isVehicle(String label) =>
 bool isPedestrian(String label) =>
     const {'person', 'dog', 'cat'}.contains(label);
 
+/// Size history of a lost approaching vehicle, kept briefly so that an ID
+/// switch of the same object does not restart the approach ramp-up.
 class _GraveyardEntry {
-  final double cx, cy, x1, y1, x2, y2;
+  final String label;
+  final double x1, y1, x2, y2;
   final ListQueue<(DateTime, double)> areaHist;
   final ListQueue<(DateTime, double)> heightHist;
-  final DateTime diedAt;
+
+  /// Time of the last real detection, not of the track's removal: a track
+  /// lingers for several predict-only updates after the object disappears.
+  final DateTime lastSeenAt;
 
   _GraveyardEntry({
-    required this.cx,
-    required this.cy,
+    required this.label,
     required this.x1,
     required this.y1,
     required this.x2,
     required this.y2,
     required ListQueue<(DateTime, double)> areaHist,
     required ListQueue<(DateTime, double)> heightHist,
-    required this.diedAt,
+    required this.lastSeenAt,
   }) : areaHist = ListQueue.of(areaHist),
        heightHist = ListQueue.of(heightHist);
+
+  bool isExpiredAt(DateTime now) =>
+      now.difference(lastSeenAt) > Tracker._kGraveyardTtl;
 
   static double _iou(
     double ax1,
@@ -55,7 +63,10 @@ class _GraveyardEntry {
     return inter / (aArea + bArea - inter);
   }
 
+  /// A different class at the same place is a different object (or a
+  /// reclassification), so it never inherits this history.
   bool matchesDet(RawDet det) =>
+      det.label == label &&
       _iou(x1, y1, x2, y2, det.x1, det.y1, det.x2, det.y2) >= 0.15;
 }
 
@@ -71,6 +82,11 @@ class Tracker {
   static const Duration _kGraveyardTtl = Duration(seconds: 3);
 
   final Map<int, int> _predictOnlyFrames = {};
+
+  /// Track id -> time of the newest size sample inherited from the graveyard.
+  /// Until a fresh detection shows growth past that sample, the inherited
+  /// history alone cannot mark the track as approaching.
+  final Map<int, DateTime> _inheritedHistoryUntil = {};
 
   DateTime? lastVehicleApproachingAcousticAt;
 
@@ -92,6 +108,8 @@ class Tracker {
 
   List<Track> update(List<RawDet> dets, int imgW, int imgH, DateTime now) {
     _predictTick = 0;
+    // Expire before any lookup so a stale entry can never be inherited.
+    _graveyard.removeWhere((e) => e.isExpiredAt(now));
     for (final t in _tracks.values) {
       t.age++;
       t.kalman.predict();
@@ -154,25 +172,34 @@ class Tracker {
       if (det.appearance != null) {
         t.appearance = Float32List.fromList(det.appearance!);
       }
-      if (_shouldFastTrack(det) || _shouldFastTrackVeryCloseCenter(det, imgW)) {
+      if (_shouldFastTrack(det, now) ||
+          _shouldFastTrackVeryCloseCenter(det, imgW, now)) {
         t.fastTrack = true;
         t.nearFrameCount = 1;
         if (det.conf >= kMinAlertConf) t.reliableFrames = 1;
       }
-      // Inherit approach history from a recently-lost track at the same
-      // spatial position (ID swap). This prevents the approaching-vehicle
-      // ramp-up from restarting from zero after a brief tracker ID switch.
+      // Inherit size history from a recently-lost track of the same class at
+      // the same position (ID swap), so the approach ramp-up need not restart
+      // from zero. The history is only a baseline: the track is not marked
+      // approaching until a fresh detection shows growth beyond it. Two
+      // candidate entries are ambiguous, and neither is inherited.
       if (isVehicle(det.label)) {
-        final graveIdx = _graveyard.indexWhere((e) => e.matchesDet(det));
-        if (graveIdx >= 0) {
-          final g = _graveyard.removeAt(graveIdx);
+        final candidates = [
+          for (final e in _graveyard)
+            if (e.matchesDet(det)) e,
+        ];
+        if (candidates.length == 1) {
+          final g = candidates.single;
+          _graveyard.remove(g);
           for (final entry in g.areaHist) {
             t.areaHist.addLast(entry);
           }
           for (final entry in g.heightHist) {
             t.heightHist.addLast(entry);
           }
-          t.approaching = true;
+          if (t.areaHist.isNotEmpty) {
+            _inheritedHistoryUntil[t.id] = t.areaHist.last.$1;
+          }
         }
       }
       _tracks[t.id] = t;
@@ -181,26 +208,22 @@ class Tracker {
     _tracks.forEach((id, t) {
       if (t.age > kTrackMaxAge) {
         if (t.approaching && isVehicle(t.label) && t.areaHist.isNotEmpty) {
-          _graveyard.add(
-            _GraveyardEntry(
-              cx: t.cx,
-              cy: t.cy,
-              x1: t.x1,
-              y1: t.y1,
-              x2: t.x2,
-              y2: t.y2,
-              areaHist: t.areaHist,
-              heightHist: t.heightHist,
-              diedAt: now,
-            ),
+          final entry = _GraveyardEntry(
+            label: t.label,
+            x1: t.x1,
+            y1: t.y1,
+            x2: t.x2,
+            y2: t.y2,
+            areaHist: t.areaHist,
+            heightHist: t.heightHist,
+            lastSeenAt: t.centerHist.last.$1,
           );
+          if (!entry.isExpiredAt(now)) _graveyard.add(entry);
         }
-        ttsService?.evictTrack(id);
-        _predictOnlyFrames.remove(id);
+        _forget(id);
       }
     });
     _tracks.removeWhere((_, t) => t.age > kTrackMaxAge);
-    _graveyard.removeWhere((e) => now.difference(e.diedAt) > _kGraveyardTtl);
 
     return _tracks.values
         .where(
@@ -215,9 +238,49 @@ class Tracker {
   bool _fastTrackAllowed(Track t, DateTime now) {
     if (t.reliableFrames >= 2) return true;
     if (t.avgConf < 0.75) return false;
+    return _acousticCorroborates(now);
+  }
+
+  /// Whether a vehicle-approaching sound was heard within a second of the
+  /// frame. Uses the frame time so replays and live runs judge it alike.
+  bool _acousticCorroborates(DateTime now) {
     final ac = lastVehicleApproachingAcousticAt;
     if (ac == null) return false;
     return now.difference(ac) <= const Duration(seconds: 1);
+  }
+
+  /// Rejects approach evidence that rests only on inherited history: the
+  /// newest fresh sample must itself grow past the last inherited one.
+  bool _freshGrowthConfirms(Track t, double areaT, double heightT) {
+    final until = _inheritedHistoryUntil[t.id];
+    if (until == null) return true;
+    (DateTime, double)? lastInherited(ListQueue<(DateTime, double)> hist) {
+      (DateTime, double)? found;
+      for (final e in hist) {
+        if (!e.$1.isAfter(until)) found = e;
+      }
+      return found;
+    }
+
+    final area0 = lastInherited(t.areaHist);
+    final height0 = lastInherited(t.heightHist);
+    if (area0 == null || height0 == null) {
+      // Every inherited sample has aged out of the window.
+      _inheritedHistoryUntil.remove(t.id);
+      return true;
+    }
+    final area1 = t.areaHist.last;
+    final height1 = t.heightHist.last;
+    final dt = area1.$1.difference(area0.$1).inMicroseconds / 1e6;
+    if (dt <= 0) return false;
+    return (area1.$2 - area0.$2) / dt >= areaT ||
+        (height1.$2 - height0.$2) / dt >= heightT;
+  }
+
+  void _forget(int id) {
+    ttsService?.evictTrack(id);
+    _predictOnlyFrames.remove(id);
+    _inheritedHistoryUntil.remove(id);
   }
 
   double _combinedScore(Track t, RawDet det) {
@@ -343,7 +406,8 @@ class Tracker {
               areaT *= _kEgoMotionApproachBoost;
               heightT *= _kEgoMotionApproachBoost;
             }
-            if (areaRate >= areaT || heightRate >= heightT) {
+            if ((areaRate >= areaT || heightRate >= heightT) &&
+                _freshGrowthConfirms(t, areaT, heightT)) {
               t.approaching = true;
             }
 
@@ -378,7 +442,8 @@ class Tracker {
           final dynHeightT = userWalking
               ? kPedApproachHeightRateT * _kEgoMotionApproachBoost
               : kPedApproachHeightRateT;
-          if (areaRate >= dynAreaT || heightRate >= dynHeightT) {
+          if ((areaRate >= dynAreaT || heightRate >= dynHeightT) &&
+              _freshGrowthConfirms(t, dynAreaT, dynHeightT)) {
             t.dynamicThreat = true;
           }
         }
@@ -386,7 +451,7 @@ class Tracker {
     }
   }
 
-  bool _shouldFastTrackVeryCloseCenter(RawDet det, int imgW) {
+  bool _shouldFastTrackVeryCloseCenter(RawDet det, int imgW, DateTime now) {
     if (!isVehicle(det.label)) return false;
     if (det.dist != 'very close') return false;
     if (det.conf < kMinAlertConf) return false;
@@ -394,17 +459,11 @@ class Tracker {
     if (imgW <= 0) return false;
     final centerFrac = det.cx / imgW;
     if (centerFrac < 0.40 || centerFrac > 0.60) return false;
-    if (userWalking) {
-      final hasAcousticCorroboration =
-          lastVehicleApproachingAcousticAt != null &&
-          DateTime.now().difference(lastVehicleApproachingAcousticAt!) <=
-              const Duration(seconds: 1);
-      if (!hasAcousticCorroboration) return false;
-    }
+    if (userWalking && !_acousticCorroborates(now)) return false;
     return true;
   }
 
-  bool _shouldFastTrack(RawDet det) {
+  bool _shouldFastTrack(RawDet det, DateTime now) {
     if (det.conf < 0.60) return false;
     if (det.dist != 'very close' && det.dist != 'close') return false;
     if (det.distM <= 0) return false;
@@ -413,15 +472,7 @@ class Tracker {
     final maxDist = isLightVehicle ? 5.0 : 1.5;
     if (det.distM > maxDist) return false;
 
-    if (userWalking) {
-      final hasAcousticCorroboration =
-          lastVehicleApproachingAcousticAt != null &&
-          DateTime.now().difference(lastVehicleApproachingAcousticAt!) <=
-              const Duration(seconds: 1);
-      if (!hasAcousticCorroboration) {
-        return false;
-      }
-    }
+    if (userWalking && !_acousticCorroborates(now)) return false;
     return true;
   }
 
@@ -463,10 +514,7 @@ class Tracker {
     }
 
     _tracks.forEach((id, t) {
-      if (t.age > kTrackMaxAge) {
-        ttsService?.evictTrack(id);
-        _predictOnlyFrames.remove(id);
-      }
+      if (t.age > kTrackMaxAge) _forget(id);
     });
     _tracks.removeWhere((_, t) => t.age > kTrackMaxAge);
 
@@ -478,6 +526,7 @@ class Tracker {
     _graveyard.clear();
     _predictTick = 0;
     _predictOnlyFrames.clear();
+    _inheritedHistoryUntil.clear();
     lastVehicleApproachingAcousticAt = null;
   }
 
