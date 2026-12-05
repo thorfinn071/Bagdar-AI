@@ -776,6 +776,8 @@ void main() {
             category: AlertCategory.obstacleClose,
             urgency: 1,
             trackId: 31,
+            // A centred track; a STOP with no known side would not match.
+            side: HazardSide.ahead,
           ),
           now: now,
         );

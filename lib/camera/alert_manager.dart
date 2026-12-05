@@ -341,6 +341,26 @@ class AlertManager {
     _filter.noteCritical(category, now);
   }
 
+  /// Side a track's whole visible box occupies. A box touching the middle
+  /// third of the view is [HazardSide.ahead], so "left"/"right" are never
+  /// said about something that also blocks the way forward.
+  static HazardSide _sideOfBox(
+    Track t,
+    int imgW,
+    int imgH,
+    double? viewportAspect,
+  ) {
+    double frac(double x) => visibleXFraction(
+      x,
+      imgW.toDouble(),
+      imgH: imgH.toDouble(),
+      viewportAspect: viewportAspect,
+    );
+    if (frac(t.x2) < 1 / 3) return HazardSide.left;
+    if (frac(t.x1) > 2 / 3) return HazardSide.right;
+    return HazardSide.ahead;
+  }
+
   static String _sideForPan(double pan) => switch (pan) {
     < -0.25 => 'left',
     > 0.25 => 'right',
@@ -481,6 +501,11 @@ class AlertManager {
         pan: pan,
         category: category,
         urgency: urgency,
+        side: switch (event.side) {
+          MotionIntrusionSide.left => HazardSide.left,
+          MotionIntrusionSide.right => HazardSide.right,
+          MotionIntrusionSide.center => HazardSide.ahead,
+        },
       ),
     );
 
@@ -757,8 +782,8 @@ class AlertManager {
             pan: pan,
             category: AlertCategory.approachingVehicle,
             urgency: 0.85,
-
             distanceM: top.distM > 0 ? top.distM : null,
+            side: _sideOfBox(top, imgW, imgH, viewportAspect),
           ),
         );
       }
@@ -825,6 +850,7 @@ class AlertManager {
           urgency: 1,
           trackId: track.id,
           distanceM: track.distM > 0 ? track.distM : null,
+          side: _sideOfBox(track, imgW, imgH, viewportAspect),
         ),
         now: now,
       );
@@ -1007,8 +1033,8 @@ class AlertManager {
             category: AlertCategory.obstacleClose,
             urgency: score * t.avgConf,
             trackId: t.id,
-
             distanceM: t.distM > 0 ? t.distM : null,
+            side: _sideOfBox(t, imgW, imgH, viewportAspect),
           ),
         );
       } else {
@@ -1027,6 +1053,7 @@ class AlertManager {
             urgency: score * t.avgConf,
             trackId: t.id,
             distanceM: t.distM > 0 ? t.distM : null,
+            side: _sideOfBox(t, imgW, imgH, viewportAspect),
           ),
         );
       }
@@ -1215,11 +1242,32 @@ class AlertManager {
       frameArea > 0 ? ((t.x2 - t.x1) * (t.y2 - t.y1)) / frameArea : 0,
     );
 
+    // An approaching far object is treated as close.
+    String effectiveDist(Track t) =>
+        (t.dist == 'far' && t.approaching) ? 'close' : t.dist;
+    int urgencyRank(Track t) => switch (effectiveDist(t)) {
+      'very close' => 0,
+      'close' => 1,
+      _ => 2,
+    };
+    Duration cooldownFor(Track t) => switch (effectiveDist(t)) {
+      'very close' => kCaneVeryCloseCooldown,
+      'close' => kCaneCloseCooldown,
+      _ => kCaneFarCooldown,
+    };
+    final sides = {
+      for (final t in tracks) t.id: _sideOfBox(t, imgW, imgH, viewportAspect),
+    };
+
+    // Urgency first, then whether the object blocks the way ahead; class
+    // weight and size only order objects of comparable risk.
     final sorted = List<Track>.from(tracks)
       ..sort((a, b) {
-        final aCritical = a.dist == 'very close';
-        final bCritical = b.dist == 'very close';
-        if (aCritical != bCritical) return aCritical ? -1 : 1;
+        final byUrgency = urgencyRank(a).compareTo(urgencyRank(b));
+        if (byUrgency != 0) return byUrgency;
+        final aAhead = sides[a.id] == HazardSide.ahead;
+        final bAhead = sides[b.id] == HazardSide.ahead;
+        if (aAhead != bAhead) return aAhead ? -1 : 1;
         return score(b).compareTo(score(a));
       });
 
@@ -1231,66 +1279,82 @@ class AlertManager {
       viewportAspect: viewportAspect,
     );
 
-    final effectiveDist = (top.dist == 'far' && top.approaching)
-        ? 'close'
-        : top.dist;
+    // Announce the most urgent object that is not in its repeat pause. Only
+    // objects as urgent as the top one compete, so a second STOP-level object
+    // is not silenced by the first one's pause, while a less urgent object
+    // never speaks right after a STOP.
+    Track? announced;
+    for (final t in sorted) {
+      if (urgencyRank(t) != urgencyRank(top)) break;
+      if (now.difference(t.lastSpoken) >= cooldownFor(t)) {
+        announced = t;
+        break;
+      }
+    }
 
-    final cooldown = effectiveDist == 'very close'
-        ? kCaneVeryCloseCooldown
-        : effectiveDist == 'close'
-        ? kCaneCloseCooldown
-        : kCaneFarCooldown;
-
-    if (now.difference(top.lastSpoken) >= cooldown) {
-      final pattern = _patternFor(effectiveDist, topPos);
-      final intensities = _intensitiesFor(effectiveDist, pattern.length);
+    if (announced != null) {
+      final target = announced;
+      final dist = effectiveDist(target);
+      final pattern = _patternFor(
+        dist,
+        posFromCx(
+          target.cx,
+          imgW.toDouble(),
+          imgH: imgH.toDouble(),
+          viewportAspect: viewportAspect,
+        ),
+      );
+      final intensities = _intensitiesFor(dist, pattern.length);
       _vibrateCane(pattern, intensities: intensities);
 
       final dir = clockDir(
-        top.x1,
-        top.x2,
+        target.x1,
+        target.x2,
         imgW.toDouble(),
         imgH: imgH.toDouble(),
         viewportAspect: viewportAspect,
         forAlert: true,
       );
-      final pan = _pan(top.cx, imgW, imgH, viewportAspect);
+      final pan = _pan(target.cx, imgW, imgH, viewportAspect);
 
-      if (effectiveDist != 'far') {
+      if (dist != 'far') {
         final String ttsText;
-        if (effectiveDist == 'very close') {
-          ttsText = top.approaching
+        if (dist == 'very close') {
+          ttsText = target.approaching
               ? '${S.alert('stop')}! $dir.'
               : '${S.alert('stop')}. $dir.';
         } else {
-          ttsText = top.approaching
-              ? '${S.alertLabel(top.label)} ${S.alert('approaching')}, $dir.'
+          ttsText = target.approaching
+              ? '${S.alertLabel(target.label)} ${S.alert('approaching')}, $dir.'
               : '$dir.';
         }
-        top.lastSpoken = now;
-        final canePriority = effectiveDist == 'very close'
+        target.lastSpoken = now;
+        final canePriority = dist == 'very close'
             ? SpeechPriority.critical
-            : (top.approaching ? SpeechPriority.warning : SpeechPriority.info);
+            : (target.approaching
+                  ? SpeechPriority.warning
+                  : SpeechPriority.info);
         final candidate = AlertCandidate(
           text: ttsText,
           priority: canePriority,
           pan: pan,
           category: AlertCategory.obstacleClose,
-          urgency: effectiveDist == 'very close' ? 1 : 0.7,
-          trackId: top.id,
-          distanceM: top.distM > 0 ? top.distM : null,
+          urgency: dist == 'very close' ? 1 : 0.7,
+          trackId: target.id,
+          distanceM: target.distM > 0 ? target.distM : null,
+          side: sides[target.id],
         );
         if (_submitObjectWinner(candidate, now: now) == null) {
           _tts.say(
             ttsText,
             canePriority,
             pan: pan,
-            barge: effectiveDist == 'very close',
-            trackId: top.id,
+            barge: dist == 'very close',
+            trackId: target.id,
           );
         }
       } else {
-        top.lastSpoken = now;
+        target.lastSpoken = now;
       }
     }
 
@@ -1362,10 +1426,19 @@ class AlertManager {
     final runtime = _safetyFeedback;
     if (runtime == null) return null;
     final critical = winner.priority == SpeechPriority.critical;
-    final side = _sideForPan(winner.pan);
+    final known = winner.side;
+    // A STOP names a side only when the box supports it; an unplaced hazard
+    // gets a STOP without direction and no stereo position either.
     final speechKey = critical
-        ? 'generic_obstacle_stop'
-        : 'generic_obstacle_$side';
+        ? switch (known) {
+            HazardSide.left => 'generic_obstacle_stop_left',
+            HazardSide.right => 'generic_obstacle_stop_right',
+            HazardSide.ahead => 'generic_obstacle_stop',
+            null => 'generic_obstacle_stop_unplaced',
+          }
+        : 'generic_obstacle_${known?.name ?? _sideForPan(winner.pan)}';
+    final pan = critical && known == null ? 0.0 : winner.pan;
+    final side = known?.name ?? _sideForPan(winner.pan);
     final sourceId =
         winner.trackId?.toString() ?? '${winner.category.name}:$side';
     final event = runtime.submitCommand(
@@ -1394,7 +1467,7 @@ class AlertManager {
         ),
         ruleId: critical ? 'OBJECT-P0-CLOSE' : 'OBJECT-P1-PROXIMITY',
         hazardIds: <String>['object:$sourceId'],
-        pan: winner.pan,
+        pan: pan,
       ),
       now: now,
     );

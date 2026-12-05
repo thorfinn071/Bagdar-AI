@@ -14,6 +14,10 @@ enum AlertCategory {
   genericObstacle,
 }
 
+/// Where a hazard lies relative to the walking direction, as the detection
+/// box supports it. Only a box wholly on one side is [left] or [right].
+enum HazardSide { left, ahead, right }
+
 class AlertCandidate {
   final String text;
   final SpeechPriority priority;
@@ -26,6 +30,10 @@ class AlertCandidate {
 
   final double? distanceM;
 
+  /// Side established from the hazard's extent; null when it is not known,
+  /// in which case a spoken STOP names no direction.
+  final HazardSide? side;
+
   const AlertCandidate({
     required this.text,
     required this.priority,
@@ -35,6 +43,7 @@ class AlertCandidate {
     this.trackId,
     this.isGroupAlert = false,
     this.distanceM,
+    this.side,
   });
 }
 
