@@ -3,7 +3,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from evaluate_obstacle_warnings import evaluate, read_journal
+from evaluate_obstacle_warnings import ContactTiming, evaluate, read_journal
+from run_obstacle_warning_pilot import contact_borderline
 
 
 EXAMPLE = Path(__file__).parent / "obstacle_warning_example"
@@ -18,7 +19,7 @@ class ObstacleWarningEvaluatorTest(unittest.TestCase):
             journal, 50, 250,
         )["methods"]
 
-    def run_normalized(self, rows, passes):
+    def run_normalized(self, rows, passes, contact=None):
         with tempfile.TemporaryDirectory() as directory:
             journal = Path(directory) / "decisions.csv"
             journal.write_text(
@@ -30,7 +31,7 @@ class ObstacleWarningEvaluatorTest(unittest.TestCase):
                 encoding="utf-8",
             )
             manifest = {"passes": [{"id": scene} for scene in passes]}
-            return evaluate(manifest, {"passes": passes}, journal, 100, 250)["methods"]["lidar"]
+            return evaluate(manifest, {"passes": passes}, journal, 100, 250, contact)["methods"]["lidar"]
 
     def test_real_lidar_excerpt_matches_hand_count(self):
         report = self.run_example(EXAMPLE / "heading-decisions.csv")
@@ -177,6 +178,116 @@ class ObstacleWarningEvaluatorTest(unittest.TestCase):
         self.assertFalse(result["passes"]["after_mark"]["timely"])
         self.assertEqual(result["passes"]["after_mark"]["lead_time_ns"], -MS)
         self.assertEqual(result["summary"]["timely_detection_rate"], 0.5)
+
+    def test_time_to_contact_depends_on_approach_pace_not_only_on_the_control_mark(self):
+        contact = ContactTiming(2.00, 1.50, 1500)
+        rows = [
+            # 0.5 m/s: the warning comes 200 ms after the 1.50 m mark with 2.8 s still left.
+            ("slow", 0, 0, "available", ""),
+            ("slow", 1, 1200, "warning", "box"),
+            # 2.0 m/s: the warning precedes the mark, but only 0.9 s are left before contact.
+            ("fast", 0, 0, "available", ""),
+            ("fast", 1, 100, "warning", "box"),
+            # 1.0 m/s: 1.7 m before the target.
+            ("steady", 0, 0, "available", ""),
+            ("steady", 1, 300, "warning", "box"),
+        ]
+        passes = {
+            "slow": {"start_ns": 0, "end_ns": 2000 * MS, "target_id": "box", "control_ns": 1000 * MS},
+            "fast": {"start_ns": 0, "end_ns": 500 * MS, "target_id": "box", "control_ns": 250 * MS},
+            "steady": {"start_ns": 0, "end_ns": 1000 * MS, "target_id": "box", "control_ns": 500 * MS},
+        }
+        result = self.run_normalized(rows, passes, contact)
+        slow, fast, steady = (result["passes"][name] for name in ("slow", "fast", "steady"))
+
+        self.assertFalse(slow["timely"])
+        self.assertTrue(slow["contact_timely"])
+        self.assertAlmostEqual(slow["approach_speed_mps"], 0.5)
+        self.assertEqual(slow["time_to_contact_ns"], 2800 * MS)
+        self.assertAlmostEqual(slow["warning_distance_m"], 1.4)
+
+        self.assertTrue(fast["timely"])
+        self.assertFalse(fast["contact_timely"])
+        self.assertEqual(fast["time_to_contact_ns"], 900 * MS)
+        self.assertAlmostEqual(fast["warning_distance_m"], 1.8)
+
+        self.assertTrue(steady["contact_timely"])
+        self.assertEqual(steady["time_to_contact_ns"], 1700 * MS)
+        self.assertFalse(steady["warning_active_at_window_start"])
+
+        summary = result["summary"]
+        self.assertEqual(summary["contact_timely_detections"], 2)
+        self.assertAlmostEqual(summary["contact_timely_detection_rate"], 2 / 3)
+        self.assertAlmostEqual(summary["approach_speed_mps_min"], 0.5)
+        self.assertAlmostEqual(summary["approach_speed_mps_max"], 2.0)
+
+    def test_time_to_contact_marks_clipped_warnings_and_missing_target(self):
+        contact = ContactTiming(2.00, 1.50, 1500)
+        rows = [
+            ("clipped", 0, 0, "warning", "box"),
+            ("clipped", 1, 100, "warning", "box"),
+            ("missed", 0, 0, "available", ""),
+            ("missed", 1, 600, "warning", "wall"),
+        ]
+        annotation = {"start_ns": 50 * MS, "end_ns": 1000 * MS, "target_id": "box", "control_ns": 550 * MS}
+        result = self.run_normalized(rows, {"clipped": annotation, "missed": annotation}, contact)
+        clipped, missed = result["passes"]["clipped"], result["passes"]["missed"]
+        self.assertTrue(clipped["warning_active_at_window_start"])
+        self.assertEqual(clipped["time_to_contact_ns"], 2000 * MS)
+        self.assertIsNone(missed["time_to_contact_ns"])
+        self.assertIsNone(missed["warning_active_at_window_start"])
+        self.assertFalse(missed["contact_timely"])
+        self.assertEqual(result["summary"]["contact_timely_detections"], 1)
+
+    def test_contact_timing_is_optional_and_validated(self):
+        rows = [("p", 0, 0, "warning", "box")]
+        annotation = {"start_ns": 0, "end_ns": 100 * MS, "target_id": "box", "control_ns": 50 * MS}
+        result = self.run_normalized(rows, {"p": annotation})
+        self.assertNotIn("contact_timely", result["passes"]["p"])
+        self.assertNotIn("contact_timely_detections", result["summary"])
+        for arguments in ((1.5, 2.0, 1500), (2.0, 0.0, 1500), (2.0, 1.5, 0), (2.0, 1.5, 1.5), (True, 1.5, 1500)):
+            with self.subTest(arguments=arguments), self.assertRaises(ValueError):
+                ContactTiming(*arguments)
+
+    def test_contact_borderline_follows_control_crossing_uncertainty(self):
+        contact = ContactTiming(2.00, 1.50, 1500)
+        # The margin is 4 * control - 300 ms here: 1.3 s at 400 ms, exactly 1.5 s at 450 ms, 1.7 s at 500 ms.
+        row = {"start_ns": 0, "first_target_warning_ns": 300 * MS}
+        self.assertTrue(contact_borderline(contact, row, [400 * MS, 500 * MS]))
+        self.assertTrue(contact_borderline(contact, row, [400 * MS, 450 * MS]))
+        self.assertFalse(contact_borderline(contact, row, [300 * MS, 400 * MS]))
+        self.assertFalse(contact_borderline(contact, row, [450 * MS, 500 * MS]))
+        self.assertIsNone(contact_borderline(contact, row, None))
+        self.assertIsNone(contact_borderline(None, row, [300 * MS, 400 * MS]))
+
+    def test_groups_keep_long_free_walks_apart_from_short_approach_controls(self):
+        rows = [
+            ("empty", 0, 0, "warning", "wall"),
+            ("long", 0, 0, "available", ""),
+            ("long", 1, 10_000, "warning", "door"),
+            ("long", 2, 10_100, "available", ""),
+            ("ahead", 0, 0, "warning", "box"),
+        ]
+        passes = {
+            "empty": {"start_ns": 0, "end_ns": 1000 * MS, "target_id": None, "group": "approach"},
+            "ahead": {"start_ns": 0, "end_ns": 1000 * MS, "target_id": "box", "control_ns": 500 * MS,
+                      "group": "approach"},
+            "long": {"start_ns": 0, "end_ns": 30_000 * MS, "target_id": None, "group": "long_control"},
+        }
+        summary = self.run_normalized(rows, passes)["summary"]
+        self.assertEqual(summary["false_alarm_episodes"], 2)
+        approach, long = summary["groups"]["approach"], summary["groups"]["long_control"]
+        self.assertEqual(approach["false_alarm_episodes"], 1)
+        self.assertAlmostEqual(approach["false_alarms_per_minute"], 60.0)
+        self.assertEqual(approach["timely_detections"], 1)
+        self.assertEqual(long["false_alarm_episodes"], 1)
+        self.assertAlmostEqual(long["false_alarms_per_minute"], 2.0)
+        self.assertEqual(long["positive_passes"], 0)
+
+        ungrouped = self.run_normalized(rows[:1], {"empty": {**passes["empty"], "group": None}})
+        self.assertNotIn("groups", ungrouped["summary"])
+        with self.assertRaisesRegex(ValueError, "group must be"):
+            self.run_normalized(rows[:1], {"empty": {**passes["empty"], "group": ""}})
 
     def test_declared_method_with_no_journal_rows_stays_in_comparison(self):
         manifest = {"methods": ["baseline", "gated"], "passes": [{"id": "positive"}, {"id": "control"}]}

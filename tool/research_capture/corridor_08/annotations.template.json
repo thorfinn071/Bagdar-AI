@@ -8,7 +8,8 @@
       "target_id": "backpack",
       "control_ns": null,
       "control_bounds_ns": null,
-      "time_source": ""
+      "time_source": "",
+      "group": "approach"
     },
     "ahead_2": {
       "archive": "ahead_2.zip",
@@ -17,7 +18,8 @@
       "target_id": "backpack",
       "control_ns": null,
       "control_bounds_ns": null,
-      "time_source": ""
+      "time_source": "",
+      "group": "approach"
     },
     "right_1": {
       "archive": "right_1.zip",
@@ -26,7 +28,8 @@
       "target_id": null,
       "control_ns": null,
       "control_bounds_ns": null,
-      "time_source": ""
+      "time_source": "",
+      "group": "approach"
     },
     "right_2": {
       "archive": "right_2.zip",
@@ -35,7 +38,8 @@
       "target_id": null,
       "control_ns": null,
       "control_bounds_ns": null,
-      "time_source": ""
+      "time_source": "",
+      "group": "approach"
     },
     "empty_1": {
       "archive": "empty_1.zip",
@@ -44,7 +48,8 @@
       "target_id": null,
       "control_ns": null,
       "control_bounds_ns": null,
-      "time_source": ""
+      "time_source": "",
+      "group": "approach"
     },
     "empty_2": {
       "archive": "empty_2.zip",
@@ -53,7 +58,38 @@
       "target_id": null,
       "control_ns": null,
       "control_bounds_ns": null,
-      "time_source": ""
+      "time_source": "",
+      "group": "approach"
+    },
+    "long_1": {
+      "archive": "long_1.zip",
+      "start_ns": null,
+      "end_ns": null,
+      "target_id": null,
+      "control_ns": null,
+      "control_bounds_ns": null,
+      "time_source": "",
+      "group": "long_control"
+    },
+    "long_2": {
+      "archive": "long_2.zip",
+      "start_ns": null,
+      "end_ns": null,
+      "target_id": null,
+      "control_ns": null,
+      "control_bounds_ns": null,
+      "time_source": "",
+      "group": "long_control"
+    },
+    "long_3": {
+      "archive": "long_3.zip",
+      "start_ns": null,
+      "end_ns": null,
+      "target_id": null,
+      "control_ns": null,
+      "control_bounds_ns": null,
+      "time_source": "",
+      "group": "long_control"
     }
   }
 }

@@ -1,6 +1,8 @@
 {
   "frozen_on": "2026-12-03",
   "scope": "offline pilot frozen before corridor_08 recordings",
+  "amended_on": "2026-12-05",
+  "amendment": "time-to-contact timeliness, pass groups and long free-walk controls added before any corridor_08 recording",
   "methods": [
     "base",
     "flat_causal",
@@ -9,6 +11,17 @@
   ],
   "max_state_ms": 100,
   "merge_gap_ms": 250,
+  "contact_timing": {
+    "start_distance_m": 2.0,
+    "control_distance_m": 1.5,
+    "min_time_to_contact_ms": 1500
+  },
+  "long_control_window": {
+    "tool": "tool/research_capture/suggest_walk_window.py",
+    "min_speed_mps": 0.3,
+    "span_ms": 500,
+    "max_pause_ms": 1000
+  },
   "ncnn_threads": 4,
   "camera_rotation_cw": 90,
   "rgb_camera_height_m": 1.2,
@@ -40,12 +53,13 @@
     "tool/research_capture/analyze_stray_scanner.py": "c14532400e9a3baf01cb5d947f3955a7572ec3adaa342d3ffbe951e0e3f462c7",
     "tool/research_capture/benchmark_stray_low_obstacles.py": "1d1f595a96b517732b307c762ac850a7a3250d304d0bcefb9c018186ea5de57e",
     "tool/research_capture/compare_stray_models.py": "36349bdf84845a2b2bb3ed2eb79086a8484ba160b99d66c8d58fa7fe8325ff39",
-    "tool/research_capture/evaluate_obstacle_warnings.py": "5519824f938fa503a2250126569af04f68fd167d03b6225180acd5b59f6df9ed",
+    "tool/research_capture/evaluate_obstacle_warnings.py": "efd7290070f9a8cc8522a610bb28257678f6b88a5bb791a046dcd8e6c01ad955",
     "tool/research_capture/prepare_stray_replay.py": "c395204514fb5bcc2e8eb26bf9577e35fa12be4c9a415663c382ec5d0e47b6c0",
     "tool/research_capture/replay_stray_approaches.py": "6befca2a34b0813482b17e1524f7364c1319d056673311ffb7ad82d26f18a8e3",
     "tool/research_capture/replay_stray_fusion.py": "485aba990c138891f21fd6afc6ccfd5a58b7d156aff55d2aea5ed3b36c52cfb2",
     "tool/research_capture/replay_stray_warnings.py": "a69f2da41eedd73cbbb25de01378b45a38c81d32d9c3ff9fdfdf16f415a7e66a",
-    "tool/research_capture/run_obstacle_warning_pilot.py": "4c29b027dfce0b57ebe2b87beafbcfa97ca61ad702d0ac731fc2d3fea554323e",
+    "tool/research_capture/run_obstacle_warning_pilot.py": "88bf57b78f903045ea0a67083749c7bd5c6c790c338c609e0c2997a7ce45bb8d",
+    "tool/research_capture/suggest_walk_window.py": "8ede081c1b1e84c12d694dc656d8cc25c7f5a200f72e75bb4b8a90bade1ba1d6",
     "tools/ncnn/parity_test.py": "4112d58226a2b31c804255b1f6ee026c62944a7190457a90b28970e4c836da11"
   },
   "pilot_sha256": {

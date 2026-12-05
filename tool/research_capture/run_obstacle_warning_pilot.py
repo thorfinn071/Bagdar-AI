@@ -13,7 +13,9 @@ import sys
 from tempfile import TemporaryDirectory
 from zipfile import BadZipFile, ZipFile
 
-from evaluate_obstacle_warnings import NS_PER_MINUTE, evaluate, read_journal, validate_pass
+from evaluate_obstacle_warnings import (
+    NS_PER_MINUTE, NS_PER_MS, ContactTiming, evaluate, read_journal, validate_pass,
+)
 
 
 TOOLS = Path(__file__).resolve().parent
@@ -146,13 +148,16 @@ def write_scores(output, manifest, annotations, journal, lock, review=None):
                     ):
                         raise ValueError(f"{scene}/{method}: review must cover warning frames only ({first}–{last})")
 
-    report = evaluate(manifest, annotations, journal, lock["max_state_ms"], lock["merge_gap_ms"])
+    contact = ContactTiming(**lock["contact_timing"]) if "contact_timing" in lock else None
+    report = evaluate(manifest, annotations, journal, lock["max_state_ms"], lock["merge_gap_ms"], contact)
     write_json(output / "evaluation.json", report)
     with (output / "passes.csv").open("w", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream)
         writer.writerow(("pass", "method", "target_id", "timely", "lead_ms", "longest_gap_ms",
                          "trailing_gap_ms", "false_episodes", "control_seconds", "false_per_control_minute",
-                         "unverified_episodes", "coverage", "control_time_borderline"))
+                         "unverified_episodes", "coverage", "control_time_borderline",
+                         "approach_speed_mps", "time_to_contact_ms", "warning_distance_m",
+                         "warning_active_at_window_start", "contact_timely", "contact_time_borderline", "group"))
         for method, result in report["methods"].items():
             for scene, row in result["passes"].items():
                 continuity = row["target_warning_continuity"] or {}
@@ -166,8 +171,24 @@ def write_scores(output, manifest, annotations, journal, lock, review=None):
                                  false_episodes, duration / 1e9 if duration is not None else None,
                                  false_episodes * NS_PER_MINUTE / duration if duration is not None else None,
                                  sum(episode["match"] == "unverified" for episode in row["episodes"]),
-                                 row["coverage"], borderline))
+                                 row["coverage"], borderline,
+                                 row.get("approach_speed_mps"), ms(row.get("time_to_contact_ns")),
+                                 row.get("warning_distance_m"), row.get("warning_active_at_window_start"),
+                                 row.get("contact_timely"), contact_borderline(contact, row, bounds), row["group"]))
     write_json(output / "summary.json", {method: data["summary"] for method, data in report["methods"].items()})
+
+
+def contact_borderline(contact, row, bounds):
+    """True when the time-to-contact verdict flips somewhere inside the 1.50 m crossing interval."""
+    first = row["first_target_warning_ns"]
+    if contact is None or bounds is None or first is None:
+        return None
+    # A later control crossing means both more lead and a slower pace, so the margin grows with it.
+    verdicts = set()
+    for control in bounds:
+        ttc = contact.time_to_contact_ns(first, row["start_ns"], control)
+        verdicts.add(ttc is not None and ttc >= contact.min_time_to_contact_ms * NS_PER_MS)
+    return len(verdicts) > 1
 
 
 def ms(nanoseconds):
