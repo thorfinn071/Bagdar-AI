@@ -122,6 +122,8 @@ def score_pass(series, annotation, method, max_state, merge_gap):
     reviews = annotation.get("support_review", {}).get(method, [])
     covered = explicit_unavailable = skipped_frames = 0
     episodes = []
+    last_target_end = None
+    target_gaps = []
     for i, decision in enumerate(series):
         if decision.time_ns >= end:
             break
@@ -138,7 +140,24 @@ def score_pass(series, annotation, method, max_state, merge_gap):
             continue
         covered += right - left
         if decision.state == WARNING:
-            add_warning(episodes, left, right, warning_source(decision, reviews), merge_gap)
+            source = warning_source(decision, reviews)
+            add_warning(episodes, left, right, source, merge_gap)
+            if target is not None and source == target:
+                if last_target_end is not None and left > last_target_end:
+                    target_gaps.append(left - last_target_end)
+                last_target_end = right
+
+    continuity = None
+    if last_target_end is not None:
+        trailing_gap = end - last_target_end
+        if trailing_gap:
+            target_gaps.append(trailing_gap)
+        continuity = {
+            "gap_count": len(target_gaps),
+            "total_gap_ns": sum(target_gaps),
+            "longest_gap_ns": max(target_gaps, default=0),
+            "trailing_gap_ns": trailing_gap,
+        }
 
     for episode in episodes:
         source = episode["source_id"]
@@ -165,6 +184,7 @@ def score_pass(series, annotation, method, max_state, merge_gap):
         "unlogged_ns": duration - covered - explicit_unavailable,
         "skipped_frame_indices": skipped_frames,
         "first_target_warning_ns": first,
+        "target_warning_continuity": continuity,
         "lead_time_ns": control - first if control is not None and first is not None else None,
         "timely": timely,
         "episodes": episodes,

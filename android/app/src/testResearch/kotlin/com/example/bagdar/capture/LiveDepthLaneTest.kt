@@ -69,7 +69,13 @@ class LiveDepthLaneTest {
 
     private enum class BoxGaps { NONE, MISSING_DEPTH, MEASURED_FLOOR }
 
-    private fun lowBox(centerX: Float?, confidence: Int = 255, gaps: BoxGaps = BoxGaps.NONE): LaneObservation {
+    private fun lowBox(
+        centerX: Float?,
+        confidence: Int = 255,
+        gaps: BoxGaps = BoxGaps.NONE,
+        tallerHalf: Boolean = false,
+        collectLowWithOrdinary: Boolean = false,
+    ): LaneObservation {
         val width = 128
         val height = 96
         val focal = floatArrayOf(85f, 85f)
@@ -89,8 +95,9 @@ class LiveDepthLaneTest {
             val faceDepth = 1.4f / (c + s * cameraY)
             val faceX = ((x - center[0]) / focal[0]) * faceDepth
             val boxHeight = 1.2f + up * faceDepth
+            val top = if (tallerHalf && centerX != null && faceX < centerX) 0.30f else 0.12f
             val hitsBox = centerX != null && faceX in (centerX - 0.17f)..(centerX + 0.17f) &&
-                boxHeight in 0f..0.12f
+                boxHeight in 0f..top
             val gap = hitsBox && x % 2 == 0 && y % 2 == 0
             if (gap && gaps == BoxGaps.MISSING_DEPTH) quality[i] = 0
             val hitsFace = hitsBox && !(gap && gaps == BoxGaps.MEASURED_FLOOR)
@@ -99,7 +106,7 @@ class LiveDepthLaneTest {
             coordinates[2 * i + 1] = y.toFloat()
         }
         return LiveDepthLane.observe(width, height, depth, quality,
-            coordinates, focal, center, pose)
+            coordinates, focal, center, pose, collectLowWithOrdinary = collectLowWithOrdinary)
     }
 
     @Test fun lowBoxProvidesEvidenceOnlyWithUsableDepthInsideTheLane() {
@@ -116,6 +123,26 @@ class LiveDepthLaneTest {
         assertEquals(1.4f, checkNotNull(partial.lowObstacle).nearRangeM, 0.01f)
         assertNull(lowBox(0f, gaps = BoxGaps.MEASURED_FLOOR).lowObstacle)
         assertNull(lowBox(0.65f, gaps = BoxGaps.MISSING_DEPTH).lowObstacle)
+    }
+
+    @Test fun researchScanCanKeepLowSupportAlongsideAnOrdinaryObstacle() {
+        val ordinary = lowBox(0f, tallerHalf = true)
+        val withLowSupport = lowBox(0f, tallerHalf = true, collectLowWithOrdinary = true)
+
+        assertEquals(LaneState.OBSTACLE, ordinary.state)
+        assertNull(ordinary.lowObstacle)
+        assertEquals(ordinary, withLowSupport.copy(lowObstacle = null))
+        assertEquals(1.4f, checkNotNull(withLowSupport.lowObstacle).nearRangeM, 0.01f)
+    }
+
+    @Test fun cameraSupportMustStillBeInsideTheMovementLane() {
+        val evidence = LowObstacleEvidence(0.08f, -1.3f, 1.2f, 10)
+        val straight = floatArrayOf(0f, -2f)
+        assertTrue(LiveDepthLane.containsLowSupport(evidence, 0f, 0f, straight))
+        assertFalse(LiveDepthLane.containsLowSupport(evidence, 0.6f, 0f, straight))
+        assertFalse(LiveDepthLane.containsLowSupport(evidence, 0f, 1f, straight))
+        assertFalse(LiveDepthLane.containsLowSupport(evidence, 0f, 0f, floatArrayOf(0f, 0f)))
+        assertFalse(LiveDepthLane.containsLowSupport(evidence, 0f, 0f, floatArrayOf(1f, 0f)))
     }
 
     @Test fun lowObstacleConfirmationRequiresFreshAgreementAndClearsOnLostDepth() {

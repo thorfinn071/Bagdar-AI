@@ -1,0 +1,4 @@
+recording_id,status,split,room_id,box_id,scenario,archive_path,archive_sha256,box_height_cm,box_width_cm,box_depth_cm,lighting,camera_height_m,camera_pitch_down_deg,notes
+dev01_empty_01,planned,development,room_dev01,,empty,,,,,,,,,Replace room_dev01 with the actual room ID
+dev01_box12_center_01,planned,development,room_dev01,box01,in_path,,,12,,,,,,Record actual box dimensions and camera setup
+dev01_box12_right_01,planned,development,room_dev01,box01,right_outside_path,,,12,,,,,,Use the same box and camera setup as the in-path pass

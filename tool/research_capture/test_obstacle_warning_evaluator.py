@@ -84,8 +84,53 @@ class ObstacleWarningEvaluatorTest(unittest.TestCase):
             {"start_ns": 100 * MS, "end_ns": 200 * MS, "source_id": "wall", "match": "wrong_target"},
             {"start_ns": 300 * MS, "end_ns": 700 * MS, "source_id": "box", "match": "target"},
         ])
+        self.assertEqual(positive["target_warning_continuity"], {
+            "gap_count": 1, "total_gap_ns": 200 * MS,
+            "longest_gap_ns": 200 * MS, "trailing_gap_ns": 0,
+        })
         self.assertEqual(result["summary"]["timely_detections"], 1)
         self.assertEqual(result["summary"]["wrong_target_episodes"], 1)
+
+    def test_target_continuity_uses_reviewed_source_expiry_and_window_end(self):
+        rows = [
+            ("positive", 0, 0, "warning", ""),
+            ("positive", 1, 75, "warning", "wall"),
+            ("positive", 2, 100, "warning", ""),
+            ("positive", 3, 150, "warning", "box"),
+            ("positive", 4, 300, "warning", "box"),
+            ("positive", 5, 500, "warning", "box"),
+        ]
+        annotation = {
+            "start_ns": 50 * MS, "end_ns": 500 * MS, "target_id": "box",
+            "support_review": {"lidar": [{"first_frame": 0, "last_frame": 0, "source_id": "box"}]},
+        }
+        result = self.run_normalized(rows, {"positive": annotation})["passes"]["positive"]
+        self.assertEqual(result["first_target_warning_ns"], 50 * MS)
+        # Wrong and unknown sources form one gap (75 ms), followed by two expired states.
+        self.assertEqual(result["target_warning_continuity"], {
+            "gap_count": 3, "total_gap_ns": 225 * MS,
+            "longest_gap_ns": 100 * MS, "trailing_gap_ns": 100 * MS,
+        })
+
+    def test_continuity_requires_a_verified_target_warning(self):
+        rows = [
+            ("control", 0, 0, "warning", "box"),
+            ("unverified", 0, 0, "warning", ""),
+            ("continuous", 0, 100, "warning", "box"),
+            ("continuous", 1, 200, "warning", "box"),
+        ]
+        positive = {"start_ns": 0, "end_ns": 250 * MS, "target_id": "box"}
+        passes = {
+            "absent": positive, "unverified": positive, "continuous": positive,
+            "control": {**positive, "target_id": None},
+        }
+        result = self.run_normalized(rows, passes)["passes"]
+        for scene in ("control", "absent", "unverified"):
+            with self.subTest(scene=scene):
+                self.assertIsNone(result[scene]["target_warning_continuity"])
+        self.assertEqual(result["continuous"]["target_warning_continuity"], {
+            "gap_count": 0, "total_gap_ns": 0, "longest_gap_ns": 0, "trailing_gap_ns": 0,
+        })
 
     def test_late_unknown_and_absent_decisions_are_counted_in_denominator(self):
         rows = [

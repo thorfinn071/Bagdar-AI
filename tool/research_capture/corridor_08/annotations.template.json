@@ -1,0 +1,59 @@
+{
+  "scope": "corridor_08 independent offline pilot",
+  "passes": {
+    "ahead_1": {
+      "archive": "ahead_1.zip",
+      "start_ns": null,
+      "end_ns": null,
+      "target_id": "backpack",
+      "control_ns": null,
+      "control_bounds_ns": null,
+      "time_source": ""
+    },
+    "ahead_2": {
+      "archive": "ahead_2.zip",
+      "start_ns": null,
+      "end_ns": null,
+      "target_id": "backpack",
+      "control_ns": null,
+      "control_bounds_ns": null,
+      "time_source": ""
+    },
+    "right_1": {
+      "archive": "right_1.zip",
+      "start_ns": null,
+      "end_ns": null,
+      "target_id": null,
+      "control_ns": null,
+      "control_bounds_ns": null,
+      "time_source": ""
+    },
+    "right_2": {
+      "archive": "right_2.zip",
+      "start_ns": null,
+      "end_ns": null,
+      "target_id": null,
+      "control_ns": null,
+      "control_bounds_ns": null,
+      "time_source": ""
+    },
+    "empty_1": {
+      "archive": "empty_1.zip",
+      "start_ns": null,
+      "end_ns": null,
+      "target_id": null,
+      "control_ns": null,
+      "control_bounds_ns": null,
+      "time_source": ""
+    },
+    "empty_2": {
+      "archive": "empty_2.zip",
+      "start_ns": null,
+      "end_ns": null,
+      "target_id": null,
+      "control_ns": null,
+      "control_bounds_ns": null,
+      "time_source": ""
+    }
+  }
+}

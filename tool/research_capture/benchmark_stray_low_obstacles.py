@@ -98,13 +98,25 @@ def scenario_results(csv_text, captures):
         capture["scenarios"] = scenarios
 
 
-def heading_results(csv_text, captures):
+def heading_results(
+    csv_text, captures, compare_low_warnings=False, compare_turn_heading=False,
+    compare_turn_recheck=False, compare_exit_ordinary=False, compare_low_continuity=False,
+):
+    warning_prefixes = ("fitted", "corroborated")
+    if compare_turn_heading:
+        warning_prefixes += ("turn", "supplemented")
+    if compare_turn_recheck:
+        warning_prefixes += ("rechecked",)
+    if compare_exit_ordinary:
+        warning_prefixes += ("exit",)
+    if compare_low_continuity:
+        warning_prefixes += ("continued",)
     per_capture = [[] for _ in captures]
     for row in csv.DictReader(io.StringIO(csv_text)):
         def number(key):
             return None if row[key] == "null" else float(row[key])
 
-        per_capture[int(row["scene"])].append({
+        frame = {
             "frame": int(row["frame"]),
             "captureS": int(row["elapsed_ns"]) / 1e9,
             "cameraState": row["camera_state"],
@@ -118,7 +130,39 @@ def heading_results(csv_text, captures):
             "motionCells": int(row["motion_cells"]),
             "motionLowConfirmed": row["motion_low_confirmed"] == "true",
             "motionRelativeToCameraDeg": number("motion_relative_to_camera_deg"),
-        })
+        }
+        if compare_low_warnings:
+            for prefix in warning_prefixes:
+                range_m = number(f"{prefix}_low_range_m")
+                frame[f"{prefix}Warning"] = {
+                    "state": row[f"{prefix}_warning_state"],
+                    "lowEvidence": None if range_m is None else {
+                        "rangeM": range_m,
+                        "worldXM": number(f"{prefix}_low_x"),
+                        "worldZM": number(f"{prefix}_low_z"),
+                        "floorBelowCameraM": number(f"{prefix}_low_floor_m"),
+                    },
+                }
+            frame["shortHeadingUsed"] = row["short_heading"] == "true"
+        if compare_turn_heading:
+            frame.update({
+                "turnHeadingUsed": row["turn_heading"] == "true",
+                "turnCameraAgrees": row["turn_camera_agrees"] == "true",
+                "turnRelativeToCameraDeg": number("turn_relative_to_camera_deg"),
+                "turnMotionReason": row["turn_motion_reason"],
+                "turnMotionCells": int(row["turn_motion_cells"]),
+                "turnMotionFloorBelowCameraM": number("turn_motion_floor"),
+            })
+        if compare_turn_recheck:
+            frame["turnRecheckEligible"] = row["turn_recheck_eligible"] == "true"
+            frame["ordinaryWarningWithheld"] = row["ordinary_warning_withheld"] == "true"
+        if compare_exit_ordinary:
+            frame["exitCameraUsed"] = row["exit_camera_used"] == "true"
+            frame["exitCameraFloorBelowCameraM"] = number("exit_camera_floor_m")
+        if compare_low_continuity:
+            frame["lowContinuationUsed"] = row["low_continuation_used"] == "true"
+            frame["lowContinuationCamera"] = row["low_continuation_camera"] == "true"
+        per_capture[int(row["scene"])].append(frame)
     for capture, frames in zip(captures, per_capture, strict=True):
         if len(frames) != capture["frameCount"] or any(row["frame"] != index for index, row in enumerate(frames)):
             raise ValueError(f"Incomplete JVM heading replay for {capture['archive']}")
@@ -139,7 +183,35 @@ def main():
                         help="random seed for the simulated confidence gaps (default 593503)")
     parser.add_argument("--compare-heading", action="store_true",
                         help="compare the camera heading with estimated recent movement on each frame")
+    parser.add_argument("--motion-heading", choices=("endpoints", "fitted"), default="endpoints",
+                        help="heading estimator for --compare-heading (fitted uses up to two seconds and 0.5 m travel)")
+    parser.add_argument("--compare-low-warnings", action="store_true",
+                        help="also log research warnings from low obstacles using fitted and corroborated short motion")
+    parser.add_argument("--compare-low-continuity", action="store_true",
+                        help="also compare continuing a low warning with fresh matching support")
+    parser.add_argument("--short-heading", choices=("halves", "independent-fits"),
+                        help="short-motion check for --compare-low-warnings (defaults to halves)")
+    parser.add_argument("--compare-turn-heading", action="store_true",
+                        help="also compare a faster lane update after a change in the walking route")
+    parser.add_argument("--compare-turn-recheck", action="store_true",
+                        help="compare withholding conflicting ordinary warnings on a confirmed new leg")
+    parser.add_argument("--compare-exit-ordinary", action="store_true",
+                        help="also compare verified ordinary camera warnings on the exit leg")
     args = parser.parse_args()
+    if args.motion_heading != "endpoints" and not args.compare_heading:
+        parser.error("--motion-heading requires --compare-heading")
+    if args.compare_low_warnings and (not args.compare_heading or args.motion_heading != "fitted"):
+        parser.error("--compare-low-warnings requires --compare-heading --motion-heading fitted")
+    if args.compare_low_continuity and not args.compare_low_warnings:
+        parser.error("--compare-low-continuity requires --compare-low-warnings")
+    if args.short_heading and not args.compare_low_warnings:
+        parser.error("--short-heading requires --compare-low-warnings")
+    if args.compare_turn_heading and args.short_heading != "independent-fits":
+        parser.error("--compare-turn-heading requires --short-heading independent-fits")
+    if args.compare_turn_recheck and not args.compare_turn_heading:
+        parser.error("--compare-turn-recheck requires --compare-turn-heading")
+    if args.compare_exit_ordinary and not args.compare_turn_recheck:
+        parser.error("--compare-exit-ordinary requires --compare-turn-recheck")
     if args.output.exists():
         parser.error("--output must be a new file")
     if not -(2**63) <= args.mask_seed < 2**63:
@@ -161,22 +233,55 @@ def main():
             print(f"{capture['label']}  {capture['frameCount']} matched frames", flush=True)
         classpath = os.pathsep.join((str(KOTLIN_CLASSES), str(stdlib.resolve())))
         mode = "heading" if args.compare_heading else str(args.mask_seed)
+        if args.compare_heading and args.motion_heading == "fitted":
+            mode = "heading_fitted"
+            if args.compare_low_warnings:
+                mode = "heading_fitted_low_warnings"
+                if args.short_heading == "independent-fits":
+                    mode += "_independent_fits"
+                    if args.compare_turn_heading:
+                        mode += "_turn"
+                        if args.compare_turn_recheck:
+                            mode += "_recheck"
+                            if args.compare_exit_ordinary:
+                                mode += "_exit_ordinary"
+        if args.compare_low_continuity:
+            mode += "_continue_low"
         result = subprocess.run([str(java), "-cp", classpath, str(DRIVER), mode, *map(str, inputs)],
                                 check=True, stdout=subprocess.PIPE, text=True)
         if args.compare_heading:
-            heading_results(result.stdout, captures)
+            heading_results(
+                result.stdout, captures, args.compare_low_warnings, args.compare_turn_heading,
+                args.compare_turn_recheck, args.compare_exit_ordinary, args.compare_low_continuity,
+            )
         else:
             scenario_results(result.stdout, captures)
 
     report = {
         "scope": "Desktop research replay using iPhone recordings and simulated depth faults",
         "classSha256": {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in paths},
+        "driverSha256": hashlib.sha256(DRIVER.read_bytes()).hexdigest(),
         "captures": captures,
     }
     if args.compare_heading:
         report["scope"] = "Desktop comparison of camera heading and recent phone movement in iPhone recordings"
+        report["motionHeading"] = args.motion_heading
+        if args.compare_low_warnings:
+            report["scope"] = "Desktop comparison of ordinary and experimental low-obstacle warnings"
+            report["shortHeading"] = args.short_heading or "halves"
     else:
         report["maskSeed"] = args.mask_seed
+    if args.compare_turn_heading:
+        report["scope"] = "Desktop comparison of replacing or supplementing the low-warning lane after a turn"
+        report["turnHeading"] = "disjoint-translation-windows"
+    if args.compare_turn_recheck:
+        report["scope"] = "Desktop comparison of ordinary-warning rechecks after a confirmed turn"
+        report["turnRecheck"] = "corroborated-exit-lane-abstention"
+    if args.compare_exit_ordinary:
+        report["scope"] = "Desktop comparison of confirmed ordinary camera warnings on the exit leg"
+        report["exitOrdinary"] = "two-fresh-returns-on-corroborated-exit"
+    if args.compare_low_continuity:
+        report["lowContinuity"] = "fresh-support-matching-confirmed-world-position"
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("x", encoding="utf-8") as stream:
         json.dump(report, stream, indent=2, allow_nan=False)

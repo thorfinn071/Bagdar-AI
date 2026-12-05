@@ -1,0 +1,72 @@
+{
+  "frozen_on": "2026-12-03",
+  "scope": "offline pilot frozen before corridor_08 recordings",
+  "methods": [
+    "base",
+    "flat_causal",
+    "flat_plus_confirmed_low",
+    "flat_plus_continued_low"
+  ],
+  "max_state_ms": 100,
+  "merge_gap_ms": 250,
+  "ncnn_threads": 4,
+  "camera_rotation_cw": 90,
+  "rgb_camera_height_m": 1.2,
+  "native_options": [
+    "--compare-heading",
+    "--motion-heading",
+    "fitted",
+    "--compare-low-warnings",
+    "--short-heading",
+    "independent-fits",
+    "--compare-low-continuity"
+  ],
+  "model_sha256": {
+    "yolo": "3f5c681641e439321ec529c26995de18a910d62a25a49ccb02da2a0a771cae02",
+    "midas": {
+      "param": "d618bb98777ff7e7adeeef1c8cf50ede79c97c754876681d6a0b26330708e8d3",
+      "bin": "324412b094f3309c0c7acd506a06ccdc60296749ac382dc58431efdde0f13242"
+    },
+    "labels": "d6050cc05bec0eba0ec1a1555d2a69708ae8cf6a35e71a76734f505cea1ae047"
+  },
+  "repo_sha256": {
+    "android/app/src/research/kotlin/com/example/bagdar/capture/LiveDepthLane.kt": "53a63c754c8be4abac54726cae86a64131e9db33411fd76d2ef111d59cd09748",
+    "android/app/src/research/kotlin/com/example/bagdar/capture/LowObstacleConfirmation.kt": "cbd8bc2d1fda9120581f802105433796d41c78d54ec34cbca60e94ccf2e91f39",
+    "android/settings.gradle.kts": "a9b5756048f668d4ebf355116678fd334cd5f2169b7d4518ad19b8df14d3af36",
+    "model_export/candidates/manifest.json": "85192b3e676f410310847cd23e6ab6c4cf2ebb225194d342863251a9e96d7493",
+    "tool/model_benchmark/evaluate_blender_detectors.py": "335a2c64881466085009d04cf480b50c671e65c4a6a1aa91dd5690687d7da1c2",
+    "tool/model_benchmark/generate_context_ncnn_depth.py": "fd8b28236f016fc5faed4e7cfcb65848b19e71421076931a65007b3f9b4a86ce",
+    "tool/research_capture/StrayLowObstacleBenchmark.java": "a78b8af42789485b0bff97abae763a30933c7e087022f1850a1b8311e266bbfb",
+    "tool/research_capture/analyze_stray_scanner.py": "c14532400e9a3baf01cb5d947f3955a7572ec3adaa342d3ffbe951e0e3f462c7",
+    "tool/research_capture/benchmark_stray_low_obstacles.py": "1d1f595a96b517732b307c762ac850a7a3250d304d0bcefb9c018186ea5de57e",
+    "tool/research_capture/compare_stray_models.py": "36349bdf84845a2b2bb3ed2eb79086a8484ba160b99d66c8d58fa7fe8325ff39",
+    "tool/research_capture/evaluate_obstacle_warnings.py": "5519824f938fa503a2250126569af04f68fd167d03b6225180acd5b59f6df9ed",
+    "tool/research_capture/prepare_stray_replay.py": "c395204514fb5bcc2e8eb26bf9577e35fa12be4c9a415663c382ec5d0e47b6c0",
+    "tool/research_capture/replay_stray_approaches.py": "6befca2a34b0813482b17e1524f7364c1319d056673311ffb7ad82d26f18a8e3",
+    "tool/research_capture/replay_stray_fusion.py": "485aba990c138891f21fd6afc6ccfd5a58b7d156aff55d2aea5ed3b36c52cfb2",
+    "tool/research_capture/replay_stray_warnings.py": "a69f2da41eedd73cbbb25de01378b45a38c81d32d9c3ff9fdfdf16f415a7e66a",
+    "tool/research_capture/run_obstacle_warning_pilot.py": "4c29b027dfce0b57ebe2b87beafbcfa97ca61ad702d0ac731fc2d3fea554323e",
+    "tools/ncnn/parity_test.py": "4112d58226a2b31c804255b1f6ee026c62944a7190457a90b28970e4c836da11"
+  },
+  "pilot_sha256": {
+    "h3-pilot-2026-11-23/all-archives/replay_all.py": "4d62e39d0e8646da498a68ed1b2582e8b55dd2bba9423af176513c79800d365f",
+    "h3-pilot-2026-11-23/all-archives/replay_pruned.py": "eb586c0f485bbf789f11a9724e378bb098a4561e6bdf9570d1b4a99105ff4cfa",
+    "source-quality-2026-11-24/measure_depth.py": "62546acfc3e501bf68c5e49a7017d034e3ef3b1fd484fbc9cf26718d20ea6dd9",
+    "source-quality-2026-11-24/compare_quality.py": "707ea214be322fb840b44a8bd6a765a5a2cc5a49d48bb339f13a29da0f288f2d"
+  },
+  "class_sha256": {
+    "LaneObservation.class": "dc07bd983ae4b451643149df52663e8abf70f5e585e1121978a9adb6987aaadc",
+    "LaneState.class": "ad8ff263e1124ba0584877cacef57d3ab87084566a41d75b66109c62529887cc",
+    "LiveDepthLane.class": "0270fadbd756545b9bd9dfb0b61ad0d33e5215aefff43683c0dac46a08db8e3d",
+    "LiveDepthOrder.class": "61962243fdd212855de9587b3151b7706b039c1e09468f50dd1292ae9e6d2fd1",
+    "LiveDepthReading$Companion.class": "0f178928b8db6c6dccda28854fc92934c4ee0059ec570729f2f4704eb32e3445",
+    "LiveDepthReading.class": "f7207c18683c6ee08ec649fbfc8e2f7c74241d918bdc389055ff2050ad4b7637",
+    "LiveFloorContinuity$Companion.class": "30cc6e03efedbd3187fa455ad6135dff926e8572f8b08899018af6d7ab6cdff1",
+    "LiveFloorContinuity$Reference.class": "4b106a090bd23704156c87ed80390cc2f2093309365bf6b8f8ba511cfeae6fdb",
+    "LiveFloorContinuity.class": "fdda756602845192ef6f38e495151c807f39424dbd0368bdf5658a7ec6f8ec18",
+    "LowObstacleConfirmation$Companion.class": "93ff0978609a31e14f3069b63187d7075e66f866df069c0739cb2f27cc25f448",
+    "LowObstacleConfirmation.class": "52740f99cf92db66657b737f59ceffaa63147db871e140566d0c890c155de8e3",
+    "LowObstacleEvidence.class": "a86e893b824c7cdf8297f161584d81ca18430b17215ef389ed6ffb0f57a3aace"
+  },
+  "kotlin_stdlib_sha256": "8836ccffd3585fadda9901244b20d42901d2f3cd581058d8434e2ffabcf3a3e7"
+}

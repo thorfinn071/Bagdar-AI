@@ -23,12 +23,16 @@ internal class LowObstacleConfirmation {
         val elapsedNs = sourceNs - lastSourceNs
         lastSourceNs = sourceNs
         lastEvidence = evidence
-        return previous != null && evidence != null && elapsedNs <= MAX_DEPTH_GAP_NS &&
-            hypot(evidence.worldX - previous.worldX, evidence.worldZ - previous.worldZ) <= MAX_PATCH_TRAVEL_M
+        return agrees(elapsedNs, previous, evidence)
     }
 
-    private companion object {
-        const val MAX_DEPTH_GAP_NS = 250_000_000L
-        const val MAX_PATCH_TRAVEL_M = 0.20f
+    companion object {
+        private const val MAX_DEPTH_GAP_NS = 250_000_000L
+        private const val MAX_PATCH_TRAVEL_M = 0.20f
+
+        @JvmStatic
+        fun agrees(elapsedNs: Long, previous: LowObstacleEvidence?, evidence: LowObstacleEvidence?): Boolean =
+            previous != null && evidence != null && elapsedNs in 1..MAX_DEPTH_GAP_NS &&
+                hypot(evidence.worldX - previous.worldX, evidence.worldZ - previous.worldZ) <= MAX_PATCH_TRAVEL_M
     }
 }

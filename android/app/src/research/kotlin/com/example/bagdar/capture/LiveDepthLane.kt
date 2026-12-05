@@ -28,8 +28,25 @@ internal object LiveDepthLane {
     private const val MIN_LOW_HEIGHT_M = 0.05f
     private const val MAX_PATCH_DEPTH_CHANGE_M = 0.10f
     private const val MIN_SUPPORTED_CELLS = 8
+    private const val MIN_DEPTH_COVERAGE = 0.50f
 
     fun unavailable(reason: String) = LaneObservation(LaneState.UNAVAILABLE, reason)
+
+    fun containsLowSupport(
+        evidence: LowObstacleEvidence,
+        cameraX: Float,
+        cameraZ: Float,
+        laneDirection: FloatArray,
+    ): Boolean {
+        val length = hypot(laneDirection[0], laneDirection[1])
+        if (!length.isFinite() || length < 0.001f) return false
+        val forwardX = laneDirection[0] / length
+        val forwardZ = laneDirection[1] / length
+        val x = evidence.worldX - cameraX
+        val z = evidence.worldZ - cameraZ
+        return x * forwardX + z * forwardZ in NEAR..FAR &&
+            abs(-x * forwardZ + z * forwardX) <= HALF_WIDTH
+    }
 
     @JvmOverloads
     fun observe(
@@ -38,6 +55,7 @@ internal object LiveDepthLane {
         cameraToWorld: FloatArray,
         floorReferenceM: Float? = null,
         laneDirection: FloatArray? = null,
+        collectLowWithOrdinary: Boolean = false,
     ): LaneObservation {
         val size = width * height
         require(width in 2..161 && height in 2..121 && depthMm.size == size && confidence.size == size)
@@ -136,19 +154,22 @@ internal object LiveDepthLane {
             }
         }
         val coverage = if (rayCount > 0) validCount.toFloat() / rayCount else 0f
-        if (cells >= MIN_SUPPORTED_CELLS) {
-            ranges.sort(0, cells)
-            return LaneObservation(LaneState.OBSTACLE, "positive_depth_returns", floor, coverage, cells,
-                ranges[((cells - 1) * 0.10f).toInt()], usedReference)
-        }
-        if (usedReference) return LaneObservation(LaneState.UNAVAILABLE, "reference_without_obstacle", floor,
-            coverage, cells, floorFromReference = true)
-        val state = if (coverage < 0.50f) LaneState.UNAVAILABLE else LaneState.NO_OBSERVATION
-        val reason = if (state == LaneState.UNAVAILABLE) "sparse_depth" else "no_supported_return"
-        val lowObstacle = if (state == LaneState.NO_OBSERVATION) {
+        val ordinaryObstacle = cells >= MIN_SUPPORTED_CELLS
+        val lowObstacle = if (!usedReference && coverage >= MIN_DEPTH_COVERAGE &&
+            (!ordinaryObstacle || collectLowWithOrdinary)
+        ) {
             findLowObstacle(width, height, depthMm, valid, lateral, vertical, forward, floor,
                 forwardX, forwardZ, cameraToWorld)
         } else null
+        if (ordinaryObstacle) {
+            ranges.sort(0, cells)
+            return LaneObservation(LaneState.OBSTACLE, "positive_depth_returns", floor, coverage, cells,
+                ranges[((cells - 1) * 0.10f).toInt()], usedReference, lowObstacle)
+        }
+        if (usedReference) return LaneObservation(LaneState.UNAVAILABLE, "reference_without_obstacle", floor,
+            coverage, cells, floorFromReference = true)
+        val state = if (coverage < MIN_DEPTH_COVERAGE) LaneState.UNAVAILABLE else LaneState.NO_OBSERVATION
+        val reason = if (state == LaneState.UNAVAILABLE) "sparse_depth" else "no_supported_return"
         return LaneObservation(state, reason, floor, coverage, cells, lowObstacle = lowObstacle)
     }
 

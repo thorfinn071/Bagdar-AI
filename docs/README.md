@@ -123,6 +123,7 @@ records what was actually measured.
 - [Bagdar AI — план исследования предупреждений о препятствиях](bagdar-obstacle-warning-research-plan.md)
 - [Bagdar — obstacle warning study manuscript](bagdar-obstacle-warning-manuscript.md)
 - [Bagdar AI — сценарии съёмки и проверки предупреждений](bagdar-obstacle-warning-test-scenarios.md)
+- [Bagdar — первый пилот дообучения YOLO на коробках](bagdar-yolo-finetuning-pilot.md)
 - [Bagdar AI: внутренние переходы и восстановление после SOS](bagdar-accessible-transitions-2026-10-12.md)
 - [Bagdar: контекстный Blender-корпус и проверка perception → action](blender-context-evaluation-2026-09-23.md)
 - [Bagdar: проверка детекторов на синтетических сценах препятствий](blender-detector-evaluation-2026-09-22.md)
