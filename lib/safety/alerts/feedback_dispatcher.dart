@@ -1,5 +1,6 @@
 import '../../core/core_health_coordinator.dart';
 import '../../core/performance/feedback_delivery_performance.dart';
+import '../../models/speech_job.dart';
 import '../../services/field_logger.dart';
 import '../planning/safety_action.dart';
 import 'feedback_command.dart';
@@ -11,15 +12,21 @@ abstract interface class FeedbackOutputPort {
   bool get earconAvailable;
   HapticDeviceCapabilities get hapticCapabilities;
 
-  Future<bool> speak(FeedbackCommand command);
-  Future<bool> playEarcon(FeedbackEarcon earcon);
-  Future<bool> vibrate(HapticCue cue);
+  SpeechPlayback speak(FeedbackCommand command);
+  Future<bool> playEarcon(
+    FeedbackEarcon earcon, {
+    required bool Function() isCurrent,
+  });
+  Future<bool> vibrate(HapticCue cue, {required bool Function() isCurrent});
+
+  /// Begins cancelling the current output. Each channel owns its stop reply.
   Future<void> interruptCurrent();
-  Future<void> awaitCompletion(FeedbackCommand command);
 }
 
 class FeedbackDispatchResult {
+  /// The engine reported playback start for this command.
   final bool speechDelivered;
+  final Future<bool>? speechCompletion;
   final bool earconDelivered;
   final bool hapticDelivered;
   final bool fallbackUsed;
@@ -29,6 +36,7 @@ class FeedbackDispatchResult {
 
   const FeedbackDispatchResult({
     required this.speechDelivered,
+    this.speechCompletion,
     required this.earconDelivered,
     required this.hapticDelivered,
     required this.fallbackUsed,
@@ -41,13 +49,17 @@ class FeedbackDispatchResult {
 /// Executes an already-arbitrated command and records output-channel health.
 /// It does not inspect scene geometry or change action priority.
 class FeedbackDispatcher {
+  static const _fallbackTime = Duration(milliseconds: 250);
+
   final CoreHealthCoordinator healthCoordinator;
   final HapticPolicy hapticPolicy;
+  final bool logCommands;
   final FeedbackDeliveryPerformance _delivery;
 
   FeedbackDispatcher({
     required this.healthCoordinator,
     HapticPolicy? hapticPolicy,
+    this.logCommands = false,
     FeedbackDeliveryPerformance? deliveryPerformance,
   }) : hapticPolicy = hapticPolicy ?? HapticPolicy(),
        _delivery = deliveryPerformance ?? FeedbackDeliveryPerformance.instance;
@@ -59,16 +71,21 @@ class FeedbackDispatcher {
     bool riskIncreased = false,
     DateTime Function()? clock,
     bool Function()? isCurrent,
+    void Function()? onSpeechStarted,
   }) async {
     DateTime currentTime() => clock?.call() ?? now;
     bool stillCurrent() => isCurrent?.call() ?? true;
+    bool canDeliverAt(DateTime at) =>
+        stillCurrent() && !command.isExpiredAt(at);
 
+    SpeechPlayback? speech;
     var speechDelivered = false;
     var hapticDelivered = false;
     var earconDelivered = false;
     FeedbackDispatchResult result(DateTime at, String reason) =>
         FeedbackDispatchResult(
           speechDelivered: speechDelivered,
+          speechCompletion: speechDelivered ? speech?.completed : null,
           earconDelivered: earconDelivered,
           hapticDelivered: hapticDelivered,
           fallbackUsed: !speechDelivered && hapticDelivered,
@@ -77,7 +94,7 @@ class FeedbackDispatcher {
           healthSnapshot: healthCoordinator.snapshot(at),
         );
 
-    var at = currentTime();
+    final at = currentTime();
     if (!stillCurrent()) {
       return result(at, 'superseded_before_dispatch');
     }
@@ -88,120 +105,195 @@ class FeedbackDispatcher {
     final delivery = _delivery;
     final dispatchAtUs = delivery.nowUs;
     delivery.count('feedbackCommands');
-    if (output.ttsAvailable) {
-      speechDelivered = await output.speak(command);
-    }
-    at = currentTime();
-    if (!stillCurrent()) return result(at, 'superseded_after_speech_request');
-    if (command.isExpiredAt(at)) {
-      return result(at, 'expired_after_speech_request');
-    }
-    final ttsHealthy = output.ttsAvailable && speechDelivered;
-    if (!ttsHealthy ||
-        healthCoordinator.component(CoreComponent.alertAudio) == null) {
-      healthCoordinator.note(
-        component: CoreComponent.alertAudio,
-        state: ttsHealthy
-            ? ComponentState.degraded
-            : ComponentState.unavailable,
-        reasonCode: ttsHealthy
-            ? 'tts_request_accepted'
-            : 'tts_unavailable_feedback_fallback',
-        now: at,
-        announce: false,
-      );
-    }
-
-    final effectiveHaptic =
-        !ttsHealthy && command.hapticPattern == FeedbackHapticPattern.none
-        ? command.priority == SafetyPriority.p0Emergency
-              ? FeedbackHapticPattern.immediateStop
-              : FeedbackHapticPattern.sensingDegraded
-        : command.hapticPattern;
-    final hapticDecision = hapticPolicy.decide(
-      effectiveHaptic,
-      now: at,
-      device: output.hapticCapabilities,
-      riskIncreased: riskIncreased,
-    );
-    final hapticAttempted =
-        output.hapticAvailable && hapticDecision.cue != null;
-    if (hapticAttempted) {
-      delivery.count('hapticRequested');
-      delivery.record('dispatchToHapticRequest', delivery.nowUs - dispatchAtUs);
-      FieldLogger.instance.log('feedback_haptic_request', {
+    if (logCommands && FieldLogger.instance.active) {
+      FieldLogger.instance.log('feedback_command_dispatch', {
         'action_id': command.actionId,
-        'at_us': delivery.nowUs,
+        'source': command.source.name,
+        'speech_key': command.speechKey,
+        'rule_id': command.ruleId,
+        'priority': command.priority.name,
+        'action_kind': command.actionKind?.name,
+        'hazard_ids': command.hazardIds,
+        'pan': command.pan,
+        'at_us': dispatchAtUs,
         'clock': 'dart_feedback_elapsed',
-        'actual_vibration_measured': false,
       });
-      hapticDelivered = await output.vibrate(hapticDecision.cue!);
-      delivery.count(
-        hapticDelivered ? 'hapticReplyAccepted' : 'hapticReplyUnavailable',
-      );
-      delivery.record('dispatchToHapticReply', delivery.nowUs - dispatchAtUs);
     }
-    at = currentTime();
-    if (!stillCurrent()) return result(at, 'superseded_after_haptic_request');
-    if (command.isExpiredAt(at)) {
-      return result(at, 'expired_after_haptic_request');
-    }
-    if (effectiveHaptic != FeedbackHapticPattern.none) {
+    Future<bool> deliverHaptic(FeedbackHapticPattern pattern) async {
+      final requestedAt = currentTime();
+      if (!canDeliverAt(requestedAt)) return false;
+      final available = output.hapticAvailable;
+      final cue = available
+          ? hapticPolicy
+                .decide(
+                  pattern,
+                  now: requestedAt,
+                  device: output.hapticCapabilities,
+                  riskIncreased: riskIncreased,
+                )
+                .cue
+          : null;
+      var accepted = false;
+      if (cue != null) {
+        delivery.count('hapticRequested');
+        delivery.record(
+          'dispatchToHapticRequest',
+          delivery.nowUs - dispatchAtUs,
+        );
+        FieldLogger.instance.log('feedback_haptic_request', {
+          'action_id': command.actionId,
+          'at_us': delivery.nowUs,
+          'clock': 'dart_feedback_elapsed',
+          'actual_vibration_measured': false,
+        });
+        accepted = await _request(
+          () =>
+              output.vibrate(cue, isCurrent: () => canDeliverAt(currentTime())),
+        );
+        delivery.count(
+          accepted ? 'hapticReplyAccepted' : 'hapticReplyUnavailable',
+        );
+        delivery.record('dispatchToHapticReply', delivery.nowUs - dispatchAtUs);
+      }
+      final repliedAt = currentTime();
+      if (!canDeliverAt(repliedAt)) return accepted;
       final previous = healthCoordinator
-          .snapshot(at)
+          .snapshot(repliedAt)
           .components[CoreComponent.haptics];
-      final failed = hapticAttempted && !hapticDelivered;
+      final failed = cue != null && !accepted;
       final retainFailure =
-          output.hapticAvailable &&
-          !hapticAttempted &&
+          available &&
+          cue == null &&
           previous?.state == ComponentState.unavailable;
       healthCoordinator.note(
         component: CoreComponent.haptics,
-        state: !output.hapticAvailable || failed || retainFailure
+        state: !available || failed || retainFailure
             ? ComponentState.unavailable
-            : hapticDelivered
+            : accepted
             ? ComponentState.available
             : previous?.state ?? ComponentState.degraded,
-        reasonCode: hapticDelivered
+        reasonCode: accepted
             ? 'haptic_request_accepted'
             : failed
             ? 'haptic_platform_failed'
             : retainFailure
             ? previous!.reasonCode
-            : output.hapticAvailable
+            : available
             ? 'haptic_policy_suppressed'
             : 'haptic_fallback_unavailable',
-        now: at,
+        now: repliedAt,
         announce: false,
       );
+      return accepted;
     }
 
-    if (command.earcon != FeedbackEarcon.none && output.earconAvailable) {
-      earconDelivered = await output.playEarcon(command.earcon);
-      if (stillCurrent() && !command.isExpiredAt(currentTime())) {
+    Future<bool> deliverEarcon() async {
+      if (command.earcon == FeedbackEarcon.none ||
+          !output.earconAvailable ||
+          !canDeliverAt(currentTime())) {
+        return false;
+      }
+      final accepted = await _request(
+        () => output.playEarcon(
+          command.earcon,
+          isCurrent: () => canDeliverAt(currentTime()),
+        ),
+      );
+      final repliedAt = currentTime();
+      if (canDeliverAt(repliedAt)) {
         healthCoordinator.note(
           component: CoreComponent.alertEarcon,
-          state: earconDelivered
+          state: accepted
               ? ComponentState.available
               : ComponentState.unavailable,
-          reasonCode: earconDelivered
+          reasonCode: accepted
               ? 'earcon_request_accepted'
               : 'earcon_play_failed',
-          now: currentTime(),
+          now: repliedAt,
           announce: false,
         );
       }
+      return accepted;
     }
 
-    final fallbackUsed = !ttsHealthy && hapticDelivered;
+    if (output.ttsAvailable) {
+      try {
+        speech = output.speak(command);
+      } catch (_) {
+        // The other output channels can still deliver this command.
+      }
+    }
+    final earcon = deliverEarcon();
+    final needsHapticFallback =
+        command.hapticPattern == FeedbackHapticPattern.none;
+    final haptic = needsHapticFallback
+        ? null
+        : deliverHaptic(command.hapticPattern);
+    final playback = speech;
+    if (playback != null) {
+      // Leave time to request vibration when speech is the only planned cue.
+      final reserve = needsHapticFallback && output.hapticAvailable
+          ? _fallbackTime
+          : Duration.zero;
+      final startBudget = command.expiresAt.difference(currentTime()) - reserve;
+      speechDelivered = await playback.started.timeout(
+        startBudget.isNegative ? Duration.zero : startBudget,
+        onTimeout: () {
+          playback.cancel();
+          return false;
+        },
+      );
+      if (speechDelivered && stillCurrent()) onSpeechStarted?.call();
+    }
+
+    final speechReplyAt = currentTime();
+    if (canDeliverAt(speechReplyAt) &&
+        (!speechDelivered ||
+            healthCoordinator.component(CoreComponent.alertAudio) == null)) {
+      healthCoordinator.note(
+        component: CoreComponent.alertAudio,
+        state: speechDelivered
+            ? ComponentState.available
+            : ComponentState.unavailable,
+        reasonCode: speechDelivered
+            ? 'tts_playback_started'
+            : 'tts_unavailable_feedback_fallback',
+        now: speechReplyAt,
+        announce: false,
+      );
+    }
+    if (haptic != null) {
+      hapticDelivered = await haptic;
+    } else if (!speechDelivered) {
+      hapticDelivered = await deliverHaptic(
+        command.priority == SafetyPriority.p0Emergency
+            ? FeedbackHapticPattern.immediateStop
+            : FeedbackHapticPattern.sensingDegraded,
+      );
+    }
+    earconDelivered = await earcon;
+    final completedAt = currentTime();
+    if (!stillCurrent()) {
+      return result(completedAt, 'superseded_after_dispatch');
+    }
     final noOutput = !speechDelivered && !hapticDelivered && !earconDelivered;
     return result(
-      currentTime(),
+      completedAt,
       noOutput
-          ? 'no_feedback_output_available'
-          : fallbackUsed
+          ? command.isExpiredAt(completedAt)
+                ? 'expired_during_dispatch'
+                : 'no_feedback_output_available'
+          : !speechDelivered && hapticDelivered
           ? 'tts_unavailable_haptic_fallback'
           : 'delivered',
     );
+  }
+
+  Future<bool> _request(Future<bool> Function() request) async {
+    try {
+      return await request();
+    } catch (_) {
+      return false;
+    }
   }
 }

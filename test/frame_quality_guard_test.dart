@@ -294,7 +294,7 @@ void main() {
   });
 
   group('FrameQualityGuard frozen frame', () {
-    test('emits cameraFrozen when hash unchanged for > 5 seconds', () {
+    test('emits cameraFrozen when the image remains unchanged', () {
       final guard = FrameQualityGuard(
         weatherGate: WeatherGate(),
         initialTime: DateTime(2024),
@@ -320,6 +320,48 @@ void main() {
         isTrue,
       );
       expect(guard.cameraFrozenWarned, isTrue);
+    });
+
+    test('changes between the former sample points keep the stream live', () {
+      const size = 80;
+      final guard = FrameQualityGuard(weatherGate: WeatherGate())
+        ..setMode(scanModeActive: true);
+      final now = DateTime(2024);
+      final image = _makeVaried(size, size, 77);
+      for (var frame = 0; frame <= 60; frame++) {
+        // The old signature sampled only column zero at this geometry.
+        image[35 * size + 35] = 120 + frame;
+        guard.evaluate(
+          yPlane: image,
+          bytesPerRow: size,
+          width: size,
+          height: size,
+          now: now.add(Duration(milliseconds: 100 * frame)),
+        );
+        expect(guard.cameraFrozenWarned, isFalse);
+      }
+    });
+
+    test('changes in row padding do not hide a repeated picture', () {
+      const size = 80;
+      const stride = 96;
+      final guard = FrameQualityGuard(weatherGate: WeatherGate());
+      final luma = _makeVaried(stride, size, 77);
+      final now = DateTime(2024);
+      void observe(DateTime time) => guard.evaluate(
+        yPlane: luma,
+        bytesPerRow: stride,
+        width: size,
+        height: size,
+        now: time,
+      );
+      observe(now);
+      luma[stride * 17 + size] ^= 255;
+      observe(now.add(const Duration(seconds: 3)));
+      expect(guard.cameraFrozenWarned, isTrue);
+      luma[35 * stride + 35] ^= 255;
+      observe(now.add(const Duration(seconds: 4)));
+      expect(guard.cameraFrozenWarned, isFalse);
     });
 
     test('does not re-emit frozen event while still frozen', () {

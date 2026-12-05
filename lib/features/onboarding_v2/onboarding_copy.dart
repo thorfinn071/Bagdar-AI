@@ -313,11 +313,12 @@ class OnboardingCopy {
     OnboardingStep.practice => OnboardingText.trainingPhase,
     _ => OnboardingText.cameraPhase,
   });
-  String stepProgress(OnboardingStep step) => step == OnboardingStep.summary
+  String stepProgress(OnboardingStep step, {int? total}) =>
+      step == OnboardingStep.summary
       ? t(OnboardingText.setupOverview)
       : t(OnboardingText.stepProgress)
             .replaceAll('{current}', '${step.index + 1}')
-            .replaceAll('{total}', '${OnboardingStep.values.length}');
+            .replaceAll('{total}', '${total ?? OnboardingStep.values.length}');
   String nextRequiredStep(OnboardingStep step) => t(
     OnboardingText.nextRequiredStep,
   ).replaceAll('{step}', title(step).replaceAll('\n', ' '));

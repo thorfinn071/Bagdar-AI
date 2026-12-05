@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../camera/inspection_scene_status.dart';
 import '../camera/inspection_system_status.dart';
 import '../camera/sos_ui_state.dart';
+import '../features/onboarding_v2/bagdar_product_copy.dart';
 import '../models/strings.dart';
 import '../theme/bagdar_theme.dart';
+import '../theme/bagdar_tokens.dart';
 import 'sos_controls.dart';
 import 'bagdar_ui.dart';
 
@@ -12,6 +15,16 @@ Locale get inspectionLocale => switch (S.current) {
   AppLanguage.kk => const Locale('kk', 'KZ'),
   AppLanguage.en => const Locale('en', 'US'),
 };
+
+enum InspectionScanPhase {
+  starting,
+  scanning,
+  paused,
+  cameraUnavailable,
+  permissionDenied,
+  permissionPermanent,
+  permissionRestricted,
+}
 
 /// The production camera composition. Its ordinary actions are siblings of
 /// the physical gesture region, so activating a button cannot invoke a gesture.
@@ -31,6 +44,12 @@ class InspectionSurface extends StatelessWidget {
   final VoidCallback onSos;
   final VoidCallback onCancelSos;
   final VoidCallback onDismissSos;
+  final InspectionScanPhase? scanPhase;
+  final bool criticalProximity;
+  final bool obstacleWarning;
+  final VoidCallback? onPause;
+  final VoidCallback? onResume;
+  final VoidCallback? onRecoverPermission;
 
   const InspectionSurface({
     super.key,
@@ -49,62 +68,74 @@ class InspectionSurface extends StatelessWidget {
     required this.onSos,
     required this.onCancelSos,
     required this.onDismissSos,
+    this.scanPhase,
+    this.criticalProximity = false,
+    this.obstacleWarning = false,
+    this.onPause,
+    this.onResume,
+    this.onRecoverPermission,
   });
 
   @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
     children: [
-      background,
-      if (screenCurtain) const ColoredBox(color: Colors.black),
+      if (scanPhase == null) background,
+      if (screenCurtain)
+        const IgnorePointer(child: ColoredBox(color: Colors.black)),
       Semantics(
         localeForSubtree: inspectionLocale,
         child: Opacity(
           opacity: screenCurtain ? 0 : 1,
           alwaysIncludeSemantics: true,
           child: SafeArea(
-            child: Column(
-              children: [
-                if (sosState.phase == SosUiPhase.idle)
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: SosControls(
-                      state: sosState,
-                      onSend: onSos,
-                      onCancelCountdown: onCancelSos,
-                      onDismiss: onDismissSos,
-                    ),
-                  ),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, bounds) => Column(
-                      children: [
-                        Expanded(child: recovery ?? const SizedBox.expand()),
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxHeight:
-                                bounds.maxHeight * (recovery == null ? .8 : .6),
-                          ),
-                          child: SingleChildScrollView(
-                            key: const Key('inspection-commands-scroll'),
-                            padding: const EdgeInsets.all(16),
-                            child: InspectionControls(
-                              status: status,
-                              onStatus: onStatus,
-                              onSettings: onSettings,
-                              onHelp: onHelp,
-                              onFinish: onFinish,
-                              researchControls: researchControls,
-                              voiceControls: voiceControls,
-                            ),
+            child: scanPhase != null
+                ? _productSurface(context)
+                : Column(
+                    children: [
+                      if (sosState.phase == SosUiPhase.idle)
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: SosControls(
+                            state: sosState,
+                            onSend: onSos,
+                            onCancelCountdown: onCancelSos,
+                            onDismiss: onDismissSos,
                           ),
                         ),
-                      ],
-                    ),
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (context, bounds) => Column(
+                            children: [
+                              Expanded(
+                                child: recovery ?? const SizedBox.expand(),
+                              ),
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxHeight:
+                                      bounds.maxHeight *
+                                      (recovery == null ? .8 : .6),
+                                ),
+                                child: SingleChildScrollView(
+                                  key: const Key('inspection-commands-scroll'),
+                                  padding: const EdgeInsets.all(16),
+                                  child: InspectionControls(
+                                    status: status,
+                                    onStatus: onStatus,
+                                    onSettings: onSettings,
+                                    onHelp: onHelp,
+                                    onFinish: onFinish,
+                                    researchControls: researchControls,
+                                    voiceControls: voiceControls,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
           ),
         ),
       ),
@@ -119,6 +150,229 @@ class InspectionSurface extends StatelessWidget {
         ),
     ],
   );
+
+  Widget _productSurface(BuildContext context) {
+    final scanning = scanPhase == InspectionScanPhase.scanning;
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        // Leave room for the primary controls at large text sizes and in
+        // landscape while preserving the existing interactive preview area.
+        final previewHeight = scanning
+            ? (bounds.maxHeight * .34).clamp(48.0, 320.0)
+            : 0.0;
+        return Column(
+          children: [
+            if (scanning)
+              SizedBox(
+                height: previewHeight,
+                width: double.infinity,
+                child: ClipRect(child: background),
+              ),
+            Expanded(
+              child: Material(
+                color: BagdarTheme.colorsOf(context).surfaceBg,
+                child: SingleChildScrollView(
+                  key: const Key('inspection-commands-scroll'),
+                  padding: const EdgeInsets.all(16),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: BagdarSpacing.contentMaxWidth,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _scanControls(context),
+                          const SizedBox(height: 16),
+                          if (sosState.phase == SosUiPhase.idle)
+                            SosControls(
+                              state: sosState,
+                              onSend: onSos,
+                              onCancelCountdown: onCancelSos,
+                              onDismiss: onDismissSos,
+                            ),
+                          if (voiceControls != null) voiceControls!,
+                          if (researchControls != null) researchControls!,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _scanControls(BuildContext context) {
+    final colors = BagdarTheme.colorsOf(context);
+    final phase = scanPhase!;
+    final (label, icon, detail) = switch (phase) {
+      InspectionScanPhase.starting => (
+        bagdarText(
+          'Starting camera',
+          'Запуск камеры',
+          'Камера іске қосылып жатыр',
+        ),
+        Icons.videocam_outlined,
+        bagdarText(
+          'Hold the phone steady.',
+          'Держите телефон неподвижно.',
+          'Телефонды қозғалмай ұстаңыз.',
+        ),
+      ),
+      InspectionScanPhase.scanning => (
+        scanningLabel,
+        Icons.center_focus_weak_rounded,
+        null,
+      ),
+      InspectionScanPhase.paused => (
+        scanPausedLabel,
+        Icons.pause_circle_outline,
+        bagdarText(
+          'Stand still and hold the phone steady before resuming.',
+          'Прежде чем продолжить, остановитесь и держите телефон неподвижно.',
+          'Жалғастырмас бұрын орныңызда тұрып, телефонды қозғалмай ұстаңыз.',
+        ),
+      ),
+      InspectionScanPhase.cameraUnavailable => (
+        S.get('inspection_run_camera_unavailable'),
+        Icons.videocam_off_outlined,
+        S.get('inspection_camera_recovery'),
+      ),
+      InspectionScanPhase.permissionDenied ||
+      InspectionScanPhase.permissionPermanent ||
+      InspectionScanPhase.permissionRestricted => (
+        S.get('camera_perm_title'),
+        Icons.no_photography_outlined,
+        phase == InspectionScanPhase.permissionRestricted
+            ? bagdarText(
+                'This device restricts access to the camera.',
+                'Устройство ограничивает доступ к камере.',
+                'Бұл құрылғы камераға кіруді шектейді.',
+              )
+            : cameraPurpose,
+      ),
+    };
+    final observation = status.scene.observation;
+    final caution =
+        obstacleWarning ||
+        observation == InspectionObservationState.possibleObstacle ||
+        observation == InspectionObservationState.stale ||
+        observation == InspectionObservationState.unavailable ||
+        observation == InspectionObservationState.adjustPhone;
+    final action = switch (phase) {
+      InspectionScanPhase.scanning => (
+        bagdarText('Pause', 'Пауза', 'Кідірту'),
+        Icons.pause_rounded,
+        onPause,
+      ),
+      InspectionScanPhase.paused => (
+        bagdarText(
+          'Resume scan',
+          'Продолжить сканирование',
+          'Сканерлеуді жалғастыру',
+        ),
+        Icons.play_arrow_rounded,
+        onResume,
+      ),
+      InspectionScanPhase.cameraUnavailable => (
+        S.get('inspection_retry_camera'),
+        Icons.refresh_rounded,
+        onResume,
+      ),
+      InspectionScanPhase.permissionDenied => (
+        S.get('inspection_retry_permission'),
+        Icons.videocam_outlined,
+        onRecoverPermission,
+      ),
+      InspectionScanPhase.permissionPermanent => (
+        S.get('inspection_system_settings'),
+        Icons.settings_outlined,
+        onRecoverPermission,
+      ),
+      _ => null,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        BagdarStatusLine(
+          header: true,
+          icon: icon,
+          title: label,
+          detail: detail,
+          announce: true,
+        ),
+        if (phase == InspectionScanPhase.scanning) ...[
+          const SizedBox(height: 12),
+          BagdarCard(
+            child: BagdarStatusLine(
+              key: const Key('inspection-observation'),
+              icon: criticalProximity
+                  ? Icons.warning_rounded
+                  : caution
+                  ? Icons.info_outline_rounded
+                  : Icons.visibility_outlined,
+              title: criticalProximity
+                  ? bagdarText(
+                      'Urgent obstacle warning. Stay still.',
+                      'Срочное предупреждение о препятствии. Оставайтесь на месте.',
+                      'Кедергі туралы шұғыл ескерту. Орныңызда тұрыңыз.',
+                    )
+                  : obstacleWarning
+                  ? S.get('inspection_observation_possibleObstacle')
+                  : status.observationText,
+              color: criticalProximity
+                  ? colors.stateDanger
+                  : caution
+                  ? colors.stateWarning
+                  : null,
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        if (action != null)
+          FilledButton.icon(
+            key: const Key('inspection-scan-action'),
+            onPressed: action.$3,
+            icon: Icon(action.$2),
+            label: Text(action.$1),
+          ),
+        if (action != null && onFinish != null) const SizedBox(height: 8),
+        if (onFinish != null)
+          OutlinedButton.icon(
+            key: const Key('inspection-finish'),
+            onPressed: onFinish,
+            icon: const Icon(Icons.stop_rounded),
+            label: Text(
+              bagdarText(
+                'Stop scan',
+                'Завершить сканирование',
+                'Сканерлеуді аяқтау',
+              ),
+            ),
+          ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            TextButton(
+              onPressed: onStatus,
+              child: Text(S.get('core_health_status')),
+            ),
+            TextButton(onPressed: onSettings, child: Text(S.get('settings'))),
+            TextButton(
+              onPressed: onHelp,
+              child: Text(S.get('inspection_help')),
+            ),
+          ],
+        ),
+        const Divider(),
+      ],
+    );
+  }
 }
 
 class InspectionControls extends StatelessWidget {

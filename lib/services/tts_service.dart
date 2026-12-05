@@ -27,16 +27,25 @@ class TtsService {
     final id = 'voice-interaction-${++_interactionSequence}';
     final receipt = Completer<bool>();
     _interactionReceipts[id] = receipt;
-    _enqueue(text, SpeechPriority.info, actionId: id,
-        skipHaptic: true, deduplicate: false);
+    _enqueue(
+      text,
+      SpeechPriority.info,
+      actionId: id,
+      skipHaptic: true,
+      deduplicate: false,
+    );
     try {
       final played = await receipt.future.timeout(
-        const Duration(seconds: 35), onTimeout: () => false);
+        const Duration(seconds: 35),
+        onTimeout: () => false,
+      );
       if (!played) return false;
       // A native completion can precede the platform acknowledgement/focus
       // release. Both must settle before microphone input is allowed.
       final deadline = DateTime.now().add(const Duration(seconds: 3));
-      while (_speaking || _queue.isNotEmpty || _pumpRunning ||
+      while (_speaking ||
+          _queue.isNotEmpty ||
+          _pumpRunning ||
           _pendingPlatformCalls != 0) {
         if (DateTime.now().isAfter(deadline) || !isReady) return false;
         await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -55,12 +64,24 @@ class TtsService {
       if (!receipt.isCompleted) receipt.complete(false);
     }
   }
+
   final Set<VoidCallback> _speechRequestListeners = {};
   void addSpeechRequestListener(VoidCallback listener) =>
       _speechRequestListeners.add(listener);
   void removeSpeechRequestListener(VoidCallback listener) =>
       _speechRequestListeners.remove(listener);
+
+  void _notifySpeechRequested() {
+    // Synchronous invalidation only: microphone teardown never delays alerts.
+    for (final listener in List<VoidCallback>.of(_speechRequestListeners)) {
+      try {
+        listener();
+      } catch (_) {}
+    }
+  }
+
   static const Duration _kCriticalStaleAfter = Duration(seconds: 4);
+  static const Duration _audioRouteStabilization = Duration(milliseconds: 50);
   static const int _kMaxCriticalQueueLength = 4;
 
   FlutterTts? _ttsImpl;
@@ -73,6 +94,8 @@ class TtsService {
   bool _speaking = false;
   bool get speaking => _speaking;
   bool get isReady => _ready && !_backendQuarantined;
+  bool get canStartSpeech =>
+      isReady && _focusInterruption == null && _routeRecovery == null;
   int _playbackErrors = 0;
   int _playbackStalls = 0;
   int get playbackErrors => _playbackErrors;
@@ -102,6 +125,11 @@ class TtsService {
   static int _requestSequence = 0;
   String? _currentRequestId;
   SpeechJob? _deliveryJob;
+  SpeechJob? _activeJob;
+  SpeechJob? _interruptedAlert;
+  Timer? _interruptedAlertExpiry;
+  AudioInterruptionType? _focusInterruption;
+  Timer? _routeRecovery;
   int? _requestAtUs;
   bool _startObserved = false;
   String _deliveryBackend = 'unavailable';
@@ -142,6 +170,7 @@ class TtsService {
     DateTime Function()? now,
     AudioSession? audioSession,
     bool useRequestIds = false,
+    bool listenToAudioSession = false,
     Duration platformOperationTimeout = const Duration(seconds: 2),
     FeedbackDeliveryPerformance? deliveryPerformance,
   }) {
@@ -154,6 +183,7 @@ class TtsService {
     _ready = true;
     _attachPlaybackHandlers();
     _attachBridgeListeners();
+    if (listenToAudioSession) _listenToAudioSession();
   }
 
   @visibleForTesting
@@ -177,7 +207,7 @@ class TtsService {
 
   void _pruneStaleCriticals(DateTime now, {Duration? maxAge}) {
     if (maxAge == null) return;
-    _queue.removeWhere(
+    _removeQueuedWhere(
       (j) =>
           j.priority == SpeechPriority.critical &&
           now.difference(j.enqueuedAt) > maxAge,
@@ -185,18 +215,29 @@ class TtsService {
   }
 
   void _purgeExpiredJobs(DateTime now) {
-    final expired = _queue
-        .where((job) => job.isExpiredAt(now))
-        .toList(growable: false);
-    _queue.removeWhere((job) => job.isExpiredAt(now));
-    for (final job in expired) {
+    _removeQueuedWhere((job) {
+      if (!job.isExpiredAt(now)) return false;
       FieldLogger.instance.log('tts_queue_drop', {
         'reason': 'job_ttl_expired',
         'action_id': job.actionId,
         'hazard_id': job.hazardId,
         'priority': job.priority.name,
       });
-    }
+      return true;
+    });
+  }
+
+  void _removeQueuedWhere(bool Function(SpeechJob) shouldRemove) {
+    _queue.removeWhere((job) {
+      if (!shouldRemove(job)) return false;
+      job.playback?.finish();
+      return true;
+    });
+  }
+
+  void _finishActiveJob({bool playedToEnd = false}) {
+    _activeJob?.playback?.finish(playedToEnd: playedToEnd);
+    _activeJob = null;
   }
 
   void Function()? onAudioRouteInterrupted;
@@ -207,7 +248,6 @@ class TtsService {
   void Function()? onPlaybackStarted;
   void Function()? onPlaybackFailed;
 
-  DateTime _lastAudioRouteAlertAt = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _stallTimer;
 
   bool get languageAvailable => _languageAvailable;
@@ -307,16 +347,7 @@ class TtsService {
 
       await _interruptionSub?.cancel();
       await _noisySub?.cancel();
-      _interruptionSub = _session?.interruptionEventStream.listen((event) {
-        if (event.begin) {
-          _notifyAudioRouteInterrupted();
-        } else {
-          _recoverFromInterruption();
-        }
-      });
-      _noisySub = _session?.becomingNoisyEventStream.listen((_) {
-        _notifyAudioRouteInterrupted();
-      });
+      _listenToAudioSession();
 
       _requestedLang = 'ru-RU';
       await _applyLanguage(_requestedLang);
@@ -680,7 +711,15 @@ class TtsService {
   void _handleNativeSpeechStart() {
     if (!isReady || !_speechSubmitted || _backendStop != null) return;
     if (_startObserved) return;
+    final job = _deliveryJob;
+    if (job != null && job.playback != null && job.isExpiredAt(_now())) {
+      _finishDelivery('expired');
+      _invalidatePlayback();
+      unawaited(_stopAndReleaseIfIdle());
+      return;
+    }
     _startObserved = true;
+    job?.playback?.markStarted();
     onPlaybackStarted?.call();
     _delivery.count('speechStarted');
     final at = _delivery.nowUs;
@@ -701,6 +740,7 @@ class TtsService {
     if (!isReady || !_speechSubmitted || _backendStop != null) return;
     if (_pumpRunning) _releaseFocusAfterPump = true;
     _finishDelivery('complete');
+    _finishActiveJob(playedToEnd: true);
     _speechSubmitted = false;
     _speaking = false;
     _currentIsCritical = false;
@@ -717,6 +757,7 @@ class TtsService {
     if (!isReady || !_speechSubmitted || _backendStop != null) return;
     if (_pumpRunning) _releaseFocusAfterPump = true;
     _finishDelivery('error');
+    _finishActiveJob();
     onPlaybackFailed?.call();
     _speechSubmitted = false;
     _playbackErrors++;
@@ -754,22 +795,101 @@ class TtsService {
     return false;
   }
 
-  void _notifyAudioRouteInterrupted() {
-    final now = _now();
-    if (now.difference(_lastAudioRouteAlertAt) < const Duration(seconds: 15)) {
-      return;
-    }
-    _lastAudioRouteAlertAt = now;
-    onAudioRouteInterrupted?.call();
+  void _listenToAudioSession() {
+    _interruptionSub = _session?.interruptionEventStream.listen(
+      _onInterruption,
+    );
+    _noisySub = _session?.becomingNoisyEventStream.listen(
+      (_) => _onRouteLost(),
+    );
   }
 
-  void _recoverFromInterruption() {
-    if (!isReady) return;
-    unawaited(_changeAudioFocus(true, 'interruption_audio_focus'));
-
-    if (!_speaking && _queue.isNotEmpty) {
-      _pump();
+  void _onInterruption(AudioInterruptionEvent event) {
+    if (event.type == AudioInterruptionType.duck) return;
+    if (event.begin) {
+      final alreadyInterrupted =
+          _focusInterruption != null || _routeRecovery != null;
+      _focusInterruption = event.type;
+      if (event.type == AudioInterruptionType.pause) {
+        _routeRecovery?.cancel();
+        _routeRecovery = null;
+      }
+      _suspendSpeech();
+      if (!alreadyInterrupted) onAudioRouteInterrupted?.call();
+      return;
     }
+    if (_focusInterruption == null) return;
+    _focusInterruption = null;
+    if (event.type == AudioInterruptionType.unknown) {
+      _routeRecovery?.cancel();
+      _routeRecovery = null;
+      _discardInterruptedAlert();
+      return;
+    }
+    if (_routeRecovery == null) _resumeAudioRoute();
+  }
+
+  void _onRouteLost() {
+    if (_focusInterruption == AudioInterruptionType.pause ||
+        _routeRecovery != null) {
+      return;
+    }
+    final alreadyInterrupted = _focusInterruption != null;
+    _routeRecovery = Timer(_audioRouteStabilization, () {
+      _routeRecovery = null;
+      _focusInterruption = null;
+      _resumeAudioRoute();
+    });
+    _suspendSpeech();
+    if (!alreadyInterrupted) onAudioRouteInterrupted?.call();
+  }
+
+  void _suspendSpeech() {
+    final job = _activeJob;
+    if (job == null) return;
+    final now = _now();
+    if (_startObserved &&
+        job.priority == SpeechPriority.critical &&
+        job.playback != null &&
+        !job.isExpiredAt(now)) {
+      _interruptedAlert = job;
+      _interruptedAlertExpiry = Timer(
+        job.expiresAt.difference(now),
+        _discardInterruptedAlert,
+      );
+      // Keep the receipt open while releasing this native request.
+      _activeJob = null;
+    }
+    _finishDelivery('interrupted');
+    _invalidatePlayback();
+    unawaited(_stopBackends());
+  }
+
+  SpeechJob? _takeInterruptedAlert() {
+    final job = _interruptedAlert;
+    _interruptedAlert = null;
+    _interruptedAlertExpiry?.cancel();
+    _interruptedAlertExpiry = null;
+    return job;
+  }
+
+  void _discardInterruptedAlert() =>
+      _takeInterruptedAlert()?.playback?.finish();
+
+  void _resumeAudioRoute() {
+    final job = _takeInterruptedAlert();
+    if (job != null) {
+      if (!isReady || job.isExpiredAt(_now())) {
+        job.playback?.finish();
+      } else {
+        final index = job.emergency
+            ? 0
+            : _queue.indexWhere((queued) => !queued.emergency);
+        _queue.insert(index < 0 ? _queue.length : index, job);
+        _notifySpeechRequested();
+      }
+    }
+    unawaited(_pump());
     onAudioRouteResumed?.call();
   }
 
@@ -859,7 +979,7 @@ class TtsService {
     deduplicate: false,
   );
 
-  void _enqueue(
+  bool _enqueue(
     String text,
     SpeechPriority priority, {
     double pan = 0.0,
@@ -871,13 +991,10 @@ class TtsService {
     bool skipHaptic = false,
     bool deduplicate = true,
     bool Function()? isRelevant,
+    SpeechPlayback? playback,
+    bool emergency = false,
   }) {
-    // Synchronous invalidation only: microphone teardown never delays alerts.
-    for (final listener in List<VoidCallback>.of(_speechRequestListeners)) {
-      try {
-        listener();
-      } catch (_) {}
-    }
+    _notifySpeechRequested();
     final now = _now();
     if (expiresAt != null && now.isAfter(expiresAt)) {
       FieldLogger.instance.log('tts_queue_drop', {
@@ -886,7 +1003,7 @@ class TtsService {
         'hazard_id': hazardId,
         'priority': priority.name,
       });
-      return;
+      return false;
     }
     if (!isReady) {
       _delivery.count('speechUnavailable');
@@ -909,9 +1026,9 @@ class TtsService {
           'priority': priority.name,
         });
       }
-      return;
+      return false;
     }
-    if (text.isEmpty) return;
+    if (text.isEmpty) return false;
     _currentSpeechCompleter ??= Completer<void>();
     _purgeExpiredJobs(now);
     final rate = _rateFor(priority);
@@ -926,7 +1043,7 @@ class TtsService {
         priority != SpeechPriority.critical &&
         lastSameTextAt != null &&
         now.difference(lastSameTextAt) < dedupWindow) {
-      return;
+      return false;
     }
 
     if (deduplicate &&
@@ -934,12 +1051,12 @@ class TtsService {
         text == _lastText &&
         trackId == _lastTrackId &&
         now.difference(_lastTime) < const Duration(seconds: 2)) {
-      return;
+      return false;
     }
 
     if (priority == SpeechPriority.critical) {
       _pruneStaleCriticals(now, maxAge: _kCriticalStaleAfter);
-      _queue.removeWhere((j) => j.priority != SpeechPriority.critical);
+      _removeQueuedWhere((j) => j.priority != SpeechPriority.critical);
       if (trackId != null || actionId != null || hazardId != null) {
         final replaced = _queue
             .where(
@@ -950,7 +1067,7 @@ class TtsService {
                       (hazardId != null && j.hazardId == hazardId)),
             )
             .toList(growable: false);
-        _queue.removeWhere(
+        _removeQueuedWhere(
           (j) =>
               j.priority == SpeechPriority.critical &&
               ((trackId != null && j.trackId == trackId) ||
@@ -971,16 +1088,22 @@ class TtsService {
       if (_queue.any(
         (j) =>
             j.text == text &&
+            j.emergency == emergency &&
             (trackId == null || j.trackId == null || j.trackId == trackId) &&
+            (playback == null || j.hazardId == hazardId) &&
             (hazardId == null || j.hazardId == null || j.hazardId == hazardId),
       )) {
         _lastText = text;
         _lastTrackId = trackId;
         _lastTime = now;
-        return;
+        return false;
       }
       while (_queue.length >= _kMaxCriticalQueueLength) {
-        final evicted = _queue.removeAt(0);
+        var index = _queue.indexWhere((job) => !job.emergency);
+        if (index < 0 && !emergency) return false;
+        if (index < 0) index = 0;
+        final evicted = _queue.removeAt(index);
+        evicted.playback?.finish();
         FieldLogger.instance.log('tts_queue_drop', {
           'reason': 'critical_queue_bounded_evict_oldest',
           'evicted_text': evicted.text,
@@ -989,21 +1112,28 @@ class TtsService {
           'incoming_track_id': trackId,
         });
       }
-      _queue.add(
-        SpeechJob(
-          text,
-          priority,
-          pan: pan,
-          rate: rate,
-          trackId: trackId,
-          actionId: actionId,
-          hazardId: hazardId,
-          enqueuedAt: now,
-          expiresAt: expiresAt,
-          skipHaptic: skipHaptic,
-          deliverySubmittedAtUs: _delivery.nowUs,
-          isRelevant: isRelevant,
-        ),
+      final job = SpeechJob(
+        text,
+        priority,
+        pan: pan,
+        rate: rate,
+        trackId: trackId,
+        actionId: actionId,
+        hazardId: hazardId,
+        enqueuedAt: now,
+        expiresAt: expiresAt,
+        skipHaptic: skipHaptic,
+        deliverySubmittedAtUs: _delivery.nowUs,
+        isRelevant: isRelevant,
+        playback: playback,
+        emergency: emergency,
+      );
+      final firstNonEmergency = emergency
+          ? _queue.indexWhere((queued) => !queued.emergency)
+          : -1;
+      _queue.insert(
+        firstNonEmergency < 0 ? _queue.length : firstNonEmergency,
+        job,
       );
       _delivery.count('speechEnqueued');
       _lastText = text;
@@ -1017,15 +1147,15 @@ class TtsService {
         pan: pan,
         trackId: trackId,
       );
-      _interruptAndSpeak(barge: barge);
-      return;
+      _interruptAndSpeak(barge: barge, emergency: emergency);
+      return true;
     }
 
     if (priority == SpeechPriority.warning) {
-      _queue.removeWhere((j) => j.priority == SpeechPriority.info);
+      _removeQueuedWhere((j) => j.priority == SpeechPriority.info);
     }
 
-    if (_queue.any((j) => j.text == text)) return;
+    if (playback == null && _queue.any((j) => j.text == text)) return false;
 
     if (_queue.length >= 4) {
       int oldestInfoIdx = -1;
@@ -1057,6 +1187,7 @@ class TtsService {
 
       if (evictIdx != null) {
         final evicted = _queue.removeAt(evictIdx);
+        evicted.playback?.finish();
         FieldLogger.instance.log('tts_queue_drop', {
           'reason': evictReason,
           'evicted_text': evicted.text,
@@ -1071,7 +1202,7 @@ class TtsService {
           'evicted_text': text,
           'evicted_priority': priority.name,
         });
-        return;
+        return false;
       }
     }
 
@@ -1089,10 +1220,14 @@ class TtsService {
         skipHaptic: skipHaptic,
         deliverySubmittedAtUs: _delivery.nowUs,
         isRelevant: isRelevant,
+        playback: playback,
       ),
     );
     _delivery.count('speechEnqueued');
-    _queue.sort((a, b) => b.priority.index.compareTo(a.priority.index));
+    _queue.sort((a, b) {
+      if (a.emergency != b.emergency) return a.emergency ? -1 : 1;
+      return b.priority.index.compareTo(a.priority.index);
+    });
     _lastText = text;
     _lastTrackId = trackId;
     _lastTime = now;
@@ -1105,22 +1240,26 @@ class TtsService {
       trackId: trackId,
     );
     _pump();
+    return true;
   }
 
   bool submitFeedbackCommand(
     FeedbackCommand command, {
     required String localizedText,
     DateTime? now,
+    SpeechPlayback? playback,
   }) {
     final dispatchAt = now ?? _now();
-    if (command.isExpiredAt(dispatchAt) || localizedText.isEmpty) return false;
+    if (!isReady || command.isExpiredAt(dispatchAt) || localizedText.isEmpty) {
+      return false;
+    }
     final priority = switch (command.priority) {
       SafetyPriority.p0Emergency => SpeechPriority.critical,
       SafetyPriority.p1Correction ||
       SafetyPriority.p2Degraded => SpeechPriority.warning,
       SafetyPriority.p3Information => SpeechPriority.info,
     };
-    _enqueue(
+    return _enqueue(
       localizedText,
       priority,
       actionId: command.actionId,
@@ -1130,8 +1269,35 @@ class TtsService {
       barge: command.canInterrupt,
       skipHaptic: true,
       pan: command.pan,
+      playback: playback,
+      deduplicate: playback == null,
+      emergency: command.source == FeedbackCommandSource.emergency,
     );
-    return isReady;
+  }
+
+  SpeechPlayback playFeedbackCommand(
+    FeedbackCommand command, {
+    required String localizedText,
+  }) {
+    final playback = SpeechPlayback(onCancel: _cancelFeedbackPlayback);
+    if (!submitFeedbackCommand(
+      command,
+      localizedText: localizedText,
+      playback: playback,
+    )) {
+      playback.finish();
+    }
+    return playback;
+  }
+
+  void _cancelFeedbackPlayback(SpeechPlayback playback) {
+    if (identical(_interruptedAlert?.playback, playback)) {
+      _discardInterruptedAlert();
+    }
+    _removeQueuedWhere((job) => identical(job.playback, playback));
+    if (!identical(_activeJob?.playback, playback)) return;
+    _invalidatePlayback();
+    unawaited(_stopAndReleaseIfIdle());
   }
 
   void _gcSpokenTextMap(DateTime now) {
@@ -1168,7 +1334,7 @@ class TtsService {
 
   void evictTrack(int trackId) {
     final before = _queue.length;
-    _queue.removeWhere(
+    _removeQueuedWhere(
       (j) => j.trackId == trackId && j.priority != SpeechPriority.critical,
     );
     final removed = before - _queue.length;
@@ -1180,7 +1346,7 @@ class TtsService {
   void evictStale({Duration maxAge = const Duration(seconds: 5)}) {
     final cutoff = _now().subtract(maxAge);
     final before = _queue.length;
-    _queue.removeWhere(
+    _removeQueuedWhere(
       (j) => j.priority == SpeechPriority.info && j.enqueuedAt.isBefore(cutoff),
     );
     final removed = before - _queue.length;
@@ -1189,25 +1355,16 @@ class TtsService {
     }
   }
 
-  /// V4.2: Re-enqueue the last critical utterance with barge semantics so
-  /// that a hazard alert that was mid-play during a Bluetooth route change is
-  /// replayed once the audio path has stabilised.  No-ops if no critical text
-  /// is remembered or if the last utterance was not critical.
-  void replayLastCritical() {
-    final text = _currentText;
-    final priority = _currentPriority;
-    if (text == null || text.isEmpty || priority != SpeechPriority.critical) {
-      return;
-    }
-    debugPrint('TtsService: replaying last critical after audio route change');
-    say(text, SpeechPriority.critical, pan: 0.0, barge: true);
-  }
-
   Future<void> stop() async {
     // Cancel synchronously, before a suspended preparation can reach speak().
+    _discardInterruptedAlert();
     _invalidatePlayback();
-    _queue.clear();
+    _removeQueuedWhere((_) => true);
     _lastSpokenByText.clear();
+    await _stopAndReleaseIfIdle();
+  }
+
+  Future<void> _stopAndReleaseIfIdle() async {
     await _stopBackends();
     if (_pumpRunning) {
       _releaseFocusAfterPump = true;
@@ -1222,6 +1379,7 @@ class TtsService {
   void _invalidatePlayback() {
     _releaseFocusAfterPump = false;
     _finishDelivery('cancel');
+    _finishActiveJob();
     _playbackGeneration++;
     _pumpTimer?.cancel();
     _pumpTimer = null;
@@ -1274,8 +1432,9 @@ class TtsService {
     return completion.future;
   }
 
-  void _interruptAndSpeak({bool barge = false}) {
+  void _interruptAndSpeak({required bool barge, required bool emergency}) {
     if (_testMode) return;
+    if (_activeJob?.emergency == true && !emergency) return;
     if (!barge && _speaking && _currentIsCritical) {
       final age = _now().difference(_currentSpeakStartedAt);
       if (age < _kCriticalStaleAfter) {
@@ -1302,6 +1461,7 @@ class TtsService {
       'priority': job.priority.name,
     });
     _finishDelivery('expired');
+    _finishActiveJob();
     _speechSubmitted = false;
     _speaking = false;
     _currentIsCritical = false;
@@ -1424,8 +1584,9 @@ class TtsService {
     _delivery.count('platformTimeout');
     _delivery.count('timeout_$operation');
     _finishDelivery('timeout');
+    _discardInterruptedAlert();
     _invalidatePlayback();
-    _queue.clear();
+    _removeQueuedWhere((_) => true);
     FieldLogger.instance.log('tts_backend_quarantined', {
       'operation': operation,
     });
@@ -1488,6 +1649,8 @@ class TtsService {
   Future<void> _pump() async {
     if (_testMode ||
         !isReady ||
+        _focusInterruption == AudioInterruptionType.pause ||
+        _routeRecovery != null ||
         _pumpRunning ||
         _pendingPlatformCalls != 0 ||
         _backendStop != null ||
@@ -1498,7 +1661,7 @@ class TtsService {
     final now = _now();
     _purgeExpiredJobs(now);
     _pruneStaleCriticals(now, maxAge: _kCriticalStaleAfter);
-    _queue.removeWhere(
+    _removeQueuedWhere(
       (j) =>
           j.priority != SpeechPriority.critical &&
           now.difference(j.enqueuedAt) > const Duration(seconds: 5),
@@ -1523,6 +1686,8 @@ class TtsService {
     }
 
     final job = _queue.removeAt(0);
+    _discardInterruptedAlert();
+    _activeJob = job;
     _pumpTimer?.cancel();
     _pumpTimer = null;
     _pumpRunning = true;
@@ -1537,10 +1702,11 @@ class TtsService {
       if (_reverseVehicleSuspected && job.priority != SpeechPriority.critical) {
         await _changeAudioFocus(false, 'preparation_audio_release');
       } else {
-        await _waitPlatform(
+        final focusGranted = await _waitPlatform(
           () async => _session?.setActive(true),
           'audio_focus',
         );
+        if (focusGranted == false) throw StateError('Audio focus denied');
       }
       if (!_canPrepare(job, generation)) return;
 
@@ -1619,6 +1785,7 @@ class TtsService {
       if (generation != _playbackGeneration || !_ready) return;
       _playbackErrors++;
       _finishDelivery('error');
+      _finishActiveJob();
       onPlaybackFailed?.call();
       _speechSubmitted = false;
       _speaking = false;
@@ -1644,6 +1811,9 @@ class TtsService {
 
   void dispose() {
     cancelInteractionSpeech();
+    _routeRecovery?.cancel();
+    _routeRecovery = null;
+    _focusInterruption = null;
     onAudioRouteInterrupted = null;
     onAudioRouteResumed = null;
     onTtsStall = null;

@@ -5,6 +5,20 @@
 The earlier four-screen boards were rejected. This file records the implementation
 contract before changing application code.
 
+## Introduction and home — 2026-11-23
+
+First launch presents Welcome, How scanning works, Know the limits and Camera
+access. Each page offers optional narration. The user can continue to Home
+without camera access and can replay the introduction from Settings. A separate
+local preference records introduction completion.
+
+Home's **Start scanning** opens the existing v2 setup and training. Returning
+users with completed training go directly to the current-session checks. Stop
+returns to Home. Pause and background interruptions close the camera stream and
+retire the current camera generation. Resume checks camera permission and opens
+a new stream on explicit action. Starting another scan from Home requires fresh
+session checks.
+
 ## Returning users and recovery — 2026-10-01
 
 When required training modules are complete, entry opens a three-part session
@@ -106,9 +120,9 @@ closed with an explicit recovery choice; future data is preserved.
 
 ## Admission and rollout
 
-As of 2026-10-01, v2 is the only application entry, on every launch. The legacy
-screen and `BAGDAR_ONBOARDING_V2` switch have been removed at the user's request.
-The summary is always the entry before an explicit camera session. Training is always local.
+The legacy screen and `BAGDAR_ONBOARDING_V2` switch were removed in October 2026.
+The introduction and Home lead to the v2 gate for each new camera session.
+Training is always local.
 A camera inspection may open only after required setup/training and fresh current
 permission/frame/alignment/channel checks. This is a stationary inspection scope,
 not independent mobility. `kGenericObstacleAssistiveAuthorized` remains false.

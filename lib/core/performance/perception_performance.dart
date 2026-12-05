@@ -56,6 +56,7 @@ enum PerceptionCounter {
   skippedBusy,
   skippedCadence,
   skippedQuality,
+  skippedBlur,
   skippedUnavailable,
   skippedStaggered,
 }

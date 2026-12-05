@@ -13,6 +13,9 @@ class OnboardingController extends ChangeNotifier {
   final OnboardingStore store;
   final OnboardingGateway gateway;
   final DateTime Function() now;
+  final AppLanguage? preferredLanguage;
+  final bool useSessionCheck;
+  final Future<void> Function(AppLanguage)? onLanguageSelected;
   final OnboardingSessionGate gate = OnboardingSessionGate();
   final OnboardingEvidence evidence = OnboardingEvidence();
   OnboardingProgress progress;
@@ -47,6 +50,9 @@ class OnboardingController extends ChangeNotifier {
     required this.store,
     required this.gateway,
     AppLanguage initialLanguage = AppLanguage.ru,
+    this.preferredLanguage,
+    this.useSessionCheck = false,
+    this.onLanguageSelected,
     this.sessionOnly = false,
     DateTime Function()? now,
   }) : now = now ?? DateTime.now,
@@ -67,6 +73,16 @@ class OnboardingController extends ChangeNotifier {
       !busy && !loading && userHasControl && stationaryAccepted && !sessionOnly;
   bool get isQuickCheck =>
       quickCheck && step == OnboardingStep.summary && trainingComplete;
+  String get progressLabel => isQuickCheck
+      ? copy.sessionProgress(sessionStage)
+      : copy.stepProgress(
+          step,
+          total:
+              useSessionCheck &&
+                  OnboardingSessionGate.requiredSetup.contains(step)
+              ? OnboardingSessionGate.requiredSetup.length
+              : null,
+        );
   int get sessionStage => !evidence.criticalChannelVerified
       ? 1
       : evidence.cameraAccess != CameraAccess.granted
@@ -223,7 +239,7 @@ class OnboardingController extends ChangeNotifier {
     };
     return ownership +
         [
-          copy.stepProgress(step),
+          progressLabel,
           copy.title(step).replaceAll('\n', ' '),
           copy.body(step),
           if (loadStatus == ProgressLoadStatus.corrupt)
@@ -247,6 +263,15 @@ class OnboardingController extends ChangeNotifier {
     if (_disposed) return;
     loadStatus = loaded.status;
     progress = loaded.progress ?? progress;
+    final language = preferredLanguage;
+    if (language != null && progress.language != language) {
+      final updated = progress.selectLanguage(language);
+      progress = updated.copyWith(
+        checkpoint: OnboardingSessionGate.requiredSetup.firstWhere(
+          (step) => !updated.complete(step),
+        ),
+      );
+    }
     evidence.userHasControl = progress.accessMode != AccessMode.helper;
     practiceIndex = progress.completedExercises;
     quickCheck = trainingComplete;
@@ -319,6 +344,7 @@ class OnboardingController extends ChangeNotifier {
       practiceIndex = 0;
       quickCheck = false;
       practiceAnswered = practicePaused = false;
+      await onLanguageSelected?.call(language);
     }
   });
 
@@ -403,12 +429,24 @@ class OnboardingController extends ChangeNotifier {
     };
     final modules = Map<OnboardingStep, ModuleStatus>.of(progress.modules)
       ..[step] = completed ? ModuleStatus.completed : ModuleStatus.blocked;
-    final target = OnboardingStep.values[step.index + 1];
+    final finishedTraining =
+        useSessionCheck &&
+        step == OnboardingStep.practice &&
+        OnboardingSessionGate.requiredSetup.every(
+          (step) => modules[step] == ModuleStatus.completed,
+        );
+    final target = finishedTraining
+        ? OnboardingStep.summary
+        : OnboardingStep.values[step.index + 1];
     if (await _commit(
       progress.copyWith(modules: modules, checkpoint: target),
       generation,
     )) {
       step = target;
+      if (finishedTraining) {
+        quickCheck = true;
+        await refreshCameraPermission();
+      }
     }
   });
 

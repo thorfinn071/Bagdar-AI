@@ -13,6 +13,7 @@ import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart
 
 import 'core/core_feature_policy.dart';
 import 'core/core_health_coordinator.dart';
+import 'features/onboarding_v2/bagdar_product_copy.dart';
 import 'models/app_mode.dart';
 import 'models/strings.dart';
 import 'models/speech_job.dart';
@@ -79,7 +80,11 @@ import 'camera/fall_countdown_controller.dart';
 import 'camera/sos_ui_state.dart';
 import 'camera/voice_command_dispatcher.dart';
 import 'camera/camera_lifecycle_controller.dart';
+import 'camera/camera_controller_lease.dart';
+import 'camera/camera_resolution_trial.dart';
 import 'safety/world/local_scene_snapshot.dart';
+import 'safety/alerts/feedback_command.dart';
+import 'safety/planning/safety_action.dart';
 import 'services/scene_narrator.dart';
 import 'gesture_tutorial_screen.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -106,11 +111,13 @@ class AiCameraScreen extends StatefulWidget {
   final AppMode? initialMode;
   final SimulationSession? simulation;
   final bool simulationAutoClose;
+  final bool managedInspection;
   const AiCameraScreen({
     super.key,
     this.initialMode,
     this.simulation,
     this.simulationAutoClose = false,
+    this.managedInspection = false,
   });
 
   @override
@@ -128,6 +135,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
 
   final ModelService _models = ModelService.instance;
   final FieldLogger _fieldLog = FieldLogger.instance;
+  ({int width, int height})? _cameraTrialFrameSize;
 
   bool _useGpu = false;
   int _numThreads = 2;
@@ -168,6 +176,16 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   ShelfTask _shelfTask = ShelfTask.camera;
   bool _isVoiceListening = false;
   bool _exitingInspection = false;
+  bool _scanPaused = false;
+  bool _scanOpening = true;
+  bool _scanPermissionBusy = false;
+  bool _inspectionPrepared = false;
+  int _scanRevision = 0;
+  Future<void> _scanOperation = Future<void>.value();
+  CameraControllerLease? _managedCameraLease;
+  PermissionStatus? _scanPermission;
+  FeedbackCommand? _inspectionWarning;
+  Timer? _inspectionWarningTimer;
   bool _scannerNeedsRetry = false;
   bool _scannerRetryBusy = false;
   bool get _canOpenInspectionUtility =>
@@ -260,10 +278,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   DateTime _stallStartedAt = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _initCompletedAt = DateTime.fromMillisecondsSinceEpoch(0);
 
-  /// V4.2: Timestamp of the most recent audio-route interruption (Bluetooth
-  /// disconnect).  Used to decide whether a critical alert needs to be
-  /// replayed after the route stabilises.
-  DateTime? _routeChangeAt;
+  DateTime? _lastAudioRouteNoticeAt;
 
   AppMode? _lastObservedMode;
 
@@ -359,12 +374,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         _vm.sos.cancelQueuedFollowUp();
       },
       onSosSent: () => _vm.fallDetector.notifyFallSosSent(),
-      onSafetyFeedback: (speechKey, replaceKey, now) {
-        _vm.submitEmergencySafety(
-          speechKey: speechKey,
-          replaceKey: replaceKey,
-          now: now,
-        );
+      onSafetyFeedback: (command) {
+        _vm.safetyFeedback.submitCommand(command, now: command.createdAt);
       },
       winterModeProvider: () => _vm.winterMode.active,
       motionStateProvider: () => _vm.fallDetector.motionState,
@@ -459,7 +470,12 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       widget.simulation!.addListener(_onSimulationChanged);
       unawaited(_initSimulation());
     } else {
-      _initAll();
+      if (widget.managedInspection) {
+        _vm.safetyFeedback.onDispatch = _showInspectionWarning;
+        unawaited(_startManagedInspection());
+      } else {
+        _initAll();
+      }
       _applySosTriggerListener();
       _startConnectivityKkPromptListener();
     }
@@ -571,7 +587,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   }
 
   void _misalignmentTick() {
-    if (!mounted) return;
+    if (!mounted || (widget.managedInspection && !_isCameraReady)) return;
     _misalignmentWatchdog.notePitchState(_vm.orientation.state);
     _misalignmentWatchdog.noteMotionState(_vm.fallDetector.motionState);
     final result = _misalignmentWatchdog.tick();
@@ -714,12 +730,19 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _misalignmentTickTimer?.cancel();
     _calibrationTimeoutTimer?.cancel();
     _vm.tracksNotifier.removeListener(_onTracksUpdatedForWatchdog);
+    _inspectionWarningTimer?.cancel();
+    _vm.safetyFeedback.onDispatch = null;
     _vm.sos.cancelQueuedFollowUp();
     _lifecycle.dispose();
     widget.simulation?.noteHostDisposal('timers_and_lifecycle_disposed');
     final ctrl = _controller;
     cameraController = null;
-    ctrl?.dispose();
+    final lease = _managedCameraLease;
+    if (lease != null) {
+      unawaited(lease.release());
+    } else {
+      ctrl?.dispose();
+    }
     VisionForegroundService.stop();
     unawaited(_fieldLog.stopSession());
     unawaited(FeatureUsageTracker.instance.flush());
@@ -746,6 +769,19 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       } else {
         simulation.pause();
         onBackgroundEntered();
+      }
+      return;
+    }
+    if (widget.managedInspection) {
+      if (state != AppLifecycleState.resumed &&
+          !_scanPaused &&
+          !_exitingInspection &&
+          (_isCameraReady || _scanOpening)) {
+        unawaited(_pauseManagedInspection(announce: _isCameraReady));
+      } else if (state == AppLifecycleState.resumed &&
+          _scanPermission != null &&
+          !_isCameraReady) {
+        unawaited(_refreshManagedPermission());
       }
       return;
     }
@@ -817,7 +853,10 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _perceptionScheduler.suspend();
     _observations.suspend();
     _observationWarnings.reset();
+    _cameraTrialFrameSize = null;
     _lastDepthHazards = [];
+    _inspectionWarningTimer?.cancel();
+    _inspectionWarning = null;
     _eventLoopLag.stop();
     _stopSpatialSafetyCadence();
     _vm.endCameraSession(DateTime.now());
@@ -836,6 +875,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _perceptionScheduler.beginSession(sessionGeneration);
     _observations.beginSession(sessionGeneration);
     _observationWarnings.reset();
+    _cameraTrialFrameSize = null;
     _lastDepthHazards = [];
     _frameTransform = null;
     _vm.motionPreAlert.reset();
@@ -900,7 +940,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     );
   }
 
-  Future<void> _initAll() async {
+  Future<void> _initAll({int? managedRevision}) async {
     try {
       _vm.tracker.ttsService = _vm.tts;
 
@@ -953,8 +993,15 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       _vm.setStatus('Инициализация...');
       await _vm.init(initialMode: widget.initialMode);
       if (!mounted || _exitingInspection) return;
+      if (widget.managedInspection) {
+        final warnPitch = _vm.orientation.onPitchChanged;
+        _vm.orientation.onPitchChanged = (pitch) {
+          if (_isCameraReady) warnPitch?.call(pitch);
+        };
+      }
 
-      final granted = await _requestCameraPermission();
+      final granted =
+          widget.managedInspection || await _requestCameraPermission();
       if (!mounted || _exitingInspection) return;
       if (!granted) {
         if (mounted) {
@@ -975,6 +1022,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       // F-18: Proactive SOS Contact Check on first run
       if ((_vm.sos.contactNumber ?? '').isEmpty &&
           !Settings.instance.sosContactPrompted &&
+          !widget.managedInspection &&
           !_sosContactPromptedThisSession) {
         _sosContactPromptedThisSession = true;
         await Settings.instance.setSosContactPrompted(true);
@@ -987,7 +1035,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         _showSosContactDialog();
       }
 
-      _startNativeWatchdog();
+      if (!widget.managedInspection) _startNativeWatchdog();
 
       _vm.thermal.onChanged = _handleThermalChanged;
       _handleThermalChanged(_vm.thermal.current);
@@ -1017,13 +1065,15 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       unawaited(_loadInspectionDepth());
       unawaited(_loadInspectionYolo());
       _vm.setStatus('Запуск камеры...');
-      await _initCamera();
+      await _initCamera(managedRevision: managedRevision);
       if (!mounted || _exitingInspection) return;
 
-      await VisionForegroundService.start();
-      if (!mounted || _exitingInspection) {
-        await VisionForegroundService.stop();
-        return;
+      if (!widget.managedInspection) {
+        await VisionForegroundService.start();
+        if (!mounted || _exitingInspection) {
+          await VisionForegroundService.stop();
+          return;
+        }
       }
 
       _vm.fallDetector.onFallDetected = (fallClass) =>
@@ -1088,7 +1138,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           ComponentState.unavailable,
           'audio_route_interrupted',
         );
-        final elapsed = DateTime.now().difference(_initCompletedAt);
+        final now = DateTime.now();
+        final elapsed = now.difference(_initCompletedAt);
         if (elapsed < const Duration(seconds: 15)) return;
         if (CoreFeaturePolicy.current.mayInitialize(CoreFeature.sonar)) {
           unawaited(
@@ -1096,33 +1147,22 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           );
         }
         _fieldLog.logTtsEvent('audio_interrupted');
-        _vm.earcon.play(Earcon.cameraBlocked);
-        _routeChangeAt = DateTime.now();
+        final lastNotice = _lastAudioRouteNoticeAt;
+        if (lastNotice == null ||
+            now.difference(lastNotice) >= const Duration(seconds: 15)) {
+          _lastAudioRouteNoticeAt = now;
+          _vm.earcon.play(Earcon.cameraBlocked);
+        }
       };
       _vm.tts.onAudioRouteResumed = () {
+        if (!mounted || _exitingInspection) return;
         _noteOutputHealth(
           CoreComponent.alertAudio,
           ComponentState.degraded,
           'audio_route_resumed_awaiting_playback',
         );
         _fieldLog.logTtsEvent('audio_resumed');
-        // V4.2: Insert 50 ms silence so the audio path can stabilize, then
-        // replay any critical alert that was in progress or queued during the
-        // route change.  The "audio resumed" confirmation comes last so it
-        // doesn't bury the hazard.
-        Future<void>.delayed(const Duration(milliseconds: 50)).then((_) {
-          if (!mounted || _exitingInspection) return;
-          final interrupted = _routeChangeAt;
-          final lastCritical = _vm.alertMgr.lastCriticalAt;
-          if (interrupted != null &&
-              lastCritical.isAfter(
-                interrupted.subtract(const Duration(milliseconds: 300)),
-              )) {
-            _vm.tts.replayLastCritical();
-          }
-          _vm.tts.say(S.get('audio_resumed'), SpeechPriority.info, pan: 0.0);
-        });
-        _routeChangeAt = null;
+        _vm.tts.say(S.get('audio_resumed'), SpeechPriority.info, pan: 0.0);
       };
       _vm.tts.onTtsStall = () {
         _noteOutputHealth(
@@ -1218,6 +1258,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       );
       _publishObservationHealth(healthNow, warn: false);
       _initCompletedAt = healthNow;
+      _inspectionPrepared = true;
     } catch (e) {
       if (!mounted || _exitingInspection) return;
       _fieldLog.logError('initAll', e.toString());
@@ -1252,6 +1293,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   }
 
   void _heartbeatTick() {
+    if (widget.managedInspection && !_isCameraReady) return;
     if (!mounted) return;
     final now = DateTime.now();
     final lastCriticalAt = _vm.alertMgr.lastCriticalAt;
@@ -1271,6 +1313,14 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     } catch (_) {}
 
     final performanceWindow = _performance.takeWindow();
+    if (CameraResolutionTrial.current case final trial?) {
+      performanceWindow['cameraInput'] = {
+        'requestedPreset': trial.preset.name,
+        'generation': _vm.cameraSession.generation,
+        'width': _cameraTrialFrameSize?.width,
+        'height': _cameraTrialFrameSize?.height,
+      };
+    }
     performanceWindow['observationFreshness'] = _observations.takeWindow();
     performanceWindow['observationRuntime'] = {
       'yoloLoaded': _models.yoloLoaded,
@@ -1752,8 +1802,178 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     return false;
   }
 
-  Future<void> _initCamera() async {
+  bool _mayOpenManagedCamera(int revision) =>
+      mounted &&
+      !_exitingInspection &&
+      !_scanPaused &&
+      revision == _scanRevision &&
+      _scanHasForeground;
+
+  bool get _scanHasForeground =>
+      (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) ==
+      AppLifecycleState.resumed;
+
+  Future<PermissionStatus> _readManagedPermission({
+    bool request = false,
+  }) async {
+    try {
+      return request
+          ? await Permission.camera.request()
+          : await Permission.camera.status.timeout(const Duration(seconds: 5));
+    } catch (_) {
+      return PermissionStatus.restricted;
+    }
+  }
+
+  void _applyManagedPermission(PermissionStatus permission) {
     if (!mounted || _exitingInspection) return;
+    setState(() {
+      _scanPermission = permission;
+      _cameraPermissionDenied = !permission.isGranted;
+    });
+  }
+
+  Future<void> _refreshManagedPermission() async {
+    final revision = _scanRevision;
+    final permission = await _readManagedPermission();
+    if (!mounted ||
+        revision != _scanRevision ||
+        _scanOpening ||
+        _exitingInspection) {
+      return;
+    }
+    if (permission.isGranted && _cameraPermissionDenied) _scanPaused = true;
+    _applyManagedPermission(permission);
+  }
+
+  Future<void> _startManagedInspection() {
+    if (!mounted || _exitingInspection) return Future<void>.value();
+    if (!_scanHasForeground) return _pauseManagedInspection();
+    final revision = ++_scanRevision;
+    setState(() {
+      _scanOpening = true;
+      _scanPaused = false;
+    });
+    return _scanOperation = _scanOperation.then((_) async {
+      try {
+        if (!_mayOpenManagedCamera(revision)) return;
+        final permission = await _readManagedPermission();
+        if (!_mayOpenManagedCamera(revision)) return;
+        _applyManagedPermission(permission);
+        if (!permission.isGranted) return;
+        if (_inspectionPrepared) {
+          await _initCamera(managedRevision: revision);
+        } else {
+          await _initAll(managedRevision: revision);
+        }
+        if (!_mayOpenManagedCamera(revision) || !_isCameraReady) return;
+        _startNativeWatchdog();
+        await VisionForegroundService.start();
+      } catch (error) {
+        _fieldLog.logError('inspection_start', error.toString());
+      } finally {
+        if (mounted && !_exitingInspection && revision == _scanRevision) {
+          setState(() => _scanOpening = false);
+        }
+      }
+    });
+  }
+
+  Future<void> _pauseManagedInspection({bool announce = false}) {
+    ++_scanRevision;
+    _scanPaused = true;
+    _scanOpening = false;
+    _cameraPermissionTimer?.cancel();
+    _cameraInitRetryTimer?.cancel();
+    onBackgroundEntered();
+    _vm.indoorGate.reset();
+    isCameraReady = false;
+    if (mounted) setState(() {});
+    return _scanOperation = _scanOperation.then((_) async {
+      await _releaseCameraForExternalScanner();
+      try {
+        await VisionForegroundService.stop();
+      } catch (error) {
+        _fieldLog.logError('inspection_pause', error.toString());
+      }
+      if (announce && mounted && _scanPaused && !_exitingInspection) {
+        _speakScanState(scanPausedLabel);
+      }
+    });
+  }
+
+  void _speakScanState(String text) {
+    if (MediaQuery.maybeOf(context)?.accessibleNavigation != true) {
+      _vm.tts.say(text, SpeechPriority.info, pan: 0);
+    }
+  }
+
+  Future<void> _recoverManagedPermission() async {
+    if (_scanOpening || _scanPermissionBusy || _exitingInspection) return;
+    setState(() => _scanPermissionBusy = true);
+    try {
+      if (_scanPermission?.isPermanentlyDenied == true) {
+        await openAppSettings();
+        return;
+      }
+      final permission = await _readManagedPermission(request: true);
+      if (!mounted || _exitingInspection) return;
+      if (permission.isGranted) _scanPaused = true;
+      _applyManagedPermission(permission);
+    } catch (error) {
+      _fieldLog.logError('inspection_camera_settings', error.toString());
+    } finally {
+      if (mounted) setState(() => _scanPermissionBusy = false);
+    }
+  }
+
+  InspectionScanPhase get _managedScanPhase {
+    if (_cameraPermissionDenied) {
+      if (_scanPermission?.isPermanentlyDenied == true) {
+        return InspectionScanPhase.permissionPermanent;
+      }
+      if (_scanPermission?.isRestricted == true) {
+        return InspectionScanPhase.permissionRestricted;
+      }
+      return InspectionScanPhase.permissionDenied;
+    }
+    if (_isCameraReady) return InspectionScanPhase.scanning;
+    if (_scanPaused) return InspectionScanPhase.paused;
+    if (_scanOpening) return InspectionScanPhase.starting;
+    return InspectionScanPhase.cameraUnavailable;
+  }
+
+  void _showInspectionWarning(FeedbackCommand command) {
+    if (!mounted ||
+        !_isCameraReady ||
+        _exitingInspection ||
+        (command.source != FeedbackCommandSource.objectHazard &&
+            command.source != FeedbackCommandSource.depthHazard) ||
+        command.priority.index < SafetyPriority.p1Correction.index) {
+      return;
+    }
+    final now = DateTime.now();
+    final active = _inspectionWarning;
+    if (active != null &&
+        !active.isExpiredAt(now) &&
+        active.priority.index > command.priority.index) {
+      return;
+    }
+    _inspectionWarningTimer?.cancel();
+    setState(() => _inspectionWarning = command);
+    _inspectionWarningTimer = Timer(command.expiresAt.difference(now), () {
+      if (mounted) setState(() => _inspectionWarning = null);
+    });
+  }
+
+  Future<void> _initCamera({int? managedRevision}) async {
+    if (!mounted || _exitingInspection) return;
+    final revision = managedRevision ?? _scanRevision;
+    bool canOpen() =>
+        mounted &&
+        !_exitingInspection &&
+        (!widget.managedInspection || _mayOpenManagedCamera(revision));
+    if (!canOpen()) return;
     final simulation = widget.simulation;
     if (simulation != null) {
       onCameraSessionStarting();
@@ -1787,9 +2007,13 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       return;
     }
     final initSw = Stopwatch()..start();
+    CameraController? openingCamera;
+    CameraControllerLease? openingLease;
     try {
-      final cameras = await availableCameras();
-      if (!mounted || _exitingInspection) return;
+      final cameras = await availableCameras().timeout(
+        CameraControllerLease.discoveryTimeout,
+      );
+      if (!canOpen()) return;
       if (cameras.isEmpty) {
         initSw.stop();
         _fieldLog.logCameraInit(
@@ -1832,15 +2056,41 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       }
       final back = backCameras.first;
 
-      final ctrl = CameraController(
+      CameraController createController() => CameraController(
         back,
-        ResolutionPreset.low,
+        CameraResolutionTrial.current?.preset ?? ResolutionPreset.low,
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.yuv420,
       );
-      await ctrl.initialize();
-      if (!mounted || _exitingInspection) {
-        await ctrl.dispose();
+      final CameraController ctrl;
+      if (widget.managedInspection) {
+        openingLease = CameraControllerLease.tryAcquire(createController);
+        if (openingLease == null) {
+          _fieldLog.logCameraInit(
+            initMs: initSw.elapsedMilliseconds,
+            success: false,
+            error: 'camera_cleanup_pending',
+          );
+          return;
+        }
+        _managedCameraLease = openingLease;
+        ctrl = openingLease.controller;
+      } else {
+        ctrl = createController();
+      }
+      openingCamera = ctrl;
+      final initialization = ctrl.initialize();
+      if (openingLease != null) {
+        await initialization.timeout(CameraControllerLease.initializeTimeout);
+      } else {
+        await initialization;
+      }
+      if (!canOpen()) {
+        if (openingLease != null) {
+          await openingLease.release();
+        } else {
+          await ctrl.dispose();
+        }
         return;
       }
       _vm.ocr.sensorOrientationDeg = back.sensorOrientation;
@@ -1850,14 +2100,20 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       // frame. Results from a provider call owned by an older camera are then
       // rejected before they can reach fusion or alerts.
       onCameraSessionStarting();
-      await ctrl.startImageStream(_onFrame);
-      if (!mounted || _exitingInspection) return;
+      await ctrl
+          .startImageStream(_onFrame)
+          .timeout(CameraControllerLease.streamTimeout);
+      if (!canOpen()) {
+        if (openingLease != null) await _releaseCameraForExternalScanner();
+        return;
+      }
 
       unawaited(_vm.tts.preClaimAudioFocus());
 
       if (mounted) {
         isCameraReady = true;
         _vm.setStatus(S.get('camera_started'));
+        if (widget.managedInspection) _speakScanState(scanningLabel);
       }
       _stallWatchdog.start();
       _startSpatialSafetyCadence();
@@ -1872,7 +2128,23 @@ class _AiCameraScreenState extends State<AiCameraScreen>
             : null,
       );
     } catch (e) {
-      if (!mounted || _exitingInspection) return;
+      if (openingLease != null) {
+        if (mounted &&
+            !_exitingInspection &&
+            identical(_controller, openingCamera)) {
+          onBackgroundEntered();
+          await _releaseCameraForExternalScanner();
+        } else {
+          await openingLease.release();
+        }
+      }
+      if (!canOpen()) return;
+      if (widget.managedInspection) {
+        final permission = await _readManagedPermission();
+        if (!canOpen()) return;
+        _applyManagedPermission(permission);
+        if (!permission.isGranted) return;
+      }
       initSw.stop();
       _fieldLog.logCameraInit(
         initMs: initSw.elapsedMilliseconds,
@@ -1886,7 +2158,11 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       // critical TTS (barge) + haptic + earcon, then keep reminding.
       try {
         _vm.tts.say(
-          S.get('camera_init_failed_critical'),
+          S.get(
+            widget.managedInspection
+                ? 'observation_camera_unavailable'
+                : 'camera_init_failed_critical',
+          ),
           SpeechPriority.critical,
           barge: true,
           pan: 0.0,
@@ -1901,7 +2177,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       try {
         _vm.earcon.play(Earcon.cameraBlocked);
       } catch (_) {}
-      if (mounted) _speakCameraInitFailedLoop();
+      if (mounted && !widget.managedInspection) _speakCameraInitFailedLoop();
     }
   }
 
@@ -1956,6 +2232,18 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     );
     _observations.callbackReceived(receivedUs);
     _performance.increment(PerceptionCounter.cameraCallbacks);
+    if (CameraResolutionTrial.current case final trial?) {
+      final size = (width: image.width, height: image.height);
+      if (_cameraTrialFrameSize != size) {
+        _cameraTrialFrameSize = size;
+        _fieldLog.log('camera_frame_dimensions', {
+          'requestedPreset': trial.preset.name,
+          'width': size.width,
+          'height': size.height,
+          'generation': _vm.cameraSession.generation,
+        });
+      }
+    }
     _stallWatchdog.notifyFrameArrived(now: receivedAt);
     if (_stallWatchdog.isWarned) {
       _stallWatchdog.clearWarning();
@@ -2074,6 +2362,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         if (image is SimulationImage) 'frameId': image.sourceFrameId,
       });
       _performance.increment(PerceptionCounter.skippedQuality);
+      _performance.increment(PerceptionCounter.skippedBlur);
       _blurryStreak++;
       if (_blurryStreak >= _kShakeWarnStreak &&
           now.difference(_lastShakeWarnAt) >= _kShakeWarnCooldown) {
@@ -3061,15 +3350,16 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     changed = _syncOutputHealth() || changed;
     if (changed) _vm.publishHealth(now);
     if (warn && _isCameraReady) {
-      _observationWarnings.publish((key, isCurrent) {
+      _observationWarnings.publish((key, isCurrent, onSpeechStarted) {
         _vm.submitCameraSafety(
           speechKey: key,
           replaceKey: key,
           now: now,
           urgency: 0.4,
           isRelevant: isCurrent,
+          onSpeechStarted: onSpeechStarted,
         );
-      });
+      }, speechAvailable: _vm.tts.canStartSpeech);
     }
   }
 
@@ -3443,7 +3733,14 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     if (!_canOpenInspectionUtility) return;
     final result = await _inspectionUtilities.openPage<bool>(
       context,
-      beforeOpen: _releaseCameraForExternalScanner,
+      beforeOpen: () async {
+        if (widget.managedInspection) {
+          await _pauseManagedInspection();
+          return !CameraControllerLease.inUse;
+        }
+        await _releaseCameraForExternalScanner();
+        return true;
+      },
       builder: (_) => SettingsQrImportScreen(
         tts: _vm.tts,
         canInteract: () => _canOpenInspectionUtility,
@@ -3470,6 +3767,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       if (mounted) setState(() => _scannerNeedsRetry = true);
       return;
     }
+    if (widget.managedInspection) return;
     await _initCamera();
     if (mounted) setState(() => _scannerNeedsRetry = !_isCameraReady);
   }
@@ -3494,6 +3792,17 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   }
 
   Future<void> _releaseCameraForExternalScanner() async {
+    if (widget.managedInspection) {
+      final lease = _managedCameraLease;
+      cameraController = null;
+      isCameraReady = false;
+      if (lease != null &&
+          await lease.release() &&
+          identical(_managedCameraLease, lease)) {
+        _managedCameraLease = null;
+      }
+      return;
+    }
     final ctrl = _controller;
     if (ctrl == null) {
       _isCameraReady = false;
@@ -3689,7 +3998,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   }
 
   Future<void> _finishInspection() async {
-    if (!await _interruptVoiceInputs()) return;
+    if (!widget.managedInspection && !await _interruptVoiceInputs()) return;
     if (!mounted ||
         _exitingInspection ||
         _fallCountdown.uiState.phase != SosUiPhase.idle ||
@@ -3697,13 +4006,21 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         !Navigator.of(context).canPop()) {
       return;
     }
-    _exitingInspection = true;
+    setState(() => _exitingInspection = true);
     _cameraPermissionTimer?.cancel();
     _cameraInitRetryTimer?.cancel();
     // Retire the camera generation before the route's closing animation.
     // The existing dispose path closes native services and the controller.
-    onBackgroundEntered();
-    _isCameraReady = false;
+    if (widget.managedInspection) {
+      await _pauseManagedInspection().timeout(
+        const Duration(seconds: 2),
+        onTimeout: () {},
+      );
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    } else {
+      onBackgroundEntered();
+      _isCameraReady = false;
+    }
     Navigator.of(context).pop();
   }
 
@@ -3744,7 +4061,15 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+    canPop: !widget.managedInspection,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop && widget.managedInspection) unawaited(_finishInspection());
+    },
+    child: _buildInspection(context),
+  );
+
+  Widget _buildInspection(BuildContext context) {
     final ctrl = _controller;
     final ready = _isCameraReady && ctrl != null && ctrl.value.isInitialized;
     final colors = BagdarTheme.colorsOf(context);
@@ -3763,7 +4088,18 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           onStatus: _openInspectionStatus,
           onSettings: _openSettings,
           onHelp: _openInspectionHelp,
-          onFinish: Navigator.of(context).canPop() ? _finishInspection : null,
+          onFinish: Navigator.of(context).canPop() && !_exitingInspection
+              ? _finishInspection
+              : null,
+          scanPhase: widget.managedInspection ? _managedScanPhase : null,
+          criticalProximity:
+              _inspectionWarning?.priority == SafetyPriority.p0Emergency,
+          obstacleWarning: _inspectionWarning != null,
+          onPause: () => _pauseManagedInspection(announce: true),
+          onResume: _startManagedInspection,
+          onRecoverPermission: _scanPermissionBusy
+              ? null
+              : _recoverManagedPermission,
           onSos: () => _triggerSos(source: 'accessible_button'),
           onCancelSos: _fallCountdown.notifyTouch,
           onDismissSos: _fallCountdown.dismissStatus,
@@ -3782,7 +4118,9 @@ class _AiCameraScreenState extends State<AiCameraScreen>
               if (_wakeProbe != null) WakeWordProbePanel(probe: _wakeProbe!),
             ],
           ),
-          recovery: _cameraPermissionDenied
+          recovery: widget.managedInspection
+              ? null
+              : _cameraPermissionDenied
               ? InspectionPermissionRecovery(
                   onRetry: _retryCameraPermission,
                   onSystemSettings: () {
@@ -3874,7 +4212,14 @@ class _AiCameraScreenState extends State<AiCameraScreen>
                     session.sequence,
                   ),
                   _ when ready => Center(
-                    child: CameraPreview(ctrl, child: _trackOverlay()),
+                    child: CameraPreview(
+                      ctrl,
+                      child:
+                          !widget.managedInspection ||
+                              BuildProfile.current.isResearch
+                          ? _trackOverlay()
+                          : null,
+                    ),
                   ),
                   _ => const SizedBox.expand(),
                 },
@@ -3903,7 +4248,10 @@ class _AiCameraScreenState extends State<AiCameraScreen>
                   ),
                 ),
               ),
-            if (_fieldLog.active)
+            if (_fieldLog.active &&
+                (!widget.managedInspection ||
+                    BuildProfile.current.isResearch ||
+                    CameraResolutionTrial.current != null))
               Positioned(
                 top: 48,
                 left: 16,

@@ -5,6 +5,7 @@ import '../../models/strings.dart';
 import '../../theme/bagdar_theme.dart';
 import '../../theme/bagdar_tokens.dart';
 import '../../widgets/bagdar_ui.dart';
+import 'bagdar_product_copy.dart';
 import 'onboarding_controller.dart';
 import 'onboarding_copy.dart';
 import 'onboarding_state.dart';
@@ -23,12 +24,14 @@ class OnboardingV2Screen extends StatefulWidget {
   final OnboardingController controller;
   final Future<void> Function(BuildContext, OnboardingController)? onInspect;
   final bool disposeController;
+  final bool showHomeExit;
   final OnboardingVoiceInput? voiceInput;
   const OnboardingV2Screen({
     super.key,
     required this.controller,
     this.onInspect,
     this.disposeController = true,
+    this.showHomeExit = false,
     this.voiceInput,
   });
 
@@ -208,6 +211,10 @@ class _OnboardingV2ScreenState extends State<OnboardingV2Screen>
   }
 
   void _back() {
+    if (_backExitsToHome) {
+      Navigator.of(context).pop();
+      return;
+    }
     if (c.speaking) {
       unawaited(
         _afterSpeech(
@@ -222,6 +229,10 @@ class _OnboardingV2ScreenState extends State<OnboardingV2Screen>
     }
     unawaited(c.step == OnboardingStep.language ? c.later() : c.back());
   }
+
+  bool get _backExitsToHome =>
+      widget.showHomeExit &&
+      (c.step == OnboardingStep.language || c.isQuickCheck);
 
   Future<void> _afterSpeech(Future<void> Function() action) async {
     final step = c.step;
@@ -304,22 +315,31 @@ class _OnboardingV2ScreenState extends State<OnboardingV2Screen>
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            TextButton.icon(
-              onPressed: c.stoppingSpeech ? null : _back,
-              icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
-              label: Text(t(OnboardingText.back)),
-              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            ),
-            ExcludeSemantics(
-              child: Text(
-                'Bagdar',
-                style: TextStyle(
-                  color: colors.textSecondary,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
+            if (!_backExitsToHome)
+              TextButton.icon(
+                onPressed: c.stoppingSpeech ? null : _back,
+                icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+                label: Text(t(OnboardingText.back)),
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              ),
+            if (widget.showHomeExit)
+              Flexible(
+                child: TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text(returnHome),
+                ),
+              )
+            else
+              ExcludeSemantics(
+                child: Text(
+                  'Bagdar',
+                  style: TextStyle(
+                    color: colors.textSecondary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
-            ),
           ],
         ),
         const SizedBox(height: 16),
@@ -350,9 +370,7 @@ class _OnboardingV2ScreenState extends State<OnboardingV2Screen>
                       ),
                     ),
                     Text(
-                      c.isQuickCheck
-                          ? copy.sessionProgress(c.sessionStage)
-                          : copy.stepProgress(c.step),
+                      c.progressLabel,
                       style: TextStyle(
                         fontSize: 16,
                         height: 1.4,
@@ -368,9 +386,8 @@ class _OnboardingV2ScreenState extends State<OnboardingV2Screen>
           child: Semantics(
             header: true,
             liveRegion: _live,
-            label: c.isQuickCheck
-                ? '${copy.sessionProgress(c.sessionStage)}. ${t(OnboardingText.sessionTitle)}'
-                : '${copy.stepProgress(c.step)}. ${copy.title(c.step)}',
+            label:
+                '${c.progressLabel}. ${c.isQuickCheck ? t(OnboardingText.sessionTitle) : copy.title(c.step)}',
             excludeSemantics: true,
             child: Text(
               c.isQuickCheck
@@ -623,7 +640,14 @@ class _OnboardingV2ScreenState extends State<OnboardingV2Screen>
       _note(copy.cameraAccessDescription(c.evidence.cameraAccess)),
       const SizedBox(height: 20),
       OutlinedButton.icon(
-        onPressed: c.busy ? null : c.requestCamera,
+        onPressed:
+            c.busy ||
+                (widget.showHomeExit &&
+                    (c.evidence.cameraAccess == CameraAccess.restricted ||
+                        c.evidence.cameraAccess ==
+                            CameraAccess.permanentlyDenied))
+            ? null
+            : c.requestCamera,
         icon: const Icon(Icons.camera_alt_outlined),
         label: Text(
           t(
@@ -1546,9 +1570,7 @@ class _OnboardingV2ScreenState extends State<OnboardingV2Screen>
                 (c.isQuickCheck && c.sessionStage == 1))
           ? () => c.listen(
               [
-                c.isQuickCheck
-                    ? copy.sessionProgress(c.sessionStage)
-                    : copy.stepProgress(c.step),
+                c.progressLabel,
                 c.isQuickCheck
                     ? t(OnboardingText.sessionTitle)
                     : copy.title(c.step),

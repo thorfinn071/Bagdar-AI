@@ -33,10 +33,11 @@ benefit to users have not yet been established through user studies.
 
 ## The prototype experience
 
-The first interaction is guided onboarding: choose a language, configure feedback,
-practise without the camera, and work through permissions and device checks.
-Stationary inspection then combines a camera view with possible-obstacle
-observations and an accessible explanation of the system's current condition.
+A four-step introduction explains stationary scanning, alerts, limits and camera
+access. Home offers **Start scanning**, Settings and Help. Starting a scan opens
+the existing guided practice and device checks, with a shorter session check
+once training is complete. During stationary inspection, the camera view shows
+possible-obstacle observations and provides Pause, Resume and Stop.
 
 | Area | Implemented work |
 | --- | --- |

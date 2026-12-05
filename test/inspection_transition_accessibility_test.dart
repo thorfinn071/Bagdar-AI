@@ -299,7 +299,7 @@ void main() {
         var allowed = true;
         var releases = 0;
         var builds = 0;
-        final release = Completer<void>();
+        final release = Completer<bool>();
         final owner = InspectionUtilityRoutes(canOpen: () => allowed);
         Future<InspectionUtilityResult<bool>> open() => owner.openPage<bool>(
           context,
@@ -324,7 +324,7 @@ void main() {
         } else {
           await tester.pumpWidget(const SizedBox());
         }
-        release.complete();
+        release.complete(true);
         final result = await pending;
         await tester.pumpAndSettle();
         expect(result.opened, isFalse);
@@ -346,12 +346,20 @@ void main() {
         context,
         beforeOpen: () async {
           releases++;
+          return true;
         },
         builder: (_) => page(const Text('Denied')),
       );
       expect(denied.opened, isFalse);
       expect(releases, 0);
       allowed = true;
+      final busyCamera = await owner.openPage<void>(
+        context,
+        beforeOpen: () async => false,
+        builder: (_) => page(const Text('Camera still busy')),
+      );
+      expect(busyCamera.interrupted, isTrue);
+      expect(busyCamera.opened, isFalse);
       await expectLater(
         owner.openPage<void>(
           context,

@@ -130,7 +130,7 @@ class SettingsService {
   int get numThreads => _prefs!.getInt(_kNumThreads) ?? 3;
   double get focalLength => _prefs!.getDouble(_kFocalLength) ?? 1006.0;
   bool get isCalibrated => _prefs!.getBool(_kIsCalibrated) ?? false;
-  bool get pitchBlackUi => _prefs!.getBool(_kPitchBlackUi) ?? true;
+  bool get pitchBlackUi => _prefs!.getBool(_kPitchBlackUi) ?? false;
   bool get guideDogMode => _prefs!.getBool(_kGuideDogMode) ?? false;
   bool get fieldLogging => _prefs!.getBool(_kFieldLogging) ?? false;
   bool get tutorialSeen => _prefs!.getBool(_kTutorialSeen) ?? false;

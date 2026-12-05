@@ -427,10 +427,10 @@ void main() {
       ..note(yolo);
     final notices = <String>[];
     bool Function()? isCurrent;
-    void publish() => clock.warnings.publish((key, current) {
+    void publish() => clock.warnings.publish((key, current, _) {
       notices.add(key);
       if (key.startsWith('observation_objects')) isCurrent = current;
-    });
+    }, speechAvailable: true);
     for (var index = 0; index < 3; index++) {
       clock.note(yolo, usable: false);
       expect(clock.status(yolo).readiness, degraded);
@@ -454,6 +454,55 @@ void main() {
     clock.note(yolo);
     expect(isCurrent?.call(), isFalse);
     publish();
+  });
+
+  test('outage speech gets one retry after audio comes back', () {
+    final clock = _Timeline();
+    final notices = <String>[];
+    late bool Function() current;
+    late void Function() started;
+    void publish({required bool audio}) =>
+        clock.warnings.publish((key, isCurrent, onSpeechStarted) {
+          notices.add(key);
+          current = isCurrent;
+          started = onSpeechStarted;
+        }, speechAvailable: audio);
+
+    clock.advanceMs(2500);
+    publish(audio: false);
+    clock.advanceMs(750);
+    publish(audio: false);
+    expect(notices, ['observation_camera_unavailable']);
+    clock.advanceMs(32000);
+    publish(audio: true);
+    expect(notices, List.filled(2, 'observation_camera_unavailable'));
+    expect(current(), isTrue);
+
+    clock.advanceMs(32000);
+    publish(audio: false);
+    publish(audio: true);
+    expect(notices, hasLength(2));
+    clock.rgbFrame();
+    expect(current(), isFalse);
+    started();
+  });
+
+  test('audio recovery leaves a warning alone after speech started', () {
+    final clock = _Timeline();
+    var notices = 0;
+    void publish(bool audio) => clock.warnings.publish((_, _, started) {
+      notices++;
+      started();
+    }, speechAvailable: audio);
+
+    clock.advanceMs(2500);
+    publish(true);
+    clock.advanceMs(750);
+    publish(true);
+    publish(false);
+    clock.advanceMs(32000);
+    publish(true);
+    expect(notices, 1);
   });
 
   test('18 background and rotate-away-and-back cannot reuse evidence', () {

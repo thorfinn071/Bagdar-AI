@@ -165,6 +165,47 @@ void main() {
       expect(arbiter.lastCritical?.hazardIds, hasLength(2));
     });
 
+    test('an obstacle cannot interrupt or evict a fall or SOS message', () {
+      final now = DateTime.utc(2026, 9, 20, 10);
+      final arbiter = AlertArbiter(maxBufferedCommands: 2);
+      arbiter.submitEmergency(
+        _external(
+          now,
+          id: 'fall',
+          key: 'emergency:fall_detected',
+          priority: SafetyPriority.p0Emergency,
+          urgency: 0.8,
+        ),
+        now: now,
+      );
+      arbiter.submitEmergency(
+        _external(
+          now,
+          id: 'sos',
+          key: 'emergency:sos',
+          priority: SafetyPriority.p0Emergency,
+          urgency: 0.7,
+        ).copyWith(speechKey: 'sos_sent'),
+        now: now,
+      );
+
+      final obstacle = arbiter.admitTyped(
+        _external(
+          now,
+          id: 'obstacle',
+          key: 'object:7',
+          source: FeedbackCommandSource.objectHazard,
+          priority: SafetyPriority.p0Emergency,
+          urgency: 1,
+        ),
+        now: now,
+      );
+
+      expect(obstacle.type, AlertArbiterEventType.dropped);
+      expect(arbiter.active?.actionId, 'fall');
+      expect(arbiter.pending.single.actionId, 'sos');
+    });
+
     test('more urgent independent P0 preempts but preserves prior P0', () {
       final now = DateTime.utc(2026, 9, 20, 10);
       final arbiter = AlertArbiter(maxBufferedCommands: 3);

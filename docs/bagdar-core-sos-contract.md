@@ -13,13 +13,17 @@ UI update, 2026-10-11: [accessible SOS implementation and evidence](bagdar-sos-a
 | deliveryUnconfirmed | accepted or queued; no receipt |
 | composerOpened | SMS app opened; user must send |
 | dialerOpened | dialer opened; user must call |
-| failed / rejected / timedOut | not sent |
+| failed / rejected | send rejected |
+| timedOut | send could not be confirmed |
 
 Opening `sms:` or `tel:` is never “SOS sent”.
 
-`SosDeliveryMachine` is the software state machine. Native `sentIntent`
-exists; delivery receipts and dual-SIM selection are still incomplete.
-No real SMS is sent by tests.
+The Android sender reports acceptance after every part returns a successful
+send callback. A mix of successful and failed parts or missing callbacks
+leaves sending unconfirmed. Bagdar shows that state and lets the user check
+their messages. The SMS composer fallback follows a definite rejection.
+Recipient delivery receipts and dual-SIM selection still need verification.
+The tests use local substitutes for sending.
 
 ## Fall
 

@@ -8,7 +8,9 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:audio_session/audio_session.dart';
 
+import '../../camera/camera_controller_lease.dart';
 import '../../camera/frame_quality_guard.dart';
+import '../../camera/yuv420_frame.dart';
 import '../../models/strings.dart';
 import '../../models/tts_engine.dart';
 import '../../safety/alerts/feedback_command.dart';
@@ -29,7 +31,7 @@ class NativeOnboardingGateway implements OnboardingGateway {
   final TtsService _tts = TtsService.instance;
   final HapticPolicy _haptics = HapticPolicy();
   AudioSession? _audioSession;
-  CameraController? _camera;
+  CameraControllerLease? _camera;
   StreamSubscription<AccelerometerEvent>? _sensor;
   int _generation = 0;
 
@@ -198,6 +200,7 @@ class NativeOnboardingGateway implements OnboardingGateway {
 
   @override
   Future<DeviceProbe> checkCamera() async {
+    final generation = _generation;
     final now = DateTime.now();
     ProbeResult camera = ProbeResult(
       ProbeStatus.unavailable,
@@ -209,12 +212,17 @@ class NativeOnboardingGateway implements OnboardingGateway {
       'thermalUnavailable',
       now,
     );
-    if (!_mobile || await cameraPermission() != CameraAccess.granted) {
+    if (!_mobile ||
+        await cameraPermission().timeout(
+              const Duration(seconds: 5),
+              onTimeout: () => CameraAccess.restricted,
+            ) !=
+            CameraAccess.granted ||
+        generation != _generation) {
       return DeviceProbe(camera, thermal);
     }
-    final generation = _generation;
     final monitor = ThermalMonitor();
-    CameraController? controller;
+    CameraControllerLease? lease;
     try {
       await monitor.refresh().timeout(const Duration(seconds: 3));
       thermal = ProbeResult(
@@ -226,7 +234,7 @@ class NativeOnboardingGateway implements OnboardingGateway {
         DateTime.now(),
       );
       final cameras = await availableCameras().timeout(
-        const Duration(seconds: 5),
+        CameraControllerLease.discoveryTimeout,
       );
       if (generation != _generation || cameras.isEmpty) {
         return DeviceProbe(camera, thermal);
@@ -235,54 +243,48 @@ class NativeOnboardingGateway implements OnboardingGateway {
         (c) => c.lensDirection == CameraLensDirection.back,
       );
       if (rear.isEmpty) return DeviceProbe(camera, thermal);
-      controller = CameraController(
-        rear.first,
-        ResolutionPreset.low,
-        enableAudio: false,
-        imageFormatGroup: ImageFormatGroup.yuv420,
+      lease = CameraControllerLease.tryAcquire(
+        () => CameraController(
+          rear.first,
+          ResolutionPreset.low,
+          enableAudio: false,
+          imageFormatGroup: ImageFormatGroup.yuv420,
+        ),
       );
-      _camera = controller;
-      await controller.initialize().timeout(const Duration(seconds: 8));
+      if (lease == null) return DeviceProbe(camera, thermal);
+      _camera = lease;
+      final controller = lease.controller;
+      await controller.initialize().timeout(
+        CameraControllerLease.initializeTimeout,
+      );
       if (generation != _generation) return DeviceProbe(camera, thermal);
       final guard = FrameQualityGuard(weatherGate: WeatherGate());
       var frames = 0;
       var darkFrames = 0;
-      DateTime? first;
-      DateTime? last;
+      final elapsed = Stopwatch()..start();
+      int? firstUs;
+      int? lastUs;
       var frozen = false;
       var obstructed = false;
       await controller
           .startImageStream((image) {
-            if (generation != _generation || image.planes.isEmpty) return;
-            final at = DateTime.now();
-            first ??= at;
-            last = at;
-            frames++;
-            final plane = image.planes.first;
-            Uint8List bytes = plane.bytes;
-            var stride = plane.bytesPerRow;
-            if (image.format.group == ImageFormatGroup.bgra8888) {
-              bytes = Uint8List(image.width * image.height);
-              for (var y = 0; y < image.height; y++) {
-                for (var x = 0; x < image.width; x++) {
-                  final offset = y * stride + x * 4;
-                  if (offset + 2 >= plane.bytes.length) return;
-                  bytes[y * image.width + x] =
-                      (plane.bytes[offset] +
-                          plane.bytes[offset + 1] +
-                          plane.bytes[offset + 2]) ~/
-                      3;
-                }
-              }
-              stride = image.width;
-            } else if (image.format.group != ImageFormatGroup.yuv420) {
-              // Unknown layouts are not interpretable evidence.
+            if (generation != _generation) return;
+            try {
+              Yuv420Frame(image);
+            } on FormatException {
               frames = 0;
+              firstUs = lastUs = null;
               return;
             }
+            final atUs = elapsed.elapsedMicroseconds;
+            final at = DateTime.now();
+            firstUs ??= atUs;
+            lastUs = atUs;
+            frames++;
+            final plane = image.planes.first;
             final report = guard.evaluate(
-              yPlane: bytes,
-              bytesPerRow: stride,
+              yPlane: plane.bytes,
+              bytesPerRow: plane.bytesPerRow,
               width: image.width,
               height: image.height,
               now: at,
@@ -298,16 +300,16 @@ class NativeOnboardingGateway implements OnboardingGateway {
             );
             if (dark) darkFrames++;
           })
-          .timeout(const Duration(seconds: 5));
+          .timeout(CameraControllerLease.streamTimeout);
       await Future<void>.delayed(const Duration(seconds: 4));
       final end = DateTime.now();
       final fresh =
           generation == _generation &&
           frames >= 10 &&
-          first != null &&
-          last != null &&
-          last!.difference(first!) >= const Duration(seconds: 2) &&
-          end.difference(last!) < const Duration(milliseconds: 600);
+          firstUs != null &&
+          lastUs != null &&
+          lastUs! - firstUs! >= 2000000 &&
+          elapsed.elapsedMicroseconds - lastUs! < 600000;
       camera = ProbeResult(
         fresh && !frozen && !obstructed && darkFrames == 0
             ? ProbeStatus.available
@@ -327,12 +329,15 @@ class NativeOnboardingGateway implements OnboardingGateway {
       );
     } finally {
       monitor.dispose();
-      if (identical(_camera, controller)) _camera = null;
-      if (controller != null) {
-        try {
-          await controller.dispose();
-        } catch (_) {
-          /* already stopped */
+      if (lease != null) {
+        final released = await lease.release();
+        if (identical(_camera, lease)) _camera = null;
+        if (!released || generation != _generation) {
+          camera = ProbeResult(
+            ProbeStatus.unavailable,
+            'cameraUnavailable',
+            DateTime.now(),
+          );
         }
       }
     }
@@ -395,13 +400,7 @@ class NativeOnboardingGateway implements OnboardingGateway {
     final sensor = _sensor;
     _sensor = null;
     await sensor?.cancel();
-    if (camera != null) {
-      try {
-        await camera.dispose();
-      } catch (_) {
-        /* cancelled probe */
-      }
-    }
+    await camera?.release();
     try {
       await _tts.stop();
     } catch (_) {

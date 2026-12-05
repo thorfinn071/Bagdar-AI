@@ -1,20 +1,199 @@
-import 'package:flutter_test/flutter_test.dart';
+import 'package:bagdar/camera/sos_ui_state.dart';
 import 'package:bagdar/models/strings.dart';
 import 'package:bagdar/services/sos_service.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+// ignore: depend_on_referenced_packages
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 class RefusingContactStore extends InMemorySharedPreferencesStore {
   RefusingContactStore() : super.empty();
   @override
-  Future<bool> setValue(String valueType, String key, Object value) async => false;
+  Future<bool> setValue(String valueType, String key, Object value) async =>
+      false;
+}
+
+class _UnavailableLocation extends GeolocatorPlatform {
+  @override
+  Future<Position> getCurrentPosition({
+    LocationSettings? locationSettings,
+  }) async => throw StateError('No test location');
+
+  @override
+  Future<Position?> getLastKnownPosition({
+    bool forceLocationManager = false,
+  }) async => null;
+}
+
+class _SosLauncher extends UrlLauncherPlatform {
+  final opened = <Uri>[];
+  bool smsOpens = true;
+
+  @override
+  Null get linkDelegate => null;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    final uri = Uri.parse(url);
+    opened.add(uri);
+    return switch (uri.scheme) {
+      'sms' => smsOpens,
+      'tel' => true,
+      _ => throw StateError('Unexpected SOS URI scheme: ${uri.scheme}'),
+    };
+  }
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     AppStrings.setLanguage(AppLanguage.ru);
+  });
+
+  group('SosService delivery', () {
+    const contact = '5550100';
+    const sms = MethodChannel('bagdar/sms');
+    const permissions = MethodChannel(
+      'flutter.baseflow.com/permissions/methods',
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    late _SosLauncher launcher;
+    late SosService service;
+    late List<String> nativeTargets;
+    late bool smsPermissionGranted;
+    late Object nativeReply;
+
+    setUp(() async {
+      final previousLauncher = UrlLauncherPlatform.instance;
+      final previousLocation = GeolocatorPlatform.instance;
+      launcher = _SosLauncher();
+      UrlLauncherPlatform.instance = launcher;
+      GeolocatorPlatform.instance = _UnavailableLocation();
+      nativeTargets = [];
+      smsPermissionGranted = true;
+      nativeReply = 'rejected';
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(sms, null);
+        messenger.setMockMethodCallHandler(permissions, null);
+        UrlLauncherPlatform.instance = previousLauncher;
+        GeolocatorPlatform.instance = previousLocation;
+      });
+      messenger.setMockMethodCallHandler(sms, (call) async {
+        if (call.method != 'sendSms') {
+          throw StateError('Unexpected SMS call: ${call.method}');
+        }
+        nativeTargets.add(call.arguments['phoneNumber'] as String);
+        return nativeReply;
+      });
+      messenger.setMockMethodCallHandler(permissions, (call) async {
+        final status = smsPermissionGranted
+            ? PermissionStatus.granted.index
+            : PermissionStatus.denied.index;
+        return switch (call.method) {
+          'checkPermissionStatus' => status,
+          'requestPermissions' => {Permission.sms.value: status},
+          _ => throw StateError('Unexpected permission call: ${call.method}'),
+        };
+      });
+      service = SosService();
+      expect(await service.setContact(contact), isTrue);
+    });
+
+    test(
+      'native rejection opens one SMS draft and prompts manual sending',
+      () async {
+        final result = await service.sendSos();
+
+        expect(result, SosResult.composerOpened);
+        expect(nativeTargets, [contact]);
+        final draft = launcher.opened.single;
+        expect(draft.scheme, 'sms');
+        expect(draft.path, contact);
+        expect(draft.queryParameters['body'], contains(S.get('sos_message')));
+        expect(SosUiState.result(result).messageKey, 'sos_composer_opened');
+        expect(
+          S.get(SosUiState.result(result).messageKey),
+          'Открыт черновик SMS. Нажмите «Отправить».',
+        );
+        expect(
+          SosUiState.result(result, afterFall: true).messageKey,
+          'sos_composer_opened',
+        );
+      },
+    );
+
+    test(
+      'denied SMS permission opens a draft without invoking native send',
+      () async {
+        smsPermissionGranted = false;
+
+        expect(await service.sendSos(), SosResult.composerOpened);
+        expect(nativeTargets, isEmpty);
+        expect(launcher.opened.single.scheme, 'sms');
+      },
+    );
+
+    test('native acceptance does not open a second SMS draft', () async {
+      nativeReply = 'accepted';
+
+      expect(await service.sendSos(), SosResult.sentWithoutLocation);
+      expect(nativeTargets, [contact]);
+      expect(launcher.opened, isEmpty);
+    });
+
+    test(
+      'an incomplete native outcome makes one attempt and reports uncertainty',
+      () async {
+        nativeReply = 'unconfirmed';
+
+        final result = await service.sendSos();
+
+        expect(result, SosResult.sendUnconfirmed);
+        expect(nativeTargets, [contact]);
+        expect(launcher.opened, isEmpty);
+        expect(SosUiState.result(result).messageKey, 'sos_send_unconfirmed');
+      },
+    );
+
+    test(
+      'when SMS apps cannot open, the dialer requires a manual call',
+      () async {
+        launcher.smsOpens = false;
+
+        final result = await service.sendSos(retries: 0);
+
+        expect(result, SosResult.dialerOpened);
+        expect(nativeTargets, [contact, SosService.emergencyFallbackNumber]);
+        expect(launcher.opened.map((uri) => uri.scheme), ['sms', 'sms', 'tel']);
+        expect(launcher.opened.last.path, contact);
+        expect(SosUiState.result(result).messageKey, 'sos_dialer_opened');
+      },
+    );
+
+    testWidgets('a follow-up fall stops retrying after one draft opens', (
+      tester,
+    ) async {
+      service.queueFollowUpFall();
+      await tester.pump(SosService.kFollowUpDelay);
+      await tester.pump(const Duration(seconds: 10));
+
+      expect(nativeTargets, [contact]);
+      final draft = launcher.opened.single;
+      expect(draft.scheme, 'sms');
+      expect(
+        draft.queryParameters['body'],
+        startsWith(S.get('sos_user_fallen_again')),
+      );
+      expect(service.hasQueuedFollowUp, isFalse);
+    });
   });
 
   group('SosService helpers', () {

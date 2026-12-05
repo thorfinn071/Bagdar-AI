@@ -58,6 +58,7 @@ class SafetyFeedbackRuntime {
   int _deliveryGeneration = 0;
   String? _dispatchingActionId;
   Future<void>? _interruption;
+  void Function(FeedbackCommand)? onDispatch;
 
   SafetyFeedbackRuntime({
     required this.arbiter,
@@ -226,13 +227,25 @@ class SafetyFeedbackRuntime {
     if (!_owns(command, generation)) return;
 
     var delivered = false;
+    bool? speechCompleted;
     try {
+      if (!command.isExpiredAt(_clock()) && onDispatch != null) {
+        try {
+          onDispatch?.call(command);
+        } catch (error) {
+          debugPrint('Safety feedback observer failed: $error');
+        }
+      }
       final result = await dispatcher.dispatch(
         command,
         output: output,
         now: _clock(),
         clock: _clock,
         isCurrent: () => _owns(command, generation),
+        onSpeechStarted: () {
+          arbiter.noteSpeechStarted(command.actionId);
+          command.onSpeechStarted?.call();
+        },
       );
       if (!_owns(command, generation)) return;
       delivered = !result.dropped;
@@ -247,7 +260,7 @@ class SafetyFeedbackRuntime {
         command,
         result.reason,
       );
-      if (delivered) await output.awaitCompletion(command);
+      speechCompleted = await result.speechCompletion;
     } catch (error) {
       if (_owns(command, generation)) {
         _record(
@@ -267,7 +280,11 @@ class SafetyFeedbackRuntime {
       now,
       FeedbackDeliveryEventType.completed,
       command,
-      delivered ? 'output_complete' : 'delivery_failed_complete',
+      !delivered
+          ? 'delivery_failed_complete'
+          : speechCompleted == false
+          ? 'speech_ended_early'
+          : 'output_complete',
     );
     final next = arbiter.completeCurrent(
       actionId: command.actionId,

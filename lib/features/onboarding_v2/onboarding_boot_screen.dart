@@ -60,9 +60,7 @@ class _OnboardingBootScreenState extends State<OnboardingBootScreen> {
       ++_generation; // Late completion must leave the recovery screen visible.
       setState(() => _failure = OnboardingText.bootTimeout);
     });
-    final source = _pending ??= Future.sync(
-      widget.load ?? loadOnboardingV2Entry,
-    );
+    final source = _pending ??= Future.sync(widget.load ?? loadBagdarEntry);
     unawaited(
       source.then(
         (factory) {

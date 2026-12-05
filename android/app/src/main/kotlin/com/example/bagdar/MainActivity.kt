@@ -315,6 +315,14 @@ class MainActivity : FlutterActivity() {
                         result.error("MEMINFO_FAILED", e.message, null)
                     }
                 }
+                "getAppVersion" -> {
+                    try {
+                        val info = packageManager.getPackageInfo(packageName, 0)
+                        result.success("${info.versionName}+${info.longVersionCode}")
+                    } catch (e: Exception) {
+                        result.error("APP_VERSION_UNAVAILABLE", e.message, null)
+                    }
+                }
                 "getDeviceInfo" -> {
                     result.success(
                         mapOf(
@@ -373,43 +381,65 @@ class MainActivity : FlutterActivity() {
                     try {
                         val smsManager = SmsManager.getDefault()
                         val parts = smsManager.divideMessage(message)
-                        val sentAction = "com.example.bagdar.SMS_SENT_${System.nanoTime()}"
-                        val done = BooleanArray(1)
-
-                        val receiver = object : BroadcastReceiver() {
+                        if (parts.isEmpty()) {
+                            result.success(SmsSendStatus.REJECTED.channelValue)
+                            return@setMethodCallHandler
+                        }
+                        val sentAction = "$packageName.SMS_SENT_${System.nanoTime()}"
+                        val partExtra = "part_index"
+                        val confirmation = SmsPartConfirmation(parts.size)
+                        val sentIntents = ArrayList<PendingIntent>(parts.size)
+                        val context = applicationContext
+                        var receiverRegistered = false
+                        lateinit var timeout: Runnable
+                        lateinit var receiver: BroadcastReceiver
+                        fun reply(status: SmsSendStatus) {
+                            mainHandler.removeCallbacks(timeout)
+                            if (receiverRegistered) {
+                                receiverRegistered = false
+                                runCatching { context.unregisterReceiver(receiver) }
+                            }
+                            sentIntents.forEach { it.cancel() }
+                            result.success(status.channelValue)
+                        }
+                        receiver = object : BroadcastReceiver() {
                             override fun onReceive(ctx: Context, intent: Intent) {
-                                if (done[0]) return
-                                done[0] = true
-                                try { this@MainActivity.unregisterReceiver(this) } catch (_: Exception) {}
-                                result.success(resultCode == Activity.RESULT_OK)
+                                if (intent.action != sentAction) return
+                                confirmation.record(
+                                    intent.getIntExtra(partExtra, -1), resultCode == Activity.RESULT_OK,
+                                )?.let(::reply)
                             }
                         }
-
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            registerReceiver(receiver, IntentFilter(sentAction), Context.RECEIVER_NOT_EXPORTED)
-                        } else {
-                            @Suppress("UnspecifiedRegisterReceiverFlag")
-                            registerReceiver(receiver, IntentFilter(sentAction))
+                        fun finish(status: SmsSendStatus) {
+                            confirmation.finish(status)?.let(::reply)
                         }
+                        timeout = Runnable { finish(SmsSendStatus.UNCONFIRMED) }
 
-                        mainHandler.postDelayed({
-                            if (!done[0]) {
-                                done[0] = true
-                                try { unregisterReceiver(receiver) } catch (_: Exception) {}
-                                result.success(false)
+                        var sendInvoked = false
+                        try {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                context.registerReceiver(receiver, IntentFilter(sentAction), Context.RECEIVER_NOT_EXPORTED)
+                            } else {
+                                @Suppress("UnspecifiedRegisterReceiverFlag")
+                                context.registerReceiver(receiver, IntentFilter(sentAction))
                             }
-                        }, 10_000L)
-
-                        val flags = PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
-                        val sentPi = PendingIntent.getBroadcast(this, 0, Intent(sentAction), flags)
-
-                        if (parts.size > 1) {
-                            val sentIntents = ArrayList<PendingIntent?>(parts.size)
-                            repeat(parts.size - 1) { sentIntents.add(null) }
-                            sentIntents.add(sentPi)
-                            smsManager.sendMultipartTextMessage(phoneNumber, null, parts, sentIntents, null)
-                        } else {
-                            smsManager.sendTextMessage(phoneNumber, null, message, sentPi, null)
+                            receiverRegistered = true
+                            val flags = PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+                            parts.indices.forEach { index ->
+                                val intent = Intent(sentAction).setPackage(packageName).putExtra(partExtra, index)
+                                sentIntents.add(PendingIntent.getBroadcast(context, index, intent, flags))
+                            }
+                            mainHandler.postDelayed(timeout, 10_000L)
+                            sendInvoked = true
+                            if (parts.size > 1) {
+                                smsManager.sendMultipartTextMessage(phoneNumber, null, parts, sentIntents, null)
+                            } else {
+                                smsManager.sendTextMessage(phoneNumber, null, message, sentIntents.single(), null)
+                            }
+                        } catch (e: Exception) {
+                            val rejected = !sendInvoked || e is SecurityException ||
+                                e is IllegalArgumentException || e is UnsupportedOperationException
+                            finish(if (rejected) SmsSendStatus.REJECTED else SmsSendStatus.UNCONFIRMED)
                         }
                     } catch (e: SecurityException) {
                         result.error("SMS_PERMISSION_DENIED", e.message, null)

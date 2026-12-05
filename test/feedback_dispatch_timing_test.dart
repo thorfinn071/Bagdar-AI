@@ -1,5 +1,6 @@
 import 'package:bagdar/core/core_health_coordinator.dart';
 import 'package:bagdar/core/performance/feedback_delivery_performance.dart';
+import 'package:bagdar/models/speech_job.dart';
 import 'package:bagdar/safety/alerts/feedback_command.dart';
 import 'package:bagdar/safety/alerts/feedback_dispatcher.dart';
 import 'package:bagdar/safety/alerts/haptic_policy.dart';
@@ -23,13 +24,18 @@ class _Output implements FeedbackOutputPort {
         hasAmplitudeControl: false,
       );
   @override
-  Future<bool> speak(FeedbackCommand command) async {
+  SpeechPlayback speak(FeedbackCommand command) {
     speechReply();
-    return true;
+    return SpeechPlayback()
+      ..markStarted()
+      ..finish(playedToEnd: true);
   }
 
   @override
-  Future<bool> vibrate(HapticCue cue) async => hapticReply;
+  Future<bool> vibrate(
+    HapticCue cue, {
+    required bool Function() isCurrent,
+  }) async => hapticReply;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

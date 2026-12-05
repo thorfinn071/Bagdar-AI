@@ -1,4 +1,5 @@
 import 'package:bagdar/core/core_health_coordinator.dart';
+import 'package:bagdar/models/speech_job.dart';
 import 'package:bagdar/models/strings.dart';
 import 'package:bagdar/safety/alerts/feedback_command.dart';
 import 'package:bagdar/safety/alerts/feedback_dispatcher.dart';
@@ -75,28 +76,33 @@ class _FakeOutput implements FeedbackOutputPort {
       );
 
   @override
-  Future<bool> speak(FeedbackCommand command) async {
+  SpeechPlayback speak(FeedbackCommand command) {
     speechCalls++;
-    return ttsAvailable;
+    final playback = SpeechPlayback();
+    if (ttsAvailable) playback.markStarted();
+    return playback..finish(playedToEnd: ttsAvailable);
   }
 
   @override
-  Future<bool> playEarcon(FeedbackEarcon earcon) async {
+  Future<bool> playEarcon(
+    FeedbackEarcon earcon, {
+    required bool Function() isCurrent,
+  }) async {
     earconCalls++;
     return earconAvailable;
   }
 
   @override
-  Future<bool> vibrate(HapticCue cue) async {
+  Future<bool> vibrate(
+    HapticCue cue, {
+    required bool Function() isCurrent,
+  }) async {
     hapticCalls++;
     return hapticAvailable;
   }
 
   @override
   Future<void> interruptCurrent() async {}
-
-  @override
-  Future<void> awaitCompletion(FeedbackCommand command) async {}
 }
 
 void main() {

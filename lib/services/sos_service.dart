@@ -16,11 +16,8 @@ enum SosResult {
 
   sentFallback,
 
-  /// Native SMS channel returned false (OS rejected or timed out after 10 s);
-  /// the sms:// URI fallback was launched but actual delivery is unconfirmed.
-  pendingEnqueued,
-
   sentWithoutLocation,
+  sendUnconfirmed,
 
   noContact,
 
@@ -30,9 +27,7 @@ enum SosResult {
 
   error,
 
-  /// SMS composer app was opened via [sms:] URI but the message has NOT been
-  /// sent yet — the user must tap the Send button manually. Do NOT treat
-  /// this as a successful delivery and do NOT start the detector lockout.
+  /// The SMS app opened a draft for the user to send.
   composerOpened,
 
   /// Phone dialer was opened via [tel:] URI but the call has NOT been placed
@@ -40,6 +35,8 @@ enum SosResult {
   /// this as a successful delivery and do NOT start the detector lockout.
   dialerOpened,
 }
+
+enum _NativeSmsStatus { accepted, rejected, unconfirmed }
 
 class SosService {
   static const String _prefsKey = 'vg_sos_contact';
@@ -188,11 +185,11 @@ class SosService {
         final target = attemptTargets[i];
         final isFallback = i > 0 || !hasUserContact;
         last = await _tryDeliver(target, message, isFallback: isFallback);
-        // E-2: also exit the retry loop when the composer was opened —
-        // opening it again would only spawn duplicate SMS-composer windows.
-        if (last == SosResult.composerOpened) return last;
-        // E-1: native SMS unconfirmed; sms:// fallback was launched.
-        if (last == SosResult.pendingEnqueued) return last;
+        // The recipient and message are already in the open draft.
+        if (last == SosResult.composerOpened ||
+            last == SosResult.sendUnconfirmed) {
+          return last;
+        }
         if (last == SosResult.sent || last == SosResult.sentFallback) {
           final gpsMissing = position == null;
           if (gpsMissing) return SosResult.sentWithoutLocation;
@@ -227,13 +224,15 @@ class SosService {
   }) async {
     if (simulationBuild) return SosResult.launchFailed;
     try {
-      final directSent = await _sendSmsDirect(target, message);
-      if (directSent) {
-        debugPrint(
-          'SosService: delivered to $target via native SMS'
-          '${isFallback ? " (fallback)" : ""}',
-        );
-        return isFallback ? SosResult.sentFallback : SosResult.sent;
+      switch (await _sendSmsDirect(target, message)) {
+        case _NativeSmsStatus.accepted:
+          return isFallback ? SosResult.sentFallback : SosResult.sent;
+        case _NativeSmsStatus.unconfirmed:
+          // Some parts may already be in flight. Let the user verify the
+          // attempt before starting another send.
+          return SosResult.sendUnconfirmed;
+        case _NativeSmsStatus.rejected:
+          break;
       }
       final launched = await launchUrl(
         buildSmsUri(target, message),
@@ -243,14 +242,8 @@ class SosService {
         debugPrint('SosService: launchUrl failed for $target');
         return SosResult.launchFailed;
       }
-      // E-1/E-2: native SMS unconfirmed; sms:// URI opened as fallback.
-      // Return pendingEnqueued so callers announce "SOS queued" instead
-      // of falsely saying "SOS sent" and starting the detector lockout.
-      debugPrint(
-        'SosService: sms:// URI fallback opened for $target'
-        ' (native SMS unconfirmed)',
-      );
-      return SosResult.pendingEnqueued;
+      debugPrint('SosService: SMS draft opened for manual sending');
+      return SosResult.composerOpened;
     } catch (e) {
       debugPrint('SosService: delivery error to $target: $e');
       return SosResult.error;
@@ -400,10 +393,11 @@ class SosService {
     return trimmed.startsWith('+') ? '+$digits' : digits;
   }
 
-  Future<bool> _sendSmsDirect(String contact, String message) async {
-    if (!_isAndroid) {
-      return false;
-    }
+  Future<_NativeSmsStatus> _sendSmsDirect(
+    String contact,
+    String message,
+  ) async {
+    if (!_isAndroid) return _NativeSmsStatus.rejected;
 
     try {
       final currentStatus = await Permission.sms.status;
@@ -411,25 +405,38 @@ class SosService {
           currentStatus.isGranted || (await Permission.sms.request()).isGranted;
       if (!granted) {
         debugPrint('SosService: SMS permission denied');
-        return false;
+        return _NativeSmsStatus.rejected;
       }
+    } catch (e) {
+      debugPrint('SosService: SMS permission unavailable: $e');
+      return _NativeSmsStatus.rejected;
+    }
 
-      final sent = await _smsChannel.invokeMethod<bool>('sendSms', {
-        'phoneNumber': _normalizePhoneNumber(contact),
-        'message': message,
-      });
-      if (sent == true) {
-        debugPrint('SosService: sendSms completed via native channel');
-        return true;
-      }
-      debugPrint('SosService: native sendSms returned false');
-      return false;
+    try {
+      final reply = await _smsChannel
+          .invokeMethod<Object>('sendSms', {
+            'phoneNumber': _normalizePhoneNumber(contact),
+            'message': message,
+          })
+          .timeout(const Duration(seconds: 12));
+      return switch (reply) {
+        'accepted' || true => _NativeSmsStatus.accepted,
+        'rejected' || false => _NativeSmsStatus.rejected,
+        _ => _NativeSmsStatus.unconfirmed,
+      };
+    } on MissingPluginException {
+      return _NativeSmsStatus.rejected;
     } on PlatformException catch (e) {
       debugPrint('SosService: native sendSms failed: ${e.code} ${e.message}');
-      return false;
+      return switch (e.code) {
+        'SMS_PERMISSION_DENIED' ||
+        'INVALID_ARGUMENT' ||
+        'SMS_FAILED' => _NativeSmsStatus.rejected,
+        _ => _NativeSmsStatus.unconfirmed,
+      };
     } catch (e) {
       debugPrint('SosService: native sendSms error: $e');
-      return false;
+      return _NativeSmsStatus.unconfirmed;
     }
   }
 
@@ -492,7 +499,8 @@ class SosService {
         );
         if (result == SosResult.sent ||
             result == SosResult.sentFallback ||
-            result == SosResult.composerOpened) {
+            result == SosResult.composerOpened ||
+            result == SosResult.sendUnconfirmed) {
           return;
         }
       } catch (e) {

@@ -1216,7 +1216,12 @@ class AlertManager {
     );
 
     final sorted = List<Track>.from(tracks)
-      ..sort((a, b) => score(b).compareTo(score(a)));
+      ..sort((a, b) {
+        final aCritical = a.dist == 'very close';
+        final bCritical = b.dist == 'very close';
+        if (aCritical != bCritical) return aCritical ? -1 : 1;
+        return score(b).compareTo(score(a));
+      });
 
     final top = sorted.first;
     final topPos = posFromCx(

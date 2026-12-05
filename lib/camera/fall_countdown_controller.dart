@@ -6,6 +6,8 @@ import 'package:sensors_plus/sensors_plus.dart';
 
 import '../models/speech_job.dart';
 import '../models/strings.dart';
+import '../safety/alerts/feedback_command.dart';
+import '../safety/planning/safety_action.dart';
 import '../services/fall_detector.dart' show FallClass, MotionState;
 import '../services/field_logger.dart';
 import '../services/haptic_service.dart';
@@ -14,8 +16,7 @@ import '../services/tts_service.dart';
 import '../services/voice_command_service.dart';
 import 'sos_ui_state.dart';
 
-typedef FallSafetyFeedback =
-    void Function(String speechKey, String replaceKey, DateTime now);
+typedef FallSafetyFeedback = void Function(FeedbackCommand command);
 
 class FallCountdownController extends ChangeNotifier {
   /// Stable TTS replacement identity for one active fall countdown.
@@ -28,6 +29,7 @@ class FallCountdownController extends ChangeNotifier {
   final TtsService tts;
   final SosService sos;
   final VoiceCommandService voice;
+
   /// Release ordinary input before the emergency listener starts. This never
   /// holds up countdown output, corroboration sensors or SOS delivery.
   final Future<bool> Function()? prepareVoiceInput;
@@ -70,6 +72,9 @@ class FallCountdownController extends ChangeNotifier {
   int _secondsLeft = 0;
   Duration _currentDuration = kInitialDuration;
   bool _active = false;
+  int _countdownGeneration = 0;
+  int? _lastAnnouncedSecond;
+  int _sosAttempt = 0;
   bool _cancelListenerActive = false;
   int _voiceGeneration = 0;
   bool _voicePreparing = false;
@@ -103,6 +108,69 @@ class FallCountdownController extends ChangeNotifier {
   int get secondsLeft => _secondsLeft;
   bool get active => _active;
 
+  bool Function() _duringCountdown([bool Function()? stillRelevant]) {
+    final generation = _countdownGeneration;
+    return () =>
+        !_disposed &&
+        _active &&
+        _countdownGeneration == generation &&
+        (stillRelevant?.call() ?? true);
+  }
+
+  void _announce(
+    String speechKey, {
+    String? replaceKey,
+    int? seconds,
+    bool alertCue = false,
+    bool barge = false,
+    double urgency = 1,
+    SpeechPriority legacyPriority = SpeechPriority.critical,
+    bool Function()? isRelevant,
+  }) {
+    final text = seconds == null
+        ? null
+        : '${S.get(speechKey)} $seconds ${S.get('sos_fall_seconds')}';
+    final submit = onSafetyFeedback;
+    if (submit == null) {
+      tts.say(
+        text ?? S.get(speechKey),
+        legacyPriority,
+        barge: barge,
+        trackId: seconds == null ? null : _fallCountdownSpeechTrackId,
+      );
+      return;
+    }
+
+    final now = DateTime.now();
+    final identity = 'emergency:${replaceKey ?? speechKey}';
+    submit(
+      FeedbackCommand(
+        actionId: '$identity:${now.microsecondsSinceEpoch}',
+        sceneRevision: -1,
+        speechKey: speechKey,
+        localizedText: text,
+        earcon: alertCue ? FeedbackEarcon.stop : FeedbackEarcon.none,
+        hapticPattern: alertCue
+            ? FeedbackHapticPattern.immediateStop
+            : legacyPriority == SpeechPriority.critical
+            ? FeedbackHapticPattern.confirmation
+            : FeedbackHapticPattern.none,
+        priority: SafetyPriority.p0Emergency,
+        source: FeedbackCommandSource.emergency,
+        actionKind: alertCue ? SafetyActionKind.stopNow : null,
+        direction: null,
+        urgency: urgency,
+        canInterrupt: legacyPriority == SpeechPriority.critical,
+        replaceKey: identity,
+        createdAt: now,
+        expiresAt: now.add(Duration(seconds: seconds == null ? 5 : 1)),
+        ruleId: 'EMERGENCY-P0',
+        hazardIds: [identity],
+        isRelevant: isRelevant,
+      ),
+    );
+  }
+
   SosUiState get uiState => _active
       ? SosUiState.countdown(
           _secondsLeft,
@@ -128,14 +196,20 @@ class FallCountdownController extends ChangeNotifier {
     Duration duration = kInitialDuration,
   }) {
     _active = true;
+    _countdownGeneration++;
+    _lastAnnouncedSecond = null;
     _deliveryState = const SosUiState.idle();
     _currentDuration = duration;
     _secondsLeft = secondsLeft;
   }
 
   void start({FallClass fallClass = FallClass.tumble}) {
-    if (_active || _deliveryState.phase == SosUiPhase.sending || _disposed) return;
+    if (_active || _deliveryState.phase == SosUiPhase.sending || _disposed) {
+      return;
+    }
     _active = true;
+    _countdownGeneration++;
+    _lastAnnouncedSecond = null;
     _deliveryState = const SosUiState.idle();
     _lastCancelTapAt = null;
     _cancelConfirmTimer?.cancel();
@@ -152,20 +226,22 @@ class FallCountdownController extends ChangeNotifier {
     final detectedKey = fallClass == FallClass.collapse
         ? 'sos_fall_classb_detected'
         : 'sos_fall_detected';
-    final now = DateTime.now();
-    final safetyFeedback = onSafetyFeedback;
-    if (safetyFeedback != null) {
-      safetyFeedback(detectedKey, 'fall_detected', now);
-    } else {
-      tts.say(
-        S.get(detectedKey),
-        SpeechPriority.critical,
-        pan: 0.0,
-        barge: true,
-      );
+    _announce(
+      detectedKey,
+      replaceKey: 'fall_detected',
+      alertCue: true,
+      barge: true,
+      isRelevant: _duringCountdown(),
+    );
+    if (onSafetyFeedback == null) {
       HapticService.vibrate([0, 300, 200, 300, 200, 300]);
     }
-    tts.say(S.get('sos_fall_cancel_hint'), SpeechPriority.warning, pan: 0.0);
+    _announce(
+      'sos_fall_cancel_hint',
+      urgency: 0.25,
+      legacyPriority: SpeechPriority.warning,
+      isRelevant: _duringCountdown(),
+    );
 
     _startFallCancelListener();
     _startCorroborationSensor();
@@ -181,6 +257,7 @@ class FallCountdownController extends ChangeNotifier {
     _timer?.cancel();
     _active = false;
     _deliveryState = const SosUiState.cancelled();
+    final generation = _countdownGeneration;
     _secondsLeft = 0;
     _stopFallCancelListener();
     _stopCorroborationSensor();
@@ -188,7 +265,13 @@ class FallCountdownController extends ChangeNotifier {
     _lastCancelTapAt = null;
     _cancelConfirmTimer?.cancel();
     _cancelConfirmTimer = null;
-    tts.say(S.get('sos_fall_cancelled'), SpeechPriority.critical, pan: 0.0);
+    _announce(
+      'sos_fall_cancelled',
+      isRelevant: () =>
+          !_disposed &&
+          _countdownGeneration == generation &&
+          _deliveryState.phase == SosUiPhase.cancelled,
+    );
     HapticService.vibrate([0, 100]);
     onCancelled?.call();
     notifyListeners();
@@ -211,11 +294,10 @@ class FallCountdownController extends ChangeNotifier {
     // First tap — arm the confirmation window instead of cancelling
     // immediately, so a single accidental tap cannot abort a real SOS.
     _lastCancelTapAt = now;
-    tts.say(
-      S.get('sos_cancel_confirm'),
-      SpeechPriority.critical,
-      pan: 0.0,
+    _announce(
+      'sos_cancel_confirm',
       barge: true,
+      isRelevant: _duringCountdown(() => _lastCancelTapAt == now),
     );
     _cancelConfirmTimer?.cancel();
     _cancelConfirmTimer = Timer(kCancelConfirmWindow, () {
@@ -231,11 +313,10 @@ class FallCountdownController extends ChangeNotifier {
     final now = DateTime.now();
     if (!_voiceConfirmPending) {
       _voiceConfirmPending = true;
-      tts.say(
-        S.get('sos_fall_voice_confirm_prompt'),
-        SpeechPriority.critical,
-        pan: 0.0,
+      _announce(
+        'sos_fall_voice_confirm_prompt',
         barge: true,
+        isRelevant: _duringCountdown(() => _voiceConfirmPending),
       );
       _voiceConfirmTimeout?.cancel();
       _voiceConfirmTimeout = Timer(kVoiceConfirmWindow, () {
@@ -251,11 +332,10 @@ class FallCountdownController extends ChangeNotifier {
         _lastDeliberateTapAt != null &&
         now.difference(_lastDeliberateTapAt!) <= kCorroborationWindow;
     if (!touchOk && !tapOk) {
-      tts.say(
-        S.get('sos_fall_voice_cancel_rejected'),
-        SpeechPriority.critical,
-        pan: 0.0,
+      _announce(
+        'sos_fall_voice_cancel_rejected',
         barge: true,
+        isRelevant: _duringCountdown(),
       );
       _resetVoiceConfirm();
       return;
@@ -293,15 +373,14 @@ class FallCountdownController extends ChangeNotifier {
     }
 
     if (_secondsLeft == 10 || _secondsLeft == 5 || _secondsLeft <= 3) {
-      // Promoted to critical + barge so the current countdown state survives
-      // hazard preemption. All ticks share a replacement identity: a newer
-      // second replaces an older one instead of accumulating stale speech.
-      tts.say(
-        '${S.get('sos_fall_countdown')} $_secondsLeft ${S.get('sos_fall_seconds')}',
-        _active ? SpeechPriority.critical : SpeechPriority.warning,
-        pan: 0.0,
-        trackId: _active ? _fallCountdownSpeechTrackId : null,
-        barge: _active,
+      final seconds = _secondsLeft;
+      _lastAnnouncedSecond = seconds;
+      _announce(
+        'sos_fall_countdown',
+        seconds: seconds,
+        urgency: 0.8,
+        barge: true,
+        isRelevant: _duringCountdown(() => _lastAnnouncedSecond == seconds),
       );
       if (_secondsLeft == 10 || _secondsLeft == 5) {
         _restartFallCancelListener();
@@ -316,11 +395,10 @@ class FallCountdownController extends ChangeNotifier {
   void _triggerDazedCheck() {
     _dazedCheckPending = true;
     HapticService.vibrate([0, 600, 200, 600, 200, 600]);
-    tts.say(
-      S.get('sos_fall_are_you_ok'),
-      SpeechPriority.critical,
-      pan: 0.0,
+    _announce(
+      'sos_fall_are_you_ok',
       barge: true,
+      isRelevant: _duringCountdown(() => _dazedCheckPending),
     );
     _restartFallCancelListener();
   }
@@ -378,23 +456,27 @@ class FallCountdownController extends ChangeNotifier {
 
   Future<SosResult?> _sendFallSos({bool afterFall = true}) async {
     if (_disposed || _deliveryState.phase == SosUiPhase.sending) return null;
+    final attempt = ++_sosAttempt;
     _deliveryState = const SosUiState.sending();
     _lastCancelTapAt = null;
     _cancelConfirmTimer?.cancel();
     _cancelConfirmTimer = null;
     notifyListeners();
+    bool isSending() =>
+        !_disposed &&
+        _sosAttempt == attempt &&
+        _deliveryState.phase == SosUiPhase.sending;
     final hasContact = (sos.contactNumber ?? '').isNotEmpty;
     if (!hasContact) {
-      tts.say(S.get('sos_112_fallback'), SpeechPriority.critical, pan: 0.0);
+      _announce('sos_112_fallback', isRelevant: isSending);
     }
-    final sendingAt = DateTime.now();
-    final safetyFeedback = onSafetyFeedback;
     final replaceKey = afterFall ? 'fall_sos_delivery' : 'manual_sos_delivery';
-    if (safetyFeedback != null) {
-      safetyFeedback('sos_sending', replaceKey, sendingAt);
-    } else {
-      tts.say(S.get('sos_sending'), SpeechPriority.critical, pan: 0.0);
-    }
+    _announce(
+      'sos_sending',
+      replaceKey: replaceKey,
+      alertCue: true,
+      isRelevant: isSending,
+    );
     SosResult result;
     try {
       result = await sos.sendSos();
@@ -418,13 +500,15 @@ class FallCountdownController extends ChangeNotifier {
         result == SosResult.dialerOpened) {
       HapticService.vibrate(const [0, 200, 100, 200]);
     }
-    final resultKey = resultState.messageKey;
-    final resultAt = DateTime.now();
-    if (safetyFeedback != null) {
-      safetyFeedback(resultKey, replaceKey, resultAt);
-    } else {
-      tts.say(S.get(resultKey), SpeechPriority.critical, pan: 0.0);
-    }
+    _announce(
+      resultState.messageKey,
+      replaceKey: replaceKey,
+      alertCue: true,
+      isRelevant: () =>
+          !_disposed &&
+          _sosAttempt == attempt &&
+          identical(_deliveryState, resultState),
+    );
     return result;
   }
 

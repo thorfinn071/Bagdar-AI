@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import '../camera/camera_resolution_trial.dart';
 import '../camera/camera_session.dart';
 import '../core/core_feature_policy.dart';
 import '../core/simulation_build.dart';
@@ -183,7 +184,10 @@ class CameraViewModel extends ChangeNotifier {
     feedbackOutput = BagdarFeedbackOutput(tts: tts, earcon: earcon);
     safetyFeedback = SafetyFeedbackRuntime(
       arbiter: alertMgr.spatialArbiter,
-      dispatcher: FeedbackDispatcher(healthCoordinator: health),
+      dispatcher: FeedbackDispatcher(
+        healthCoordinator: health,
+        logCommands: CameraResolutionTrial.current != null,
+      ),
       output: feedbackOutput,
     );
     spatialSafety = ConfidenceAuthoritySpatialRuntime(
@@ -590,6 +594,7 @@ class CameraViewModel extends ChangeNotifier {
     bool recovered = false,
     double urgency = 0.7,
     bool Function()? isRelevant,
+    void Function()? onSpeechStarted,
   }) {
     assert(!(critical && recovered));
     safetyFeedback.submitCommand(
@@ -625,41 +630,13 @@ class CameraViewModel extends ChangeNotifier {
         createdAt: now,
         expiresAt: now.add(const Duration(seconds: 3)),
         isRelevant: isRelevant,
+        onSpeechStarted: onSpeechStarted,
         ruleId: critical
             ? 'CAMERA-P0-UNAVAILABLE'
             : recovered
             ? 'CAMERA-P3-RECOVERED'
             : 'CAMERA-P2-DEGRADED',
         hazardIds: <String>['camera:$replaceKey'],
-      ),
-      now: now,
-    );
-  }
-
-  void submitEmergencySafety({
-    required String speechKey,
-    required String replaceKey,
-    required DateTime now,
-    double urgency = 1,
-  }) {
-    safetyFeedback.submitCommand(
-      FeedbackCommand(
-        actionId: 'emergency-${now.microsecondsSinceEpoch}-$replaceKey',
-        sceneRevision: -1,
-        speechKey: speechKey,
-        earcon: FeedbackEarcon.stop,
-        hapticPattern: FeedbackHapticPattern.immediateStop,
-        priority: SafetyPriority.p0Emergency,
-        source: FeedbackCommandSource.emergency,
-        actionKind: SafetyActionKind.stopNow,
-        direction: null,
-        urgency: urgency.clamp(0.0, 1.0),
-        canInterrupt: true,
-        replaceKey: 'emergency:$replaceKey',
-        createdAt: now,
-        expiresAt: now.add(const Duration(seconds: 5)),
-        ruleId: 'EMERGENCY-P0',
-        hazardIds: <String>['emergency:$replaceKey'],
       ),
       now: now,
     );

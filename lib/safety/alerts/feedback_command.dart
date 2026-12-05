@@ -24,6 +24,7 @@ class FeedbackCommand {
   final String actionId;
   final int sceneRevision;
   final String speechKey;
+  final String? localizedText;
   final FeedbackEarcon earcon;
   final FeedbackHapticPattern hapticPattern;
   final SafetyPriority priority;
@@ -39,11 +40,13 @@ class FeedbackCommand {
   final List<String> hazardIds;
   final double pan;
   final bool Function()? isRelevant;
+  final void Function()? onSpeechStarted;
 
   FeedbackCommand({
     required this.actionId,
     required this.sceneRevision,
     required this.speechKey,
+    this.localizedText,
     required this.earcon,
     required this.hapticPattern,
     required this.priority,
@@ -59,6 +62,7 @@ class FeedbackCommand {
     required List<String> hazardIds,
     this.pan = 0,
     this.isRelevant,
+    this.onSpeechStarted,
   }) : assert(actionId != ''),
        assert(speechKey != ''),
        assert(replaceKey != ''),
@@ -74,7 +78,8 @@ class FeedbackCommand {
   bool hasSameResponseAs(FeedbackCommand other) =>
       actionKind == other.actionKind &&
       direction == other.direction &&
-      speechKey == other.speechKey;
+      speechKey == other.speechKey &&
+      localizedText == other.localizedText;
 
   bool isMeaningfulEscalationOver(
     FeedbackCommand other, {
@@ -88,6 +93,7 @@ class FeedbackCommand {
     String? actionId,
     int? sceneRevision,
     String? speechKey,
+    String? localizedText,
     FeedbackEarcon? earcon,
     FeedbackHapticPattern? hapticPattern,
     SafetyPriority? priority,
@@ -106,6 +112,7 @@ class FeedbackCommand {
     actionId: actionId ?? this.actionId,
     sceneRevision: sceneRevision ?? this.sceneRevision,
     speechKey: speechKey ?? this.speechKey,
+    localizedText: localizedText ?? this.localizedText,
     earcon: earcon ?? this.earcon,
     hapticPattern: hapticPattern ?? this.hapticPattern,
     priority: priority ?? this.priority,
@@ -121,6 +128,7 @@ class FeedbackCommand {
     hazardIds: hazardIds ?? this.hazardIds,
     pan: pan ?? this.pan,
     isRelevant: isRelevant,
+    onSpeechStarted: onSpeechStarted,
   );
 
   FeedbackCommand mergeHazards(FeedbackCommand other) {

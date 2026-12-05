@@ -20,7 +20,7 @@ void main() {
         );
       };
 
-      // Every launch enters v2. Runtime services start only after admission.
+      // Camera runtime services start only after inspection admission.
       // Paint an accessible shell before awaiting preferences or device probes.
       runApp(const BagdarApp(home: OnboardingBootScreen()));
     },

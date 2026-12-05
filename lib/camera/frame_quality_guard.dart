@@ -133,7 +133,9 @@ class FrameQualityGuard {
   bool _dropletWarned = false;
   bool _smearWarned = false;
 
-  int? _lastImageHash;
+  Uint8List? _lastLuma;
+  int _lastLumaWidth = 0;
+  int _lastLumaHeight = 0;
   late DateTime _lastImageChangeAt;
   bool _cameraFrozenWarned = false;
 
@@ -326,7 +328,12 @@ class FrameQualityGuard {
     required List<FrameQualityEvent> events,
   }) {
     final bytes = yPlane;
-    if (bytes.length < 10) return;
+    if (width <= 0 ||
+        height <= 0 ||
+        bytesPerRow < width ||
+        bytes.length < (height - 1) * bytesPerRow + width) {
+      return;
+    }
 
     final w = width;
     final h = height;
@@ -335,7 +342,6 @@ class FrameQualityGuard {
     final gridCellW = w ~/ kDropletGridSize;
     final gridCellH = h ~/ kDropletGridSize;
     int dirtyRegions = 0;
-    final dirtyMask = List<bool>.filled(kDropletGridCount, false);
 
     for (int gy = 0; gy < kDropletGridSize; gy++) {
       for (int gx = 0; gx < kDropletGridSize; gx++) {
@@ -365,7 +371,6 @@ class FrameQualityGuard {
         }
         if (_dropletLowVarStreak[gi] >= kDropletMinStreak) {
           dirtyRegions++;
-          dirtyMask[gi] = true;
         }
       }
     }
@@ -386,32 +391,55 @@ class FrameQualityGuard {
       _smearWarned = false;
     }
 
-    int hash = 0;
-    final stride = bytes.length ~/ 10;
-    for (int i = 0; i < 10; i++) {
-      final byteIdx = i * stride;
-      if (_dropletSuspected) {
-        final px = (byteIdx % rowStride).clamp(0, w - 1);
-        final py = (byteIdx ~/ rowStride).clamp(0, h - 1);
-        final gx = (px ~/ gridCellW).clamp(0, kDropletGridSize - 1);
-        final gy = (py ~/ gridCellH).clamp(0, kDropletGridSize - 1);
-        if (dirtyMask[gy * kDropletGridSize + gx]) continue;
-      }
-      hash = (hash * 31) + bytes[byteIdx];
-    }
-
-    if (hash != _lastImageHash) {
-      _lastImageHash = hash;
+    if (_rememberChangedLuma(bytes, w, h, rowStride)) {
       _lastImageChangeAt = now;
-      if (_cameraFrozenWarned) {
-        _cameraFrozenWarned = false;
-      }
-    } else {
-      if (now.difference(_lastImageChangeAt) > _frozenThreshold &&
-          !_cameraFrozenWarned) {
-        _cameraFrozenWarned = true;
-        events.add(const FrameQualityEvent.frozen());
+      _cameraFrozenWarned = false;
+    } else if (now.difference(_lastImageChangeAt) > _frozenThreshold &&
+        !_cameraFrozenWarned) {
+      _cameraFrozenWarned = true;
+      events.add(const FrameQualityEvent.frozen());
+    }
+  }
+
+  /// Keep a packed snapshot because a producer may reuse the input buffer.
+  /// Padding may vary even while every visible pixel is repeated.
+  bool _rememberChangedLuma(
+    Uint8List bytes,
+    int width,
+    int height,
+    int stride,
+  ) {
+    var changed = _lastLumaWidth != width || _lastLumaHeight != height;
+    if (changed) {
+      _lastLumaWidth = width;
+      _lastLumaHeight = height;
+      _lastLuma = Uint8List(width * height);
+    }
+    final previous = _lastLuma!;
+    for (var row = 0; row < height && !changed; row++) {
+      final currentOffset = row * stride;
+      final previousOffset = row * width;
+      for (var col = 0; col < width; col++) {
+        if (bytes[currentOffset + col] != previous[previousOffset + col]) {
+          changed = true;
+          break;
+        }
       }
     }
+    if (changed) {
+      if (stride == width) {
+        previous.setRange(0, previous.length, bytes);
+      } else {
+        for (var row = 0; row < height; row++) {
+          previous.setRange(
+            row * width,
+            (row + 1) * width,
+            bytes,
+            row * stride,
+          );
+        }
+      }
+    }
+    return changed;
   }
 }

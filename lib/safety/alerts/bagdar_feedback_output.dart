@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import '../../models/speech_job.dart';
 import '../../models/strings.dart';
 import '../../services/earcon_service.dart';
 import '../../services/haptic_service.dart';
@@ -11,6 +14,9 @@ class BagdarFeedbackOutput implements FeedbackOutputPort {
   final TtsService tts;
   final EarconService earcon;
   HapticDeviceCapabilities _hapticCapabilities;
+  final _earconChannel = _FeedbackChannel();
+  final _hapticChannel = _FeedbackChannel();
+  SpeechPlayback? _speech;
 
   BagdarFeedbackOutput({
     required this.tts,
@@ -48,31 +54,78 @@ class BagdarFeedbackOutput implements FeedbackOutputPort {
   bool get earconAvailable => earcon.isReady && earcon.isEnabled;
 
   @override
-  Future<bool> speak(FeedbackCommand command) async =>
-      tts.submitFeedbackCommand(
+  SpeechPlayback speak(FeedbackCommand command) =>
+      _speech = tts.playFeedbackCommand(
         command,
-        localizedText: AppStrings.get(command.speechKey),
+        localizedText:
+            command.localizedText ?? AppStrings.get(command.speechKey),
       );
 
   @override
-  Future<bool> playEarcon(FeedbackEarcon feedback) =>
-      earcon.playFeedback(feedback);
+  Future<bool> playEarcon(
+    FeedbackEarcon feedback, {
+    required bool Function() isCurrent,
+  }) => _earconChannel.play(() => earcon.playFeedback(feedback), isCurrent);
 
   @override
-  Future<bool> vibrate(HapticCue cue) => HapticService.emitSafetyCue(cue);
+  Future<bool> vibrate(HapticCue cue, {required bool Function() isCurrent}) =>
+      _hapticChannel.play(() => HapticService.emitSafetyCue(cue), isCurrent);
 
   @override
   Future<void> interruptCurrent() async {
-    await Future.wait<void>([
-      tts.stop(),
-      earcon.stopAll(),
-      HapticService.cancel(),
-    ]);
+    _speech?.cancel();
+    _speech = null;
+    _earconChannel.interrupt(earcon.stopAll);
+    _hapticChannel.interrupt(HapticService.cancel);
+  }
+}
+
+/// Owns the actual platform reply, even if the caller stops waiting for it.
+/// A late stop must settle before a newer cue uses the same channel.
+class _FeedbackChannel {
+  static const _replyTimeout = Duration(milliseconds: 250);
+
+  Future<bool>? _request;
+  Future<void>? _stop;
+  int _generation = 0;
+  bool _needsStop = false;
+
+  Future<bool> play(
+    Future<bool> Function() send,
+    bool Function() isCurrent,
+  ) async {
+    final generation = _generation;
+    final stop = _stop;
+    if (stop != null) {
+      final stopped = await stop
+          .then((_) => true)
+          .timeout(_replyTimeout, onTimeout: () => false);
+      if (!stopped) return false;
+    }
+    if (_generation != generation || _request != null || !isCurrent()) {
+      return false;
+    }
+    _needsStop = true;
+    final request = Future<bool>.sync(send).onError((_, _) => false);
+    _request = request;
+    unawaited(request.whenComplete(() => _request = null));
+    return request.timeout(_replyTimeout, onTimeout: () => false);
   }
 
-  @override
-  Future<void> awaitCompletion(FeedbackCommand command) async {
-    if (!ttsAvailable) return;
-    await tts.awaitCurrentSpeech();
+  void interrupt(Future<void> Function() stop) {
+    _generation++;
+    if (_stop != null || !_needsStop) return;
+    _needsStop = false;
+    final priorRequest = _request;
+    _stop = () async {
+      await priorRequest;
+      try {
+        await stop();
+      } catch (_) {
+        // The platform has settled; a later cue can try this channel again.
+      } finally {
+        _stop = null;
+      }
+    }();
   }
 }

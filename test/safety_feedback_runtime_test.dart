@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:bagdar/camera/alert_manager.dart';
 import 'package:bagdar/camera/inspection_system_status.dart';
+import 'package:bagdar/camera/inspection_observation_warnings.dart';
 import 'package:bagdar/core/core_health_coordinator.dart';
+import 'package:bagdar/core/performance/observation_freshness.dart';
 import 'package:bagdar/models/app_mode.dart';
 import 'package:bagdar/models/speech_job.dart';
 import 'package:bagdar/models/strings.dart';
@@ -38,49 +40,64 @@ class _ControlledOutput implements FeedbackOutputPort {
   final List<String> speechKeys = <String>[];
   final List<FeedbackEarcon> earcons = <FeedbackEarcon>[];
   final List<HapticCue> haptics = <HapticCue>[];
-  final Map<String, Completer<void>> completions = <String, Completer<void>>{};
+  final Map<String, SpeechPlayback> playbacks = <String, SpeechPlayback>{};
   final Map<String, Completer<bool>> speechReplies =
       <String, Completer<bool>>{};
   Completer<void>? interruption;
   int interrupts = 0;
 
   @override
-  Future<bool> speak(FeedbackCommand command) async {
+  SpeechPlayback speak(FeedbackCommand command) {
     spoken.add(command.actionId);
     speechKeys.add(command.speechKey);
-    completions.putIfAbsent(command.actionId, Completer<void>.new);
-    return speechReplies[command.actionId]?.future ?? true;
+    final playback = SpeechPlayback();
+    playbacks[command.actionId] = playback;
+    final reply = speechReplies[command.actionId];
+    if (reply == null) {
+      playback.markStarted();
+    } else {
+      unawaited(
+        reply.future.then((started) {
+          if (started) {
+            playback.markStarted();
+          } else {
+            playback.finish();
+          }
+        }),
+      );
+    }
+    return playback;
   }
 
   @override
-  Future<bool> playEarcon(FeedbackEarcon earcon) async {
+  Future<bool> playEarcon(
+    FeedbackEarcon earcon, {
+    required bool Function() isCurrent,
+  }) async {
     earcons.add(earcon);
     return true;
   }
 
   @override
-  Future<bool> vibrate(HapticCue cue) async {
+  Future<bool> vibrate(
+    HapticCue cue, {
+    required bool Function() isCurrent,
+  }) async {
     haptics.add(cue);
     return true;
-  }
-
-  @override
-  Future<void> awaitCompletion(FeedbackCommand command) async {
-    await completions.putIfAbsent(command.actionId, Completer<void>.new).future;
   }
 
   @override
   Future<void> interruptCurrent() async {
     interrupts++;
     await interruption?.future;
-    for (final completer in completions.values) {
-      if (!completer.isCompleted) completer.complete();
+    for (final playback in playbacks.values) {
+      playback.finish();
     }
   }
 
   void complete(String actionId) {
-    final completer = completions[actionId];
-    if (completer != null && !completer.isCompleted) completer.complete();
+    playbacks[actionId]?.finish(playedToEnd: true);
   }
 }
 
@@ -97,6 +114,7 @@ FeedbackCommand _command(
   Duration ttl = const Duration(seconds: 5),
   String speechKey = 'generic_obstacle_ahead',
   bool Function()? isRelevant,
+  void Function()? onSpeechStarted,
 }) => FeedbackCommand(
   actionId: id,
   sceneRevision: -1,
@@ -119,6 +137,7 @@ FeedbackCommand _command(
   ruleId: 'TEST-${priority.name}',
   hazardIds: <String>[key],
   isRelevant: isRelevant,
+  onSpeechStarted: onSpeechStarted,
 );
 
 Future<void> _settle() => Future<void>.delayed(Duration.zero);
@@ -134,6 +153,66 @@ SafetyFeedbackRuntime _runtimeFor(
 );
 
 void main() {
+  test(
+    'a camera warning with no output is spoken once after recovery',
+    () async {
+      var elapsedUs = 0;
+      DateTime clock() => DateTime.fromMicrosecondsSinceEpoch(elapsedUs);
+      final observations = ObservationFreshness(() => elapsedUs)
+        ..beginSession(1);
+      observations.configure(
+        ObservationSource.rgb,
+        freshness: const Duration(seconds: 2),
+        missingAfter: const Duration(seconds: 2),
+        unavailableReason: 'test_camera_unavailable',
+      );
+      final warnings = InspectionObservationWarnings(observations);
+      final output = _ControlledOutput()
+        ..ttsAvailable = false
+        ..hapticAvailable = false
+        ..earconAvailable = false;
+      final runtime = _runtimeFor(output, clock);
+      var started = 0;
+
+      void publish() => warnings.publish((key, current, speechStarted) {
+        final now = clock();
+        runtime.submitCommand(
+          _command(
+            now,
+            id: 'camera-$elapsedUs',
+            key: key,
+            speechKey: key,
+            source: FeedbackCommandSource.cameraHealth,
+            priority: SafetyPriority.p2Degraded,
+            isRelevant: current,
+            onSpeechStarted: () {
+              started++;
+              speechStarted();
+            },
+          ),
+          now: now,
+        );
+      }, speechAvailable: output.ttsAvailable);
+      publish();
+      elapsedUs = 750000;
+      publish();
+      await _settle();
+      expect(runtime.traces.last.reason, 'delivery_failed_complete');
+      expect(started, 0);
+      output.ttsAvailable = true;
+      elapsedUs = 32000000;
+      publish();
+      await _settle();
+      expect(output.speechKeys, ['observation_camera_unavailable']);
+      expect(started, 1);
+      output.complete('camera-$elapsedUs');
+      await _settle();
+      elapsedUs = 64000000;
+      publish();
+      expect(output.speechKeys, hasLength(1));
+    },
+  );
+
   test(
     '16 verified P0 outranks observation status and recovery drops the waiting message',
     () async {
@@ -321,6 +400,54 @@ void main() {
     expect(runtime.arbiter.active?.actionId, 'depth-stop');
   });
 
+  test(
+    'fall announcement interrupts a maximum-urgency obstacle alert',
+    () async {
+      final now = DateTime.utc(2026, 11, 17);
+      final output = _ControlledOutput();
+      final runtime = _runtimeFor(output, () => now);
+
+      runtime.submitCommand(
+        _command(
+          now,
+          id: 'obstacle',
+          key: 'object:7',
+          source: FeedbackCommandSource.objectHazard,
+          priority: SafetyPriority.p0Emergency,
+          kind: SafetyActionKind.stopNow,
+          urgency: 1,
+        ),
+        now: now,
+      );
+      await _settle();
+      expect(output.spoken, ['obstacle']);
+
+      final event = runtime.submitCommand(
+        _command(
+          now,
+          id: 'fall',
+          key: 'emergency:fall_detected',
+          source: FeedbackCommandSource.emergency,
+          priority: SafetyPriority.p0Emergency,
+          kind: SafetyActionKind.stopNow,
+          urgency: 1,
+          speechKey: 'sos_fall_detected',
+        ),
+        now: now,
+      );
+      await _settle();
+
+      expect(event.interruptCurrent, isTrue);
+      expect(output.interrupts, 1);
+      expect(output.spoken, ['obstacle', 'fall']);
+      expect(runtime.arbiter.pending.single.actionId, 'obstacle');
+
+      output.complete('fall');
+      await _settle();
+      expect(output.spoken, ['obstacle', 'fall', 'obstacle']);
+    },
+  );
+
   test('completion promotes exactly one pending independent P0', () async {
     final now = DateTime.now();
     final output = _ControlledOutput();
@@ -486,7 +613,7 @@ void main() {
   );
 
   test(
-    'late speech reply from a reset session cannot start other channels',
+    'late speech reply from a reset session cannot repeat other channels',
     () async {
       final now = DateTime.utc(2026, 11, 17);
       final reply = Completer<bool>();
@@ -504,12 +631,14 @@ void main() {
       );
       await _settle();
       expect(output.spoken, ['old-stop']);
+      expect(output.haptics, hasLength(1));
+      expect(output.earcons, [FeedbackEarcon.stop]);
       await runtime.resetSession(now: now);
       reply.complete(true);
       await _settle();
 
-      expect(output.haptics, isEmpty);
-      expect(output.earcons, isEmpty);
+      expect(output.haptics, hasLength(1));
+      expect(output.earcons, [FeedbackEarcon.stop]);
       expect(runtime.arbiter.active, isNull);
     },
   );
@@ -631,6 +760,60 @@ void main() {
       earcon: EarconService(),
       spatialArbiter: runtime.arbiter,
     )..attachSafetyFeedback(runtime);
+
+    test(
+      'confirmed identical cross-source cues merge and distinct depth cues survive',
+      () async {
+        var now = DateTime.utc(2026, 11, 17);
+        final output = _ControlledOutput();
+        final runtime = _runtimeFor(output, () => now);
+        final manager = managerFor(runtime);
+        manager.submitFilteredObjectAlert(
+          const AlertCandidate(
+            text: 'STOP',
+            priority: SpeechPriority.critical,
+            pan: 0.0,
+            category: AlertCategory.obstacleClose,
+            urgency: 1,
+            trackId: 31,
+          ),
+          now: now,
+        );
+        await _settle();
+        now = now.add(const Duration(milliseconds: 100));
+
+        void depth(String speechKey) => manager.handleDepthHazard(
+          text: speechKey,
+          speechKey: speechKey,
+          priority: SpeechPriority.critical,
+          pan: 0.0,
+          category: AlertCategory.obstacleClose,
+          now: now,
+        );
+
+        depth('generic_obstacle_stop');
+        expect(runtime.arbiter.pending, isEmpty);
+        expect(
+          runtime.arbiter.traces.last.reason,
+          'independent_p0_same_response_covered',
+        );
+        expect(
+          runtime.arbiter.active?.hazardIds,
+          containsAll(['object:31', 'depth:generic_obstacle_stop:ahead']),
+        );
+
+        depth('hazard_near_field');
+        expect(runtime.arbiter.pending.single.speechKey, 'hazard_near_field');
+        output.complete(output.spoken.single);
+        await _settle();
+        expect(output.speechKeys, [
+          'generic_obstacle_stop',
+          'hazard_near_field',
+        ]);
+        output.complete(output.spoken.last);
+        await _settle();
+      },
+    );
 
     test(
       'different depth hazards bypass the shared category cooldown',

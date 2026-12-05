@@ -3,22 +3,27 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../core/build_profile.dart';
+import '../core/simulation_build.dart';
 import '../models/strings.dart';
 import 'settings_service.dart';
 
 class FieldLogger {
   FieldLogger._();
   static final FieldLogger instance = FieldLogger._();
+  static const _deviceInfo = MethodChannel('bagdar/device_info');
 
-  bool _active = false;
   IOSink? _sink;
   String? _sessionPath;
   int _eventCount = 0;
+  int _sessionSequence = 0;
   final Stopwatch _sessionSw = Stopwatch();
+  Future<void> _sessionOperation = Future<void>.value();
 
-  bool get active => _active;
+  bool get active => _sink != null;
   String? get sessionPath => _sessionPath;
   int get eventCount => _eventCount;
 
@@ -27,43 +32,58 @@ class FieldLogger {
     int? androidSdk,
     String? depthTier,
     int? batteryPct,
-  }) async {
-    if (_active) return;
+  }) => _sessionOperation = _sessionOperation.then((_) async {
+    if (active) return;
     try {
       final dir = await getApplicationDocumentsDirectory();
       final logDir = Directory('${dir.path}/bagdar_field_logs');
-      if (!logDir.existsSync()) {
-        logDir.createSync(recursive: true);
-      }
-      final ts = DateTime.now()
-          .toIso8601String()
-          .replaceAll(':', '-')
-          .substring(0, 19);
-      final file = File('${logDir.path}/session_$ts.jsonl');
-      _sink = file.openWrite(mode: FileMode.append);
+      await logDir.create(recursive: true);
+      final buildVersion = await _installedBuildVersion();
+      final guideDog = Settings.instance.guideDogMode;
+      final timestamp = DateTime.now().toUtc().microsecondsSinceEpoch;
+      final sessionId = '$timestamp-$pid-${++_sessionSequence}';
+      final file = File('${logDir.path}/session_$sessionId.jsonl');
+      await file.create(exclusive: true);
+      _sink = file.openWrite();
       _sessionPath = file.path;
       _eventCount = 0;
       _sessionSw
         ..reset()
         ..start();
-      _active = true;
 
       log('session_start', {
+        'sessionId': sessionId,
         'device': deviceModel ?? 'unknown',
         'android': androidSdk ?? 0,
         'depthTier': depthTier ?? 'unknown',
         'language': AppStrings.current.name,
-        'guideDog': Settings.instance.guideDogMode,
+        'guideDog': guideDog,
         'batteryPct': batteryPct ?? -1,
-        'buildVersion': '1.0.0+1',
+        'buildVersion': buildVersion,
+        'buildProfile': simulationBuild
+            ? 'simulation'
+            : BuildProfile.current.name,
       });
     } catch (e) {
       debugPrint('FieldLogger: failed to start session: $e');
     }
+  });
+
+  Future<String> _installedBuildVersion() async {
+    if (!Platform.isAndroid) return 'unknown';
+    try {
+      return await _deviceInfo
+              .invokeMethod<String>('getAppVersion')
+              .timeout(const Duration(seconds: 2)) ??
+          'unknown';
+    } catch (_) {
+      return 'unknown';
+    }
   }
 
   void log(String event, [Map<String, dynamic>? data]) {
-    if (!_active || _sink == null) return;
+    final sink = _sink;
+    if (sink == null) return;
     final entry = <String, dynamic>{
       'ts': DateTime.now().millisecondsSinceEpoch,
       'elapsed': _sessionSw.elapsedMilliseconds,
@@ -71,7 +91,7 @@ class FieldLogger {
     };
     if (data != null) entry['data'] = data;
     try {
-      _sink!.writeln(jsonEncode(entry));
+      sink.writeln(jsonEncode(entry));
       _eventCount++;
     } catch (_) {}
   }
@@ -361,20 +381,28 @@ class FieldLogger {
     log('context_mode', {'mode': mode, if (from != null) 'from': from});
   }
 
-  Future<void> stopSession() async {
-    if (!_active) return;
-    _sessionSw.stop();
-    log('session_end', {
-      'totalEvents': _eventCount,
-      'durationSec': _sessionSw.elapsedMilliseconds ~/ 1000,
-    });
-    _active = false;
-    await _sink?.flush();
-    await _sink?.close();
-    _sink = null;
-    debugPrint(
-      'FieldLogger: session saved to $_sessionPath '
-      '($_eventCount events, ${_sessionSw.elapsedMilliseconds ~/ 1000}s)',
-    );
-  }
+  Future<void> stopSession() =>
+      _sessionOperation = _sessionOperation.then((_) async {
+        final sink = _sink;
+        if (sink == null) return;
+        _sessionSw.stop();
+        log('session_end', {
+          'totalEvents': _eventCount,
+          'durationSec': _sessionSw.elapsedMilliseconds ~/ 1000,
+        });
+        _sink = null;
+        try {
+          try {
+            await sink.flush();
+          } finally {
+            await sink.close();
+          }
+          debugPrint(
+            'FieldLogger: session saved to $_sessionPath '
+            '($_eventCount events, ${_sessionSw.elapsedMilliseconds ~/ 1000}s)',
+          );
+        } catch (e) {
+          debugPrint('FieldLogger: failed to finish session: $e');
+        }
+      });
 }

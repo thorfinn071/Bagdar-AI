@@ -54,6 +54,7 @@ class AlertArbiter {
 
   FeedbackCommand? _active;
   String? _acceptedOutputActionId;
+  String? _startedSpeechActionId;
   FeedbackCommand? _lastCritical;
   final List<FeedbackCommand> _pending = <FeedbackCommand>[];
   final List<AlertArbiterTrace> _traces = <AlertArbiterTrace>[];
@@ -81,6 +82,7 @@ class AlertArbiter {
   void reset() {
     _active = null;
     _acceptedOutputActionId = null;
+    _startedSpeechActionId = null;
     _lastCritical = null;
     _pending.clear();
     _traces.clear();
@@ -196,6 +198,7 @@ class AlertArbiter {
         prior != null &&
         priorAt != null &&
         now.difference(priorAt) < repeatCooldown &&
+        _priorityRank(command) <= _priorityRank(prior) &&
         !command.isMeaningfulEscalationOver(prior)) {
       return _eventForCommand(
         type: AlertArbiterEventType.suppressed,
@@ -247,13 +250,16 @@ class AlertArbiter {
     FeedbackCommand incoming,
     DateTime now,
   ) {
-    final escalated = incoming.isMeaningfulEscalationOver(current);
+    final priorityOrder = _priorityRank(
+      incoming,
+    ).compareTo(_priorityRank(current));
+    final escalated =
+        priorityOrder > 0 || incoming.isMeaningfulEscalationOver(current);
     final lastAcceptedAt = _lastAcceptedAt[incoming.replaceKey];
     final repeatDue =
         lastAcceptedAt != null &&
         now.difference(lastAcceptedAt) >= repeatCooldown;
-    if (incoming.priority.index < current.priority.index ||
-        (!escalated && !repeatDue)) {
+    if (priorityOrder < 0 || (!escalated && !repeatDue)) {
       return _eventForCommand(
         type: AlertArbiterEventType.suppressed,
         command: incoming,
@@ -286,7 +292,11 @@ class AlertArbiter {
     FeedbackCommand incoming,
     DateTime now,
   ) {
-    if (_acceptedOutputActionId == current.actionId &&
+    final priorityOrder = _priorityRank(
+      incoming,
+    ).compareTo(_priorityRank(current));
+    if (priorityOrder == 0 &&
+        _acceptedOutputActionId == current.actionId &&
         current.hasSameResponseAs(incoming) &&
         current.earcon == incoming.earcon &&
         current.hapticPattern == incoming.hapticPattern &&
@@ -305,7 +315,8 @@ class AlertArbiter {
       );
     }
 
-    if (incoming.urgency > current.urgency) {
+    if (priorityOrder > 0 ||
+        (priorityOrder == 0 && incoming.urgency > current.urgency)) {
       _pending.removeWhere(
         (command) => command.replaceKey == incoming.replaceKey,
       );
@@ -326,7 +337,9 @@ class AlertArbiter {
       return _eventForCommand(
         type: AlertArbiterEventType.emitted,
         command: incoming,
-        reason: 'more_urgent_independent_p0_preempts',
+        reason: priorityOrder > 0
+            ? 'emergency_preempts_independent_p0'
+            : 'more_urgent_independent_p0_preempts',
         now: now,
         interruptCurrent: true,
         replacedActionId: current.actionId,
@@ -350,8 +363,12 @@ class AlertArbiter {
     );
     if (replaceIndex >= 0) {
       final replaced = _pending[replaceIndex];
-      if (command.priority.index < replaced.priority.index ||
-          !command.isMeaningfulEscalationOver(replaced)) {
+      final priorityOrder = _priorityRank(
+        command,
+      ).compareTo(_priorityRank(replaced));
+      if (priorityOrder < 0 ||
+          (priorityOrder == 0 &&
+              !command.isMeaningfulEscalationOver(replaced))) {
         return _eventForCommand(
           type: AlertArbiterEventType.suppressed,
           command: command,
@@ -395,6 +412,12 @@ class AlertArbiter {
     if (_active?.actionId == actionId) _acceptedOutputActionId = actionId;
   }
 
+  void noteSpeechStarted(String actionId) {
+    if (_active?.actionId != actionId) return;
+    _acceptedOutputActionId = actionId;
+    _startedSpeechActionId = actionId;
+  }
+
   FeedbackCommand? completeCurrent({
     required String actionId,
     required DateTime now,
@@ -405,6 +428,7 @@ class AlertArbiter {
     if (!delivered) _forgetAcceptance(active);
     _active = null;
     _acceptedOutputActionId = null;
+    _startedSpeechActionId = null;
     purgeExpired(now, promotePending: false);
     if (_pending.isEmpty) return null;
     _active = _pending.removeAt(0);
@@ -419,7 +443,9 @@ class AlertArbiter {
 
   void purgeExpired(DateTime now, {bool promotePending = true}) {
     final active = _active;
-    if (active != null && active.isExpiredAt(now)) {
+    if (active != null &&
+        active.isExpiredAt(now) &&
+        !_hasRelevantEmergencySpeech(active)) {
       _recordCommand(
         now,
         AlertArbiterEventType.dropped,
@@ -431,6 +457,7 @@ class AlertArbiter {
       }
       _active = null;
       _acceptedOutputActionId = null;
+      _startedSpeechActionId = null;
     }
     final expired = _pending
         .where((command) => command.isExpiredAt(now))
@@ -457,6 +484,13 @@ class AlertArbiter {
     }
   }
 
+  // Expiry limits when an emergency phrase may start. After the backend
+  // reports start, it can finish while the countdown or status is relevant.
+  bool _hasRelevantEmergencySpeech(FeedbackCommand active) =>
+      active.source == FeedbackCommandSource.emergency &&
+      _startedSpeechActionId == active.actionId &&
+      (active.isRelevant?.call() ?? true);
+
   void _dropPendingLowerThanP0(DateTime now) {
     final dropped = _pending
         .where((candidate) => candidate.priority != SafetyPriority.p0Emergency)
@@ -480,14 +514,15 @@ class AlertArbiter {
     if (_pending.isEmpty) return false;
 
     var evictionIndex = -1;
+    final incomingRank = _priorityRank(incoming);
     for (var i = _pending.length - 1; i >= 0; i--) {
       final candidate = _pending[i];
-      final lowerPriority = candidate.priority.index < incoming.priority.index;
+      final candidateRank = _priorityRank(candidate);
       final lessUrgentP0 =
+          candidateRank == incomingRank &&
           candidate.priority == SafetyPriority.p0Emergency &&
-          incoming.priority == SafetyPriority.p0Emergency &&
           candidate.urgency < incoming.urgency;
-      if (lowerPriority || lessUrgentP0) {
+      if (candidateRank < incomingRank || lessUrgentP0) {
         evictionIndex = i;
         break;
       }
@@ -523,13 +558,19 @@ class AlertArbiter {
 
   void _sortPending() {
     _pending.sort((a, b) {
-      final byPriority = b.priority.index.compareTo(a.priority.index);
+      final byPriority = _priorityRank(b).compareTo(_priorityRank(a));
       if (byPriority != 0) return byPriority;
       final byUrgency = b.urgency.compareTo(a.urgency);
       if (byUrgency != 0) return byUrgency;
       return a.createdAt.compareTo(b.createdAt);
     });
   }
+
+  // Fall and SOS instructions outrank other P0 cues before urgency is compared.
+  int _priorityRank(FeedbackCommand command) =>
+      command.source == FeedbackCommandSource.emergency
+      ? SafetyPriority.values.length
+      : command.priority.index;
 
   AlertArbiterEvent _eventForCommand({
     required AlertArbiterEventType type,

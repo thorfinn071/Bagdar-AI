@@ -53,7 +53,7 @@ class InspectionUtilityRoutes {
   Future<InspectionUtilityResult<T>> openPage<T>(
     BuildContext context, {
     required WidgetBuilder builder,
-    Future<void> Function()? beforeOpen,
+    Future<bool> Function()? beforeOpen,
   }) => _present<T>(
     context,
     builder: builder,
@@ -77,7 +77,7 @@ class InspectionUtilityRoutes {
     BuildContext context, {
     required WidgetBuilder builder,
     required _Presentation presentation,
-    Future<void> Function()? beforeOpen,
+    Future<bool> Function()? beforeOpen,
     bool child = false,
   }) async {
     if (!context.mounted || !_allowed || _preparing != null) {
@@ -97,11 +97,12 @@ class InspectionUtilityRoutes {
     _preparing = reservation;
     Route<T>? route;
     try {
-      if (!child && releaseVoiceInput != null &&
-          !await releaseVoiceInput!()) {
+      if (!child && releaseVoiceInput != null && !await releaseVoiceInput!()) {
         return const InspectionUtilityResult(interrupted: true);
       }
-      if (beforeOpen != null) await beforeOpen();
+      if (beforeOpen != null && !await beforeOpen()) {
+        return const InspectionUtilityResult(interrupted: true);
+      }
       if (!context.mounted || !_allowed || revision != _revision) {
         return const InspectionUtilityResult(interrupted: true);
       }

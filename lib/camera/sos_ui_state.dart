@@ -52,8 +52,8 @@ class SosUiState {
     SosUiPhase.result => switch (result!) {
       SosResult.sent => afterFall ? 'sos_fall_sent' : 'sos_sent',
       SosResult.sentFallback => 'sos_sent',
-      SosResult.pendingEnqueued => 'sos_queued',
       SosResult.sentWithoutLocation => 'sos_sent_no_location',
+      SosResult.sendUnconfirmed => 'sos_send_unconfirmed',
       SosResult.noContact => 'sos_no_contact',
       SosResult.noLocation => 'sos_no_location',
       SosResult.launchFailed => 'sos_launch_failed',

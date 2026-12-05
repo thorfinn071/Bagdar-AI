@@ -102,9 +102,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'status_no_obstacle': 'Анализ активен',
     'status_analysis_active': 'Анализ активен',
     'spatial_analysis_limited':
-        'Анализ пространства ограничен. Используйте трость.',
-    'spatial_stop_sensing_unavailable':
-        'Стойте. Анализ пространства недоступен.',
+        'Не могу надёжно оценить обстановку. Пользуйтесь тростью.',
+    'spatial_stop_sensing_unavailable': 'Стоп. Не могу оценить обстановку.',
     'core_health_sound_unavailable':
         'Звук недоступен. Предупреждения вибрацией остаются.',
     'core_health_haptic_unavailable':
@@ -140,18 +139,18 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'inspection_state_unsupported': 'недоступно в этом режиме',
     'observation_camera_unavailable': 'Камера недоступна.',
     'observation_camera_image_unavailable':
-        'Нет пригодного изображения с камеры.',
+        'Изображение с камеры не подходит для осмотра.',
     'observation_camera_limited':
-        'Камера получает нечёткое или тёмное изображение.',
-    'observation_objects_unavailable':
-        'Обнаружение объектов временно недоступно.',
-    'observation_objects_limited':
-        'Обнаружение объектов работает с ограничениями.',
-    'observation_depth_unavailable': 'Анализ глубины недоступен.',
-    'observation_depth_limited': 'Анализ глубины работает с ограничениями.',
-    'observation_depth_paused': 'Анализ глубины приостановлен.',
+        'По изображению с камеры трудно оценить обстановку.',
+    'observation_objects_unavailable': 'Сейчас не могу распознавать предметы.',
+    'observation_objects_limited': 'Могу пропустить некоторые предметы.',
+    'observation_depth_unavailable':
+        'Сейчас не могу определить, что ближе, а что дальше.',
+    'observation_depth_limited':
+        'Могу ошибиться в том, что ближе, а что дальше.',
+    'observation_depth_paused': 'Оценка глубины на паузе.',
     'observation_geometry_limited':
-        'Анализ поверхности и препятствий ограничен.',
+        'Могу ошибиться при оценке поверхности и препятствий.',
     'inspection_audio': 'Звук',
     'inspection_haptics': 'Вибрация',
     'inspection_state_unchecked': 'не проверено',
@@ -187,8 +186,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Осматривайтесь стоя на месте. Помощь при ходьбе недоступна',
     'generic_obstacle_ahead': 'Препятствие впереди.',
     'generic_obstacle_stop': 'Стоп. Препятствие впереди.',
-    'generic_obstacle_left': 'Препятствие слева.',
-    'generic_obstacle_right': 'Препятствие справа.',
+    'generic_obstacle_left': 'Слева препятствие.',
+    'generic_obstacle_right': 'Справа препятствие.',
     'generic_obstacle_overhead': 'Стоп. Препятствие на уровне головы.',
     'generic_vehicle_ahead': 'Машина впереди.',
     'generic_vehicle_left': 'Машина слева.',
@@ -472,7 +471,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'waypoint_deleted': 'Место удалено.',
 
     'sos_sent': 'SOS отправлен.',
-    'sos_queued': 'SOS поставлен в очередь, ожидаю подтверждение.',
+    'sos_send_unconfirmed':
+        'Отправку SOS подтвердить не удалось. Проверьте сообщение в приложении SMS.',
     'sos_sent_no_location':
         'SOS отправлен, но местоположение не удалось определить.',
     'sos_indoor_warning': 'Вы в помещении. Координаты могут быть неточными.',
@@ -527,8 +527,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'sos_sending': 'Отправляю SOS...',
     'sos_retry': 'Повторная отправка SOS.',
     'sos_delivered': 'SOS доставлен.',
-    'sos_composer_opened':
-        'Открыто окно сообщения, кнопка «Отправить» — внизу справа.',
+    'sos_composer_opened': 'Открыт черновик SMS. Нажмите «Отправить».',
     'sos_dialer_opened': 'Открыт набиратель, нажмите зелёную кнопку вызова.',
     'sos_planned_destination': 'Направлялся к:',
     'sos_near_wifi': 'Рядом с Wi-Fi:',
@@ -1060,9 +1059,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'status_no_obstacle': 'Талдау белсенді',
     'status_analysis_active': 'Талдау белсенді',
     'spatial_analysis_limited':
-        'Кеңістікті талдау шектеулі. Таяқты пайдаланыңыз.',
-    'spatial_stop_sensing_unavailable':
-        'Тоқтаңыз. Кеңістікті талдау қолжетімсіз.',
+        'Айналаны дұрыс бағалай алмаймын. Таяғыңызды қолданыңыз.',
+    'spatial_stop_sensing_unavailable': 'Тоқтаңыз. Айналаны бағалай алмаймын.',
     'core_health_sound_unavailable':
         'Дыбыс қолжетімсіз. Діріл ескертулері жұмыс істейді.',
     'core_health_haptic_unavailable':
@@ -1098,16 +1096,18 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'inspection_state_unsupported': 'бұл режимде қолжетімсіз',
     'observation_camera_unavailable': 'Камера қолжетімсіз.',
     'observation_camera_image_unavailable':
-        'Камерадан жарамды кескін келмей тұр.',
-    'observation_camera_limited': 'Камера кескіні бұлыңғыр немесе қараңғы.',
-    'observation_objects_unavailable':
-        'Нысандарды анықтау уақытша қолжетімсіз.',
-    'observation_objects_limited': 'Нысандарды анықтау шектеулі.',
-    'observation_depth_unavailable': 'Тереңдікті талдау қолжетімсіз.',
-    'observation_depth_limited': 'Тереңдікті талдау шектеулі.',
-    'observation_depth_paused': 'Тереңдікті талдау уақытша тоқтатылды.',
+        'Камерадағы көрініс шолуға жарамай тұр.',
+    'observation_camera_limited':
+        'Камерадағы көрініс арқылы айналаны бағалау қиын.',
+    'observation_objects_unavailable': 'Қазір заттарды тани алмаймын.',
+    'observation_objects_limited': 'Кей заттарды байқамай қалуым мүмкін.',
+    'observation_depth_unavailable':
+        'Қазір ненің жақын, ненің алыс екенін анықтай алмаймын.',
+    'observation_depth_limited':
+        'Жақын мен алысты ажыратуда қателесуім мүмкін.',
+    'observation_depth_paused': 'Тереңдікті бағалау уақытша тоқтады.',
     'observation_geometry_limited':
-        'Жер бетін және кедергілерді талдау шектеулі.',
+        'Жер бетін және кедергілерді бағалауда қателесуім мүмкін.',
     'inspection_audio': 'Дыбыс',
     'inspection_haptics': 'Діріл',
     'inspection_state_unchecked': 'тексерілмеген',
@@ -1141,10 +1141,10 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Кеңістік өлшемдері тәжірибе үшін алынған. Өту мүмкіндігі расталмаған',
     'inspection_movement_stationary_only':
         'Орныңызда тұрып шолыңыз. Жүру кезіндегі көмек қолжетімсіз',
-    'generic_obstacle_ahead': 'Алда кедергі.',
-    'generic_obstacle_stop': 'Тоқтаңыз. Алда кедергі.',
-    'generic_obstacle_left': 'Солда кедергі.',
-    'generic_obstacle_right': 'Оңда кедергі.',
+    'generic_obstacle_ahead': 'Алда кедергі бар.',
+    'generic_obstacle_stop': 'Тоқтаңыз. Алда кедергі бар.',
+    'generic_obstacle_left': 'Сол жақта кедергі бар.',
+    'generic_obstacle_right': 'Оң жақта кедергі бар.',
     'generic_obstacle_overhead': 'Тоқтаңыз. Бас деңгейінде кедергі.',
     'generic_vehicle_ahead': 'Алда көлік.',
     'generic_vehicle_left': 'Солда көлік.',
@@ -1422,7 +1422,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'waypoint_deleted': 'Орын жойылды.',
 
     'sos_sent': 'SOS жіберілді.',
-    'sos_queued': 'SOS кезекке қойылды, растауды күтемін.',
+    'sos_send_unconfirmed':
+        'SOS хабарламасының жіберілгені расталмады. SMS қолданбасын тексеріңіз.',
     'sos_sent_no_location':
         'SOS жіберілді, бірақ орналасуды анықтау мүмкін болмады.',
     'sos_indoor_warning':
@@ -1463,7 +1464,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'sos_retry': 'SOS қайта жіберу.',
     'sos_delivered': 'SOS жеткізілді.',
     'sos_composer_opened':
-        'Хабар жазу терезесі ашылды, «Жіберу» түймесі — төменгі оң жақта.',
+        'SMS жазу терезесі ашылды. «Жіберу» түймесін басыңыз.',
     'sos_dialer_opened':
         'Теру тақтасы ашылды, жасыл қоңырау шалу түймесін басыңыз.',
     'sos_planned_destination': 'Бара жатқан жер:',
@@ -2016,8 +2017,10 @@ const Map<AppLanguage, Map<String, String>> _ui = {
 
     'status_no_obstacle': 'Analysis active',
     'status_analysis_active': 'Analysis active',
-    'spatial_analysis_limited': 'Spatial analysis is limited. Use your cane.',
-    'spatial_stop_sensing_unavailable': 'Stop. Spatial sensing is unavailable.',
+    'spatial_analysis_limited':
+        'I can’t reliably assess your surroundings. Use your cane.',
+    'spatial_stop_sensing_unavailable':
+        'Stop. I can’t assess your surroundings.',
     'core_health_sound_unavailable':
         'Sound unavailable. Vibration warnings remain active.',
     'core_health_haptic_unavailable':
@@ -2052,16 +2055,17 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'inspection_state_paused': 'paused',
     'inspection_state_unsupported': 'unavailable in this mode',
     'observation_camera_unavailable': 'Camera unavailable.',
-    'observation_camera_image_unavailable': 'No usable camera image.',
-    'observation_camera_limited': 'The camera image is unclear or dark.',
-    'observation_objects_unavailable':
-        'Object detection is temporarily unavailable.',
-    'observation_objects_limited': 'Object detection is limited.',
-    'observation_depth_unavailable': 'Depth analysis is unavailable.',
-    'observation_depth_limited': 'Depth analysis is limited.',
-    'observation_depth_paused': 'Depth analysis is paused.',
-    'observation_geometry_limited':
-        'Surface and obstacle geometry analysis is limited.',
+    'observation_camera_image_unavailable': 'I can’t use the camera image.',
+    'observation_camera_limited':
+        'It’s hard to assess your surroundings from the camera image.',
+    'observation_objects_unavailable': 'I can’t recognize objects right now.',
+    'observation_objects_limited': 'I may miss some objects.',
+    'observation_depth_unavailable':
+        'I can’t tell what’s nearer or farther right now.',
+    'observation_depth_limited':
+        'I may get it wrong when judging what’s nearer or farther.',
+    'observation_depth_paused': 'Depth estimation is paused.',
+    'observation_geometry_limited': 'I may misjudge surfaces or obstacles.',
     'inspection_audio': 'Audio',
     'inspection_haptics': 'Vibration',
     'inspection_state_unchecked': 'not checked',
@@ -2376,7 +2380,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'waypoint_deleted': 'Location deleted.',
 
     'sos_sent': 'SOS sent.',
-    'sos_queued': 'SOS queued, awaiting confirmation.',
+    'sos_send_unconfirmed':
+        'SOS sending was not confirmed. Check your messaging app.',
     'sos_sent_no_location': 'SOS sent, but location could not be determined.',
     'sos_indoor_warning': 'You are indoors. Coordinates may be inaccurate.',
     'sos_no_contact': 'No SOS contact specified. Set it up in settings.',
@@ -2429,8 +2434,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'sos_sending': 'Sending SOS...',
     'sos_retry': 'Retrying SOS.',
     'sos_delivered': 'SOS delivered.',
-    'sos_composer_opened':
-        'Message composer opened. Tap the Send button at the bottom right.',
+    'sos_composer_opened': 'SMS draft opened. Tap Send.',
     'sos_dialer_opened': 'Phone dialer opened. Press the green call button.',
     'sos_planned_destination': 'Heading to:',
     'sos_near_wifi': 'Near Wi-Fi:',

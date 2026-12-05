@@ -4,6 +4,134 @@ import '../models/strings.dart';
 import '../theme/bagdar_theme.dart';
 import '../theme/bagdar_tokens.dart';
 
+/// A scrollable product page that still places its actions near the bottom
+/// when the content fits. Long labels and large type can scroll as one page.
+class BagdarFlow extends StatelessWidget {
+  final ScrollController? controller;
+  final Widget content;
+  final Widget? actions;
+
+  const BagdarFlow({
+    super.key,
+    this.controller,
+    required this.content,
+    this.actions,
+  });
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: LayoutBuilder(
+      builder: (context, bounds) => SingleChildScrollView(
+        controller: controller,
+        padding: const EdgeInsets.all(BagdarSpacing.l),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: (bounds.maxHeight - 2 * BagdarSpacing.l).clamp(
+                0.0,
+                double.infinity,
+              ),
+              maxWidth: BagdarSpacing.contentMaxWidth,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                content,
+                if (actions != null) ...[
+                  const SizedBox(height: BagdarSpacing.xl),
+                  actions!,
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class BagdarMark extends StatelessWidget {
+  final double size;
+  final IconData icon;
+
+  const BagdarMark({
+    super.key,
+    this.size = 48,
+    this.icon = Icons.center_focus_weak_rounded,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = BagdarTheme.colorsOf(context);
+    return ExcludeSemantics(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: colors.surfaceSelected,
+          border: Border.all(color: colors.accentPrimary),
+          borderRadius: BorderRadius.circular(BagdarRadius.card),
+        ),
+        alignment: Alignment.center,
+        child: Icon(icon, size: size * .52, color: colors.accentPrimary),
+      ),
+    );
+  }
+}
+
+class BagdarStatusLine extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String? detail;
+  final Color? color;
+  final bool announce;
+  final bool header;
+
+  const BagdarStatusLine({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.detail,
+    this.color,
+    this.announce = false,
+    this.header = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = BagdarTheme.colorsOf(context);
+    final type = Theme.of(context).textTheme;
+    return Semantics(
+      container: true,
+      liveRegion: announce,
+      header: header,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ExcludeSemantics(
+            child: Icon(icon, color: color ?? colors.accentPrimary),
+          ),
+          const SizedBox(width: BagdarSpacing.m),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: type.titleSmall?.copyWith(color: color)),
+                if (detail != null) ...[
+                  const SizedBox(height: BagdarSpacing.xs),
+                  Text(detail!, style: type.bodyMedium),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Shared readable column. The heading scrolls with the content so large
 /// system text never competes with a fixed-height toolbar.
 class BagdarPage extends StatelessWidget {
