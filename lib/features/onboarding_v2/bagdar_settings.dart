@@ -328,19 +328,31 @@ class _BagdarSettingsState extends State<BagdarSettings>
     runSpacing: BagdarSpacing.xs,
     children: [
       for (final entry in labels.entries)
+        // Read as one radio option of a group ("checked"/"not checked"),
+        // not as an independent button. The chip's own node is hidden so
+        // each option is a single stop.
         Semantics(
-          selected: entry.key == selected,
+          container: true,
+          inMutuallyExclusiveGroup: true,
+          checked: entry.key == selected,
+          enabled: enabled,
+          label: entry.value,
           localeForSubtree: itemLocale?.call(entry.key),
-          child: ChoiceChip(
-            label: Text(entry.value),
-            selected: entry.key == selected,
-            materialTapTargetSize: MaterialTapTargetSize.padded,
-            visualDensity: VisualDensity.standard,
-            onSelected: enabled
-                ? (selected) {
-                    if (selected) unawaited(change(entry.key));
-                  }
-                : null,
+          onTap: enabled && entry.key != selected
+              ? () => unawaited(change(entry.key))
+              : null,
+          child: ExcludeSemantics(
+            child: ChoiceChip(
+              label: Text(entry.value),
+              selected: entry.key == selected,
+              materialTapTargetSize: MaterialTapTargetSize.padded,
+              visualDensity: VisualDensity.standard,
+              onSelected: enabled
+                  ? (selected) {
+                      if (selected) unawaited(change(entry.key));
+                    }
+                  : null,
+            ),
           ),
         ),
     ],

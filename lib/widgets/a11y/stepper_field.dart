@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/speech_job.dart';
+import '../../models/strings.dart';
 import '../../services/haptic_service.dart';
 import '../../services/tts_service.dart';
 import '../../theme/bagdar_theme.dart';
@@ -96,7 +97,9 @@ class StepperField extends StatelessWidget {
               children: [
                 _StepperButton(
                   icon: Icons.remove,
-                  semanticLabel: decreaseSemanticLabel ?? '$label −',
+                  semanticLabel:
+                      decreaseSemanticLabel ??
+                      '${S.get('stepper_decrease')}: $label',
                   enabled: !_atMin,
                   onPressed: () => _adjust(-_step),
                 ),
@@ -127,7 +130,9 @@ class StepperField extends StatelessWidget {
                 const SizedBox(width: BagdarSpacing.s),
                 _StepperButton(
                   icon: Icons.add,
-                  semanticLabel: increaseSemanticLabel ?? '$label +',
+                  semanticLabel:
+                      increaseSemanticLabel ??
+                      '${S.get('stepper_increase')}: $label',
                   enabled: !_atMax,
                   onPressed: () => _adjust(_step),
                 ),
@@ -172,23 +177,29 @@ class _StepperButton extends StatelessWidget {
     final colors = BagdarTheme.colorsOf(context);
     final fg = enabled ? colors.accentOnPrimary : colors.textSecondary;
     final bg = enabled ? colors.accentPrimary : colors.surfaceElevated;
+    // One screen-reader stop per button. The focus ring and InkWell each
+    // add their own focusable node, which a merge keeps apart, so they are
+    // hidden from semantics and this labelled node carries the tap.
     return Semantics(
+      container: true,
       button: true,
       enabled: enabled,
       label: semanticLabel,
       onTap: enabled ? onPressed : null,
-      child: FocusRingDecorator(
-        borderRadius: BorderRadius.circular(8),
-        child: Material(
-          color: bg,
+      child: ExcludeSemantics(
+        child: FocusRingDecorator(
           borderRadius: BorderRadius.circular(8),
-          child: InkWell(
-            onTap: enabled ? onPressed : null,
+          child: Material(
+            color: bg,
             borderRadius: BorderRadius.circular(8),
-            child: SizedBox(
-              width: BagdarSpacing.tapMinimum,
-              height: BagdarSpacing.tapMinimum,
-              child: ExcludeSemantics(child: Icon(icon, color: fg, size: 28)),
+            child: InkWell(
+              onTap: enabled ? onPressed : null,
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox(
+                width: BagdarSpacing.tapMinimum,
+                height: BagdarSpacing.tapMinimum,
+                child: ExcludeSemantics(child: Icon(icon, color: fg, size: 28)),
+              ),
             ),
           ),
         ),

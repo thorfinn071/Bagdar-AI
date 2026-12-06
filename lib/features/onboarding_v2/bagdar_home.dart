@@ -36,6 +36,10 @@ class _BagdarHomeState extends State<BagdarHome> with WidgetsBindingObserver {
   late bool _introduced =
       widget.preferences.getBool(BagdarHome.introductionKey) == true;
   CameraAccess _permission = CameraAccess.notRequested;
+  // The first read only replaces the placeholder state and is not news.
+  // Later changes (e.g. access revoked in Android Settings) are announced.
+  bool _permissionKnown = false;
+  bool _announcePermission = false;
   bool _opening = false;
   int _permissionRead = 0;
   String? _message;
@@ -58,7 +62,13 @@ class _BagdarHomeState extends State<BagdarHome> with WidgetsBindingObserver {
     final read = ++_permissionRead;
     final permission = await widget.gateway.cameraPermission();
     if (mounted && read == _permissionRead) {
-      setState(() => _permission = permission);
+      setState(() {
+        if (_permissionKnown && permission != _permission) {
+          _announcePermission = true;
+        }
+        _permissionKnown = true;
+        _permission = permission;
+      });
     }
   }
 
@@ -175,7 +185,7 @@ class _BagdarHomeState extends State<BagdarHome> with WidgetsBindingObserver {
                       )
                     : permissionCopy.cameraAccessDescription(_permission),
                 detail: checkBeforeScan,
-                announce: true,
+                announce: _announcePermission,
               ),
               if (_message != null) ...[
                 const SizedBox(height: BagdarSpacing.m),

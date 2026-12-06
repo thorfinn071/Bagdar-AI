@@ -4,6 +4,7 @@ import 'package:bagdar/camera/inspection_system_status.dart';
 import 'package:bagdar/camera/sos_ui_state.dart';
 import 'package:bagdar/features/onboarding_v2/bagdar_home.dart';
 import 'package:bagdar/features/onboarding_v2/bagdar_product_copy.dart';
+import 'package:bagdar/features/onboarding_v2/bagdar_settings.dart';
 import 'package:bagdar/features/onboarding_v2/onboarding_controller.dart';
 import 'package:bagdar/features/onboarding_v2/onboarding_copy.dart';
 import 'package:bagdar/features/onboarding_v2/onboarding_entry.dart';
@@ -389,4 +390,92 @@ void main() {
     expect(stopped, isTrue);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('settings choices read as single radio options of a group', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final chosen = <AppLanguage>[];
+    await show(
+      tester,
+      BagdarSettings(
+        gateway: gateway,
+        onLanguageChanged: (language) async => chosen.add(language),
+      ),
+      size: const Size(360, 800),
+    );
+    expect(
+      tester.getSemantics(find.text('English')),
+      isSemantics(
+        label: 'English',
+        isInMutuallyExclusiveGroup: true,
+        hasCheckedState: true,
+        isChecked: true,
+        hasTapAction: false,
+      ),
+    );
+    expect(
+      tester.getSemantics(find.text('Русский')),
+      isSemantics(
+        label: 'Русский',
+        isInMutuallyExclusiveGroup: true,
+        hasCheckedState: true,
+        isChecked: false,
+        hasTapAction: true,
+      ),
+    );
+    tester.semantics.tap(find.semantics.byLabel('Русский'));
+    await tester.pumpAndSettle();
+    expect(chosen, [AppLanguage.ru]);
+
+    // Each stepper button is one named stop, with no unlabelled twin.
+    expect(find.bySemanticsLabel('Increase: Speech rate'), findsOneWidget);
+    expect(find.bySemanticsLabel('Decrease: Speech rate'), findsOneWidget);
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    semantics.dispose();
+  });
+
+  testWidgets('home announces camera access only when it changes', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await preferences.setBool(BagdarHome.introductionKey, true);
+    await show(tester, home());
+    Finder status() => find.text(checkBeforeScan);
+    expect(tester.getSemantics(status()), isSemantics(isLiveRegion: false));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    gateway.access = CameraAccess.denied;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Camera access needed'), findsOneWidget);
+    expect(tester.getSemantics(status()), isSemantics(isLiveRegion: true));
+    semantics.dispose();
+  });
+
+  for (final language in AppLanguage.values) {
+    testWidgets('$language guided setup header fits at 200% and 320 dp', (
+      tester,
+    ) async {
+      S.setLanguage(language);
+      final controller = OnboardingController(
+        store: MemoryOnboardingStore(),
+        gateway: gateway,
+        initialLanguage: language,
+      );
+      await controller.initialize();
+      await controller.goTo(OnboardingStep.limits);
+      await show(
+        tester,
+        OnboardingV2Screen(controller: controller),
+        size: const Size(320, 620),
+        scale: 2,
+      );
+      expect(
+        find.text(OnboardingCopy(language).t(OnboardingText.back)),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

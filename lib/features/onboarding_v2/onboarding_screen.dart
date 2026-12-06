@@ -330,13 +330,20 @@ class _OnboardingV2ScreenState extends State<OnboardingV2Screen>
                 ),
               )
             else
-              ExcludeSemantics(
-                child: Text(
-                  'Bagdar',
-                  style: TextStyle(
-                    color: colors.textSecondary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
+              // Decorative wordmark: it gives way to the Back action at
+              // large text sizes instead of pushing the row off screen.
+              Flexible(
+                child: ExcludeSemantics(
+                  child: Text(
+                    'Bagdar',
+                    maxLines: 1,
+                    overflow: TextOverflow.fade,
+                    softWrap: false,
+                    style: TextStyle(
+                      color: colors.textSecondary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
               ),

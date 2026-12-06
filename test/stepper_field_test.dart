@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:bagdar/models/strings.dart';
 import 'package:bagdar/theme/bagdar_theme.dart';
 import 'package:bagdar/theme/bagdar_tokens.dart';
 import 'package:bagdar/widgets/a11y/stepper_field.dart';
@@ -197,6 +198,34 @@ void main() {
 
       expect(find.bySemanticsLabel('Increase volume'), findsOneWidget);
       expect(find.bySemanticsLabel('Decrease volume'), findsOneWidget);
+    });
+    testWidgets('each button is one named stop that changes the value', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      S.setLanguage(AppLanguage.en);
+      double captured = 0.5;
+      await tester.pumpWidget(
+        _wrap(
+          StepperField(
+            label: 'Volume',
+            value: captured,
+            min: 0.0,
+            max: 1.0,
+            divisions: 10,
+            formatValue: _percent,
+            onChanged: (v) => captured = v,
+          ),
+        ),
+      );
+
+      expect(find.bySemanticsLabel('Increase: Volume'), findsOneWidget);
+      expect(find.bySemanticsLabel('Decrease: Volume'), findsOneWidget);
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      tester.semantics.tap(find.semantics.byLabel('Increase: Volume'));
+      await tester.pump();
+      expect(captured, closeTo(0.6, 0.001));
+      semantics.dispose();
     });
   });
 }
