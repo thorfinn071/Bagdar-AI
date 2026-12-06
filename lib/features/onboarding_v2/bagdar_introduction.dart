@@ -252,25 +252,6 @@ class _BagdarIntroductionState extends State<BagdarIntroduction>
                         icon: const Icon(Icons.arrow_back_rounded),
                       ),
                     const Spacer(),
-                    if (_step == 0 && widget.onLanguageChanged != null)
-                      PopupMenuButton<AppLanguage>(
-                        tooltip: S.get('settings_lang_label'),
-                        initialValue: S.current,
-                        enabled: !_busy,
-                        icon: const Icon(Icons.language_rounded),
-                        onSelected: (language) =>
-                            _run(() => widget.onLanguageChanged!(language)),
-                        itemBuilder: (_) => [
-                          for (final entry in bagdarLanguages.entries)
-                            PopupMenuItem(
-                              value: entry.key,
-                              child: Semantics(
-                                localeForSubtree: Locale(entry.key.name),
-                                child: Text(entry.value),
-                              ),
-                            ),
-                        ],
-                      ),
                   ],
                 ),
                 const SizedBox(height: BagdarSpacing.xl),
@@ -310,6 +291,30 @@ class _BagdarIntroductionState extends State<BagdarIntroduction>
                     ),
                   ),
                 ),
+                if (_step == 0 && widget.onLanguageChanged != null) ...[
+                  const SizedBox(height: BagdarSpacing.l),
+                  // Language comes before any other text: someone who got the
+                  // wrong language cannot follow the rest of the page. The
+                  // group title is in all three languages for the same reason.
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'Тіл · Язык · Language',
+                      key: const Key('intro-language-title'),
+                      style: type.titleSmall,
+                    ),
+                  ),
+                  const SizedBox(height: BagdarSpacing.s),
+                  BagdarChoiceGroup<AppLanguage>(
+                    key: const Key('intro-language'),
+                    labels: bagdarLanguages,
+                    selected: S.current,
+                    enabled: !_busy,
+                    itemLocale: (language) => Locale(language.name),
+                    onChanged: (language) =>
+                        _run(() => widget.onLanguageChanged!(language)),
+                  ),
+                ],
                 const SizedBox(height: BagdarSpacing.m),
                 Text(page.body, style: type.bodyLarge),
                 if (_detail.isNotEmpty) ...[

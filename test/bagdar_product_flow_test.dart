@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:bagdar/camera/inspection_system_status.dart';
 import 'package:bagdar/camera/sos_ui_state.dart';
 import 'package:bagdar/features/onboarding_v2/bagdar_home.dart';
+import 'package:bagdar/features/onboarding_v2/bagdar_introduction.dart';
 import 'package:bagdar/features/onboarding_v2/bagdar_product_copy.dart';
 import 'package:bagdar/features/onboarding_v2/bagdar_settings.dart';
 import 'package:bagdar/features/onboarding_v2/onboarding_controller.dart';
@@ -478,4 +479,55 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+  testWidgets('first intro step offers languages as named radio options', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await show(tester, home());
+    expect(find.text('Тіл · Язык · Language'), findsOneWidget);
+    expect(
+      tester.getSemantics(find.text('English')),
+      isSemantics(
+        label: 'English',
+        isInMutuallyExclusiveGroup: true,
+        hasCheckedState: true,
+        isChecked: true,
+      ),
+    );
+    tester.semantics.tap(find.semantics.byLabel('Русский'));
+    await tester.pumpAndSettle();
+    expect(S.current, AppLanguage.ru);
+    expect(Settings.instance.language, AppLanguage.ru.index);
+    expect(
+      find.bySemanticsLabel('Шаг 1 из 4. Добро пожаловать в Bagdar AI'),
+      findsOneWidget,
+    );
+    expect(
+      tester.getSemantics(find.text('Русский')),
+      isSemantics(
+        label: 'Русский',
+        isInMutuallyExclusiveGroup: true,
+        hasCheckedState: true,
+        isChecked: true,
+      ),
+    );
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+
+    // Later steps and the replay from Settings do not repeat the choice.
+    await tap(tester, introText(OnboardingText.next));
+    expect(find.byKey(const Key('intro-language')), findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets('intro replayed from settings has no language choice', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      BagdarIntroduction(gateway: gateway, replay: true, onDone: () async {}),
+    );
+    expect(find.text('Welcome to Bagdar AI'), findsOneWidget);
+    expect(find.byKey(const Key('intro-language')), findsNothing);
+  });
 }

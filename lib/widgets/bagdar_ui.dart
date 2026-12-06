@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/strings.dart';
@@ -217,5 +219,59 @@ class BagdarCard extends StatelessWidget {
     ),
     clipBehavior: Clip.antiAlias,
     child: Padding(padding: padding, child: child),
+  );
+}
+
+/// A single-choice set of chips. Each option is one screen-reader stop that
+/// reads as a radio option of a group ("checked" / "not checked") rather
+/// than as an independent button. Option labels can carry their own locale,
+/// so a language name is spoken in that language.
+class BagdarChoiceGroup<T> extends StatelessWidget {
+  final Map<T, String> labels;
+  final T selected;
+  final Future<void> Function(T) onChanged;
+  final bool enabled;
+  final Locale Function(T)? itemLocale;
+
+  const BagdarChoiceGroup({
+    super.key,
+    required this.labels,
+    required this.selected,
+    required this.onChanged,
+    this.enabled = true,
+    this.itemLocale,
+  });
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: BagdarSpacing.s,
+    runSpacing: BagdarSpacing.xs,
+    children: [
+      for (final entry in labels.entries)
+        Semantics(
+          container: true,
+          inMutuallyExclusiveGroup: true,
+          checked: entry.key == selected,
+          enabled: enabled,
+          label: entry.value,
+          localeForSubtree: itemLocale?.call(entry.key),
+          onTap: enabled && entry.key != selected
+              ? () => unawaited(onChanged(entry.key))
+              : null,
+          child: ExcludeSemantics(
+            child: ChoiceChip(
+              label: Text(entry.value),
+              selected: entry.key == selected,
+              materialTapTargetSize: MaterialTapTargetSize.padded,
+              visualDensity: VisualDensity.standard,
+              onSelected: enabled
+                  ? (isSelected) {
+                      if (isSelected) unawaited(onChanged(entry.key));
+                    }
+                  : null,
+            ),
+          ),
+        ),
+    ],
   );
 }
