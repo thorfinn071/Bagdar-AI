@@ -154,6 +154,42 @@ void main() {
       expect(ocr.active, isFalse);
     });
 
+    test('reports each begin and end of reading, not replacements', () async {
+      var changes = 0;
+      final ocr = OcrReadSession(
+        deadline: const Duration(milliseconds: 60),
+        recognize: (_) {
+          final call = Completer<String?>();
+          calls.add(call);
+          return call.future;
+        },
+        speakText: spoken.add,
+        onTimeout: () => timeouts++,
+        generationIsCurrent: (_) => true,
+        onActiveChanged: () => changes++,
+      );
+
+      ocr.start();
+      expect((ocr.active, changes), (true, 1));
+      ocr.start();
+      expect(changes, 1, reason: 'a replaced request keeps reading');
+      ocr.offer(_frame(), generation: 1);
+      calls.single.complete('EXIT');
+      await Future<void>.delayed(Duration.zero);
+      expect((ocr.active, changes), (false, 2));
+
+      ocr.cancel();
+      expect(changes, 2, reason: 'nothing was active');
+
+      ocr.start();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect((ocr.active, timeouts, changes), (false, 1, 4));
+
+      ocr.start();
+      ocr.dispose();
+      expect((ocr.active, changes), (false, 6));
+    });
+
     test('a failing backend is treated as no text', () async {
       final ocr = OcrReadSession(
         recognize: (_) async => throw StateError('mlkit'),

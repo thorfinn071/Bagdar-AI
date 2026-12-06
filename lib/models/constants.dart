@@ -4,7 +4,20 @@ class RealDim {
   const RealDim(this.type, this.meters);
 }
 
-const double kDefaultFocalLength = 1006.0;
+/// Focal length as a fraction of the upright frame's long side, for a main
+/// camera of about 26 mm equivalent (26 / 36). A resolution preset changes
+/// the pixel count, not the lens, so distances scale this by the long side
+/// of the frame a box came from.
+const double kDefaultFocalPerLongSide = 0.72;
+
+/// Plausible range for a calibrated [kDefaultFocalPerLongSide]: from an
+/// ultra-wide (about 11 mm equivalent) to a 3x telephoto.
+const double kMinFocalPerLongSide = 0.3;
+const double kMaxFocalPerLongSide = 2.0;
+
+/// Long side of the `ResolutionPreset.low` stream (320x240) that release
+/// builds opened until 2026-12; calibrations saved then are in its pixels.
+const int kLegacyFocalFrameLongSide = 320;
 
 const String kMapManifestUrl = String.fromEnvironment(
   'VG_MAP_MANIFEST_URL',

@@ -11,6 +11,10 @@ from statistics import median
 
 FEEDBACK_CLOCK = 'dart_feedback_elapsed'
 
+# The app reopens the camera at this preset while it reads text; those frames
+# and windows are not part of the navigation preset under trial.
+READING_PRESET = 'high'
+
 
 def event_data(entry, line):
     data = entry.get('data')
@@ -129,15 +133,20 @@ def summarize(lines, preset, skip_windows=0):
     commands = {}
     sizes = set()
     windows = []
+    reading_windows = 0
     seen_session = False
 
     def record_size(data, line):
+        """Record a navigation frame size; False for a reading-preset record."""
         observed_preset = data.get('requestedPreset')
+        if observed_preset == READING_PRESET:
+            return False
         if observed_preset is not None and observed_preset != preset:
             raise ValueError(f'line {line}: expected preset {preset}, found {observed_preset}')
         width, height = data.get('width'), data.get('height')
         if type(width) is int and type(height) is int and width > 0 and height > 0:
             sizes.add((width, height))
+        return True
 
     for line, raw in enumerate(lines, 1):
         if not raw.strip():
@@ -157,9 +166,11 @@ def summarize(lines, preset, skip_windows=0):
             record_size(event_data(entry, line), line)
         elif event == 'perception_performance_window':
             data = event_data(entry, line)
+            camera_input = data.get('cameraInput')
+            if isinstance(camera_input, dict) and not record_size(camera_input, line):
+                reading_windows += 1
+                continue
             windows.append(data)
-            if isinstance(data.get('cameraInput'), dict):
-                record_size(data['cameraInput'], line)
         elif event == 'feedback_command_dispatch':
             data = event_data(entry, line)
             action_id = data.get('action_id')
@@ -185,6 +196,7 @@ def summarize(lines, preset, skip_windows=0):
     return {
         'frame_sizes': [{'width': width, 'height': height} for width, height in sorted(sizes)],
         'initial_perception_windows_skipped': min(skip_windows, len(windows)),
+        'reading_windows_excluded': reading_windows,
         'perception': perception_summary(windows[skip_windows:]),
         'speech': speech_summary(dispatches, starts, commands),
     }

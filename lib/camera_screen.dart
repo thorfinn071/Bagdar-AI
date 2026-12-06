@@ -82,6 +82,7 @@ import 'camera/sos_ui_state.dart';
 import 'camera/voice_command_dispatcher.dart';
 import 'camera/camera_lifecycle_controller.dart';
 import 'camera/camera_controller_lease.dart';
+import 'camera/camera_capture_profile.dart';
 import 'camera/camera_resolution_trial.dart';
 import 'safety/world/local_scene_snapshot.dart';
 import 'safety/alerts/feedback_command.dart';
@@ -136,7 +137,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
 
   final ModelService _models = ModelService.instance;
   final FieldLogger _fieldLog = FieldLogger.instance;
-  ({int width, int height})? _cameraTrialFrameSize;
+  ({int width, int height})? _cameraFrameSize;
 
   bool _useGpu = false;
   int _numThreads = 2;
@@ -179,7 +180,17 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     },
     generationIsCurrent: (generation) =>
         mounted && _vm.cameraSession.accepts(generation),
+    onActiveChanged: _syncCameraProfile,
   );
+
+  /// The preset the open controller was created with; null while none is.
+  ResolutionPreset? _openCameraPreset;
+  bool _cameraProfileSwitching = false;
+  bool _cameraProfileSyncQueued = false;
+  bool _cameraInitFailureSpoken = false;
+  Future<void> _cameraProfileOperation = Future<void>.value();
+  CameraCaptureProfile get _wantedCameraProfile =>
+      CameraCaptureProfile.forReading(reading: _ocrSession.active);
   TrafficLightColor? _lastAnnouncedLight;
 
   ShelfTask _shelfTask = ShelfTask.camera;
@@ -415,7 +426,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       vm: _vm,
       fallCountdown: _fallCountdown,
       onReadTextRequested: () {
-        if (!_isCameraReady) {
+        if (!_isCameraReady && !_cameraProfileSwitching) {
           _vm.tts.say(
             S.get('ocr_camera_not_ready'),
             SpeechPriority.warning,
@@ -809,7 +820,10 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _displayRotationSubscription = null;
     _displayRotationDegrees = null;
     _controller = value;
-    if (value == null) return;
+    if (value == null) {
+      _openCameraPreset = null;
+      return;
+    }
     _displayRotationSubscription =
         const EventChannel(
           'bagdar/camera_display_rotation',
@@ -851,7 +865,14 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   }
 
   @override
-  Future<void> initCamera() => _initCamera();
+  Future<void> initCamera() {
+    if (!_cameraProfileSwitching) return _initCamera();
+    // A cold resume during a profile switch: open after the switch, and
+    // only if it left no camera.
+    return _cameraProfileOperation = _cameraProfileOperation.then((_) async {
+      if (_controller == null && !_isCameraReady) await _initCamera();
+    });
+  }
 
   @override
   void onFrame(CameraImage image) => _onFrame(image);
@@ -859,10 +880,17 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   @override
   void onBackgroundEntered() {
     unawaited(_interruptVoiceInputs());
+    _endCameraSession();
+    _stopNativeWatchdog();
+  }
+
+  /// Stops perception for the open camera session, so nothing computed from
+  /// its frames reaches fusion or alerts once the camera closes.
+  void _endCameraSession() {
     _perceptionScheduler.suspend();
     _observations.suspend();
     _observationWarnings.reset();
-    _cameraTrialFrameSize = null;
+    _cameraFrameSize = null;
     _lastDepthHazards = [];
     _inspectionWarningTimer?.cancel();
     _inspectionWarning = null;
@@ -872,7 +900,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _publishObservationHealth(DateTime.now(), warn: false);
     _refreshInspectionScene(DateTime.now());
     _stallWatchdog.stop();
-    _stopNativeWatchdog();
     _indoorPollTimer?.cancel();
     _indoorPollTimer = null;
   }
@@ -884,7 +911,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _perceptionScheduler.beginSession(sessionGeneration);
     _observations.beginSession(sessionGeneration);
     _observationWarnings.reset();
-    _cameraTrialFrameSize = null;
+    _cameraFrameSize = null;
     _lastDepthHazards = [];
     _frameTransform = null;
     _vm.motionPreAlert.reset();
@@ -907,6 +934,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       _startNativeWatchdog();
       _startSpatialSafetyCadence();
     }
+    // A warm resume keeps the controller; reading may have ended meanwhile.
+    _syncCameraProfile();
   }
 
   Future<void> _loadInspectionYolo() async {
@@ -1324,14 +1353,12 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     } catch (_) {}
 
     final performanceWindow = _performance.takeWindow();
-    if (CameraResolutionTrial.current case final trial?) {
-      performanceWindow['cameraInput'] = {
-        'requestedPreset': trial.preset.name,
-        'generation': _vm.cameraSession.generation,
-        'width': _cameraTrialFrameSize?.width,
-        'height': _cameraTrialFrameSize?.height,
-      };
-    }
+    performanceWindow['cameraInput'] = {
+      'requestedPreset': _openCameraPreset?.name,
+      'generation': _vm.cameraSession.generation,
+      'width': _cameraFrameSize?.width,
+      'height': _cameraFrameSize?.height,
+    };
     performanceWindow['observationFreshness'] = _observations.takeWindow();
     performanceWindow['observationRuntime'] = {
       'yoloLoaded': _models.yoloLoaded,
@@ -2017,6 +2044,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       return;
     }
     final initSw = Stopwatch()..start();
+    _cameraInitFailureSpoken = false;
     CameraController? openingCamera;
     CameraControllerLease? openingLease;
     try {
@@ -2066,9 +2094,10 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       }
       final back = backCameras.first;
 
+      final preset = _wantedCameraProfile.preset;
       CameraController createController() => CameraController(
         back,
-        CameraResolutionTrial.current?.preset ?? ResolutionPreset.low,
+        preset,
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.yuv420,
       );
@@ -2105,6 +2134,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       }
       _vm.cameraMirrored = back.lensDirection == CameraLensDirection.front;
       cameraController = ctrl;
+      _openCameraPreset = preset;
       // Establish the generation before the callback can deliver its first
       // frame. Results from a provider call owned by an older camera are then
       // rejected before they can reach fusion or alerts.
@@ -2122,7 +2152,9 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       if (mounted) {
         isCameraReady = true;
         _vm.setStatus(S.get('camera_started'));
-        if (widget.managedInspection) _speakScanState(scanningLabel);
+        if (widget.managedInspection && !_cameraProfileSwitching) {
+          _speakScanState(scanningLabel);
+        }
       }
       _stallWatchdog.start();
       _startSpatialSafetyCadence();
@@ -2136,6 +2168,10 @@ class _AiCameraScreenState extends State<AiCameraScreen>
             ? '${preview.width.toInt()}x${preview.height.toInt()}'
             : null,
       );
+      // Reading may have started or ended while this camera was opening.
+      if (_openCameraPreset != _wantedCameraProfile.preset) {
+        _syncCameraProfile();
+      }
     } catch (e) {
       if (openingLease != null) {
         if (mounted &&
@@ -2146,6 +2182,12 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         } else {
           await openingLease.release();
         }
+      } else if (openingCamera != null &&
+          !identical(_controller, openingCamera)) {
+        // Free the native camera so a retry at another preset can open it.
+        try {
+          await openingCamera.dispose();
+        } catch (_) {}
       }
       if (!canOpen()) return;
       if (widget.managedInspection) {
@@ -2161,10 +2203,17 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         error: e.toString(),
       );
       _vm.setStatus('Ошибка камеры: $e');
+      // A failed switch to the reading preset falls back to the navigation
+      // one, which reports its own failure.
+      if (_cameraProfileSwitching &&
+          _wantedCameraProfile == CameraCaptureProfile.reading) {
+        return;
+      }
       // Safety audit 2026-06 fix: camera HAL failure must NOT be silent.
       // A blind user walking with dead detection AND hearing "system ready"
       // is a physical-harm scenario. Mirror the _initAll catch pattern:
       // critical TTS (barge) + haptic + earcon, then keep reminding.
+      _cameraInitFailureSpoken = true;
       try {
         _vm.tts.say(
           S.get(
@@ -2187,6 +2236,112 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         _vm.earcon.play(Earcon.cameraBlocked);
       } catch (_) {}
       if (mounted && !widget.managedInspection) _speakCameraInitFailedLoop();
+    }
+  }
+
+  /// Reopens the camera at the preset the current task wants: reading text
+  /// starts and ends a short stay at the reading preset. Queued behind any
+  /// pending open or pause, so a switch never races them.
+  void _syncCameraProfile() {
+    if (widget.simulation != null || _cameraProfileSyncQueued) return;
+    _cameraProfileSyncQueued = true;
+    Future<void> run(void _) async {
+      _cameraProfileSyncQueued = false;
+      try {
+        await _applyCameraProfile();
+      } catch (error) {
+        _fieldLog.logError('camera_profile_switch', error.toString());
+      }
+    }
+
+    if (widget.managedInspection) {
+      _scanOperation = _scanOperation.then(run);
+    } else {
+      _cameraProfileOperation = _cameraProfileOperation.then(run);
+    }
+  }
+
+  /// Whether the camera may still be closed and reopened for [revision].
+  bool _mayReopenCamera(int revision) =>
+      mounted &&
+      !_exitingInspection &&
+      _scanHasForeground &&
+      revision == _scanRevision &&
+      (!widget.managedInspection || !_scanPaused);
+
+  Future<void> _applyCameraProfile() async {
+    final revision = _scanRevision;
+    if (!_mayReopenCamera(revision) ||
+        (widget.managedInspection && _scanOpening) ||
+        !_isCameraReady ||
+        _controller == null) {
+      return;
+    }
+    final wanted = _wantedCameraProfile;
+    final from = _openCameraPreset;
+    if (from == wanted.preset) return;
+    _fieldLog.log('camera_profile_switch', {
+      'profile': wanted.name,
+      'from': from?.name,
+      'to': wanted.preset.name,
+    });
+    _cameraProfileSwitching = true;
+    if (widget.managedInspection) setState(() => _scanOpening = true);
+    try {
+      await _reopenCamera(revision);
+      if (!_isCameraReady &&
+          wanted == CameraCaptureProfile.reading &&
+          _mayReopenCamera(revision)) {
+        // Hazard detection matters more than reading: return to the
+        // navigation preset rather than leave the camera closed.
+        _ocrSession.cancel();
+        _vm.tts.say(S.get('ocr_camera_not_ready'), SpeechPriority.info, pan: 0);
+        await _reopenCamera(revision);
+      }
+      if (_isCameraReady) {
+        _startNativeWatchdog();
+      } else if (_mayReopenCamera(revision) && !_cameraInitFailureSpoken) {
+        // The managed lease can refuse a reopen without an exception.
+        _cameraInitFailureSpoken = true;
+        _vm.tts.say(
+          S.get(
+            widget.managedInspection
+                ? 'observation_camera_unavailable'
+                : 'camera_init_failed_critical',
+          ),
+          SpeechPriority.critical,
+          barge: true,
+          pan: 0.0,
+        );
+      }
+    } finally {
+      _cameraProfileSwitching = false;
+      if (widget.managedInspection &&
+          mounted &&
+          !_exitingInspection &&
+          revision == _scanRevision) {
+        setState(() => _scanOpening = false);
+      }
+    }
+  }
+
+  Future<void> _reopenCamera(int revision) async {
+    _endCameraSession();
+    isCameraReady = false;
+    await _releaseCameraForExternalScanner();
+    if (!_mayReopenCamera(revision)) return;
+    await _initCamera(
+      managedRevision: widget.managedInspection ? revision : null,
+    );
+    if (!widget.managedInspection &&
+        mounted &&
+        !_exitingInspection &&
+        !_scanHasForeground) {
+      // Paused while the camera opened: the lifecycle pause found no
+      // controller then, so stop this one the same way now.
+      _lifecycle.handleStateChange(
+        WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.paused,
+      );
     }
   }
 
@@ -2241,17 +2396,16 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     );
     _observations.callbackReceived(receivedUs);
     _performance.increment(PerceptionCounter.cameraCallbacks);
-    if (CameraResolutionTrial.current case final trial?) {
-      final size = (width: image.width, height: image.height);
-      if (_cameraTrialFrameSize != size) {
-        _cameraTrialFrameSize = size;
-        _fieldLog.log('camera_frame_dimensions', {
-          'requestedPreset': trial.preset.name,
-          'width': size.width,
-          'height': size.height,
-          'generation': _vm.cameraSession.generation,
-        });
-      }
+    // The preset is a request: CameraX picks the nearest size it supports.
+    final frameSize = (width: image.width, height: image.height);
+    if (_cameraFrameSize != frameSize) {
+      _cameraFrameSize = frameSize;
+      _fieldLog.log('camera_frame_dimensions', {
+        'requestedPreset': _openCameraPreset?.name,
+        'width': frameSize.width,
+        'height': frameSize.height,
+        'generation': _vm.cameraSession.generation,
+      });
     }
     _stallWatchdog.notifyFrameArrived(now: receivedAt);
     if (_stallWatchdog.isWarned) {
@@ -2362,6 +2516,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       height: image.height,
       rowStride: yPlane.bytesPerRow,
       stride: 8,
+      scale: BlurDetector.scaleFor(image.width, image.height),
     );
     if (BlurDetector.isBlurry(sharpness)) {
       noteImage(ObservationValidation.invalid, 'blur');
@@ -2476,7 +2631,9 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       // OCR gets its own slot and is never awaited here, so reading text
       // cannot delay or block the hazard detector on the same frame.
       if (_ocrSession.active &&
-          _vm.fallDetector.motionState != MotionState.walking) {
+          _vm.fallDetector.motionState != MotionState.walking &&
+          (widget.simulation != null ||
+              _openCameraPreset == CameraCaptureProfile.reading.preset)) {
         _ocrSession.offer(upright, generation: yoloTicket.frame.generation);
       }
       if (!_acceptPerceptionResult(yoloTicket, beforeDispatch: true)) return;
@@ -2569,6 +2726,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
               personDet.x2,
               personDet.y2,
               2.0,
+              frameLongSidePx: math.max(upright.width, upright.height),
             ).then((_) async {
               if (!mounted ||
                   !_vm.cameraSession.accepts(yoloTicket.frame.generation)) {
@@ -3577,7 +3735,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
               },
               onReplayTutorial: _openGestureTutorial,
               onReadText: () {
-                if (!_isCameraReady) {
+                if (!_isCameraReady && !_cameraProfileSwitching) {
                   _vm.tts.say(
                     S.get('ocr_camera_not_ready'),
                     SpeechPriority.warning,

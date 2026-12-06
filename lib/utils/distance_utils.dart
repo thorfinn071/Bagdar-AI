@@ -5,13 +5,18 @@ import '../models/strings.dart';
 import '../services/settings_service.dart';
 import '../../tracker/track.dart';
 
-double _currentFocalLength = 1006.0;
+double _focalPerLongSide = kDefaultFocalPerLongSide;
 
-double get currentFocalLength => _currentFocalLength;
+/// Focal length as a fraction of the upright frame's long side. The same
+/// lens gives a different focal length in pixels at each resolution preset,
+/// so box sizes are converted with the long side of their own frame.
+double get focalPerLongSide => _focalPerLongSide;
 
 void loadFocalLength() {
-  final saved = Settings.instance.focalLength;
-  if (saved > 0) _currentFocalLength = saved;
+  final saved = Settings.instance.focalPerLongSide;
+  _focalPerLongSide = saved != null && saved > 0
+      ? saved
+      : kDefaultFocalPerLongSide;
 }
 
 Future<void> calibrateFocalLength(
@@ -20,27 +25,38 @@ Future<void> calibrateFocalLength(
   double y1,
   double x2,
   double y2,
-  double actualDistanceMeters,
-) async {
+  double actualDistanceMeters, {
+  required int frameLongSidePx,
+}) async {
   final dim = kRealDims[label];
-  if (dim == null) return;
+  if (dim == null || frameLongSidePx <= 0) return;
 
   final pixelSize = dim.type == 'height'
       ? math.max(1.0, y2 - y1)
       : math.max(1.0, x2 - x1);
 
-  final newFocal = (actualDistanceMeters * pixelSize) / dim.meters;
-  _currentFocalLength = newFocal;
+  final focalPx = (actualDistanceMeters * pixelSize) / dim.meters;
+  _focalPerLongSide = focalPx / frameLongSidePx;
 
-  await Settings.instance.setFocalLength(newFocal);
+  await Settings.instance.setFocalPerLongSide(_focalPerLongSide);
 }
 
 const double _kPersonShoulderWidth = 0.48;
 
-double focalDistM(String label, double x1, double y1, double x2, double y2) {
+/// Distance in meters from a box in a frame whose long side is
+/// [frameLongSidePx], or -1 when the label has no known size.
+double focalDistM(
+  String label,
+  double x1,
+  double y1,
+  double x2,
+  double y2, {
+  required int frameLongSidePx,
+}) {
+  if (frameLongSidePx <= 0) return -1.0;
   final bw = math.max(1.0, x2 - x1);
   final bh = math.max(1.0, y2 - y1);
-  final fl = _currentFocalLength;
+  final fl = _focalPerLongSide * frameLongSidePx;
 
   if (label == 'person') {
     final distByHeight = (1.70 * fl) / bh;
@@ -83,7 +99,12 @@ DistanceCrossCheck crossCheckDistance({
     return DistanceCrossCheck(bboxM, false);
   }
 
-  final midasMetric = midasRelative * _currentFocalLength / 500.0;
+  // Scale tuned with the focal length in pixels of the 320 px stream.
+  final midasMetric =
+      midasRelative *
+      _focalPerLongSide *
+      kLegacyFocalFrameLongSide /
+      500.0;
   if (midasMetric <= 0) return DistanceCrossCheck(bboxM, false);
 
   final relDiff = (bboxM - midasMetric).abs() / bboxM;
@@ -314,7 +335,7 @@ const double _kPolarShoulderHalfM = 0.25;
   double imgH, {
   double? viewportAspect,
 }) {
-  final fl = currentFocalLength;
+  final fl = _focalPerLongSide * math.max(imgW, imgH);
   if (fl <= 0) return null;
 
   final binDist = List<double>.filled(_kPolarBinCount, double.infinity);

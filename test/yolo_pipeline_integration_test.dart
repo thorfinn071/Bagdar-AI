@@ -112,8 +112,9 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await Settings.instance.init();
-    // Existing focal-distance formula, with a controlled calibration fixture.
-    await Settings.instance.setFocalLength(230.0);
+    // Existing focal-distance formula, with a controlled calibration fixture:
+    // 230 px on the fixture's 480 px long side.
+    await Settings.instance.setFocalPerLongSide(230.0 / 480);
     loadFocalLength();
     calls = [];
     response = native;

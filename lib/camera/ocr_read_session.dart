@@ -16,17 +16,24 @@ final class OcrReadSession {
     required void Function(String text) speakText,
     required void Function() onTimeout,
     required bool Function(int generation) generationIsCurrent,
+    void Function()? onActiveChanged,
     this.deadline = const Duration(seconds: 10),
     this.attemptTimeout = const Duration(seconds: 4),
   }) : _recognize = recognize,
        _speakText = speakText,
        _onTimeout = onTimeout,
-       _generationIsCurrent = generationIsCurrent;
+       _generationIsCurrent = generationIsCurrent,
+       _onActiveChanged = onActiveChanged;
 
   final OcrRecognize _recognize;
   final void Function(String text) _speakText;
   final void Function() _onTimeout;
   final bool Function(int generation) _generationIsCurrent;
+
+  /// Called when a request begins with none active, and when the active
+  /// one ends for any reason: text, timeout or cancel. Replacing an active
+  /// request does not call it.
+  final void Function()? _onActiveChanged;
 
   /// Time from [start] after which the request ends with a timeout message,
   /// whether or not frames keep arriving.
@@ -46,6 +53,7 @@ final class OcrReadSession {
   /// Begins a new request, replacing any earlier one.
   void start() {
     final request = ++_request;
+    final wasActive = _active;
     _active = true;
     _deadlineTimer?.cancel();
     _deadlineTimer = Timer(deadline, () {
@@ -53,6 +61,7 @@ final class OcrReadSession {
       _end();
       _onTimeout();
     });
+    if (!wasActive) _onActiveChanged?.call();
   }
 
   /// Ends the request; a recognition still running is ignored when it ends.
@@ -101,9 +110,11 @@ final class OcrReadSession {
   }
 
   void _end() {
+    final wasActive = _active;
     _active = false;
     _deadlineTimer?.cancel();
     _deadlineTimer = null;
+    if (wasActive) _onActiveChanged?.call();
   }
 
   void dispose() => cancel();

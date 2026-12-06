@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/core_feature_policy.dart';
 import '../models/a11y_prefs.dart';
 import '../models/context_mode.dart';
+import '../models/constants.dart';
 import '../models/generic_obstacle_mode.dart';
 import '../models/strings.dart';
 import '../theme/bagdar_tokens.dart';
@@ -37,7 +38,9 @@ class SettingsService {
   static const _kUseNativeDepthBridge = 'use_native_depth_bridge';
   static const _kUseHardwareDepthMode = 'use_hardware_depth_mode';
   static const _kNumThreads = 'num_threads';
+  /// Legacy calibration in pixels of the 320x240 stream; migrated in [init].
   static const _kFocalLength = 'focal_length';
+  static const _kFocalPerLongSide = 'focal_per_long_side';
   static const _kIsCalibrated = 'is_calibrated';
   static const _kPitchBlackUi = 'pitch_black_ui';
   static const _kGuideDogMode = 'guide_dog_mode';
@@ -98,6 +101,24 @@ class SettingsService {
     if (!_prefs!.containsKey(_kNumThreads)) {
       await _prefs!.setInt(_kNumThreads, await _autoDetectNumThreads());
     }
+    await _migrateFocalLength();
+  }
+
+  /// A calibration saved in pixels of the old 320x240 stream would be off by
+  /// the ratio of long sides at any other preset. Keep it as a fraction of
+  /// the long side; a value outside any real lens asks for a new calibration.
+  Future<void> _migrateFocalLength() async {
+    final pixels = _prefs!.getDouble(_kFocalLength);
+    if (pixels == null) return;
+    if (!_prefs!.containsKey(_kFocalPerLongSide)) {
+      final ratio = pixels / kLegacyFocalFrameLongSide;
+      if (ratio >= kMinFocalPerLongSide && ratio <= kMaxFocalPerLongSide) {
+        await _prefs!.setDouble(_kFocalPerLongSide, ratio);
+      } else {
+        await _prefs!.setBool(_kIsCalibrated, false);
+      }
+    }
+    await _prefs!.remove(_kFocalLength);
   }
 
   Future<int> _autoDetectNumThreads() async {
@@ -128,7 +149,9 @@ class SettingsService {
   bool get useHardwareDepthMode =>
       _prefs!.getBool(_kUseHardwareDepthMode) ?? false;
   int get numThreads => _prefs!.getInt(_kNumThreads) ?? 3;
-  double get focalLength => _prefs!.getDouble(_kFocalLength) ?? 1006.0;
+  /// Calibrated focal length as a fraction of the upright frame's long side,
+  /// or null before a calibration.
+  double? get focalPerLongSide => _prefs!.getDouble(_kFocalPerLongSide);
   bool get isCalibrated => _prefs!.getBool(_kIsCalibrated) ?? false;
   bool get pitchBlackUi => _prefs!.getBool(_kPitchBlackUi) ?? false;
   bool get guideDogMode => _prefs!.getBool(_kGuideDogMode) ?? false;
@@ -203,8 +226,8 @@ class SettingsService {
 
   Future<void> setNumThreads(int v) async => _prefs!.setInt(_kNumThreads, v);
 
-  Future<void> setFocalLength(double v) async =>
-      _prefs!.setDouble(_kFocalLength, v);
+  Future<void> setFocalPerLongSide(double v) async =>
+      _prefs!.setDouble(_kFocalPerLongSide, v);
 
   Future<void> setIsCalibrated(bool v) async =>
       _prefs!.setBool(_kIsCalibrated, v);

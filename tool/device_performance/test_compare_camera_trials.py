@@ -22,9 +22,9 @@ def start(action_id, at_us, clock=FEEDBACK_CLOCK):
                  clock=clock, milestone='start')
 
 
-def window(fps, skipped, callbacks, yolo_ms, depth_ms):
+def window(fps, skipped, callbacks, yolo_ms, depth_ms, preset='low', size=(320, 240)):
     return event('perception_performance_window',
-                 cameraInput={'requestedPreset': 'low', 'width': 320, 'height': 240},
+                 cameraInput={'requestedPreset': preset, 'width': size[0], 'height': size[1]},
                  cameraCallbackFps=fps, acceptedYoloFps=fps / 2, acceptedDepthFps=fps / 4,
                  counts={'skippedBlur': skipped, 'cameraCallbacks': callbacks},
                  stages={'callbackToYoloTracks': {'p95Ms': yolo_ms},
@@ -45,6 +45,18 @@ class TrialSummaryTest(unittest.TestCase):
             'callbackToYoloTracks': 150, 'callbackToDepthDecision': 60,
         })
         self.assertEqual(result['perception']['blur_drops']['fraction'], 0.08)
+
+    def test_excludes_frames_and_windows_read_at_the_reading_preset(self):
+        logs = [window(20, 8, 80, 200, 80),
+                event('camera_frame_dimensions', requestedPreset='high',
+                      width=1280, height=720),
+                window(5, 0, 20, 900, 300, preset='high', size=(1280, 720)),
+                window(40, 0, 20, 100, 40)]
+        result = summarize(logs, 'low')
+        self.assertEqual(result['frame_sizes'], [{'width': 320, 'height': 240}])
+        self.assertEqual(result['reading_windows_excluded'], 1)
+        self.assertEqual(result['perception']['windows_used'], 2)
+        self.assertEqual(result['perception']['median_fps']['camera_callbacks'], 30)
 
     def test_correlates_each_dispatch_and_counts_replay_once(self):
         rows = [start('alert', 900), dispatch('alert', 1000), start('alert', 2000),

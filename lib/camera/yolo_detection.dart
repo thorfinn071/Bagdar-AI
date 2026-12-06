@@ -165,7 +165,14 @@ List<RawDet> buildYoloRawDetections(
     if (conf < confFloor) continue;
 
     final box = detection.bounds;
-    final distM = focalDistM(label, box.left, box.top, box.right, box.bottom);
+    final distM = focalDistM(
+      label,
+      box.left,
+      box.top,
+      box.right,
+      box.bottom,
+      frameLongSidePx: math.max(frame.width, frame.height),
+    );
     final boxCat = distByBox(
       box.width * box.height / frame.size.area,
       box.height / frame.height,
