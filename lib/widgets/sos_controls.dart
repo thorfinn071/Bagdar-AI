@@ -228,15 +228,38 @@ class _SosControlsState extends State<SosControls> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // The seconds left are the most important thing to see at a
+              // glance. The numeral is visual only: the heading below already
+              // says it, and no new speech or live region is added.
+              if (countdown) ...[
+                ExcludeSemantics(
+                  child: Text(
+                    '${state.secondsLeft}',
+                    key: const Key('sos-countdown-number'),
+                    textAlign: TextAlign.center,
+                    style: BagdarTypography.display.copyWith(
+                      fontSize: 96,
+                      height: 1.05,
+                      letterSpacing: 0,
+                      color: colors.stateDanger,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+              ],
               // No live region: countdown ticks must not compete with the
               // coordinator's critical speech or move accessibility focus.
               Semantics(
                 header: true,
                 child: Text(
                   message,
-                  style: BagdarTypography.title.copyWith(
-                    color: colors.textPrimary,
-                  ),
+                  textAlign: countdown ? TextAlign.center : TextAlign.start,
+                  style:
+                      (countdown
+                              ? BagdarTypography.section
+                              : BagdarTypography.title)
+                          .copyWith(color: colors.textPrimary),
                 ),
               ),
               if (countdown) ...[
@@ -247,6 +270,7 @@ class _SosControlsState extends State<SosControls> {
                         ? 'sos_cancel_pending_hint'
                         : 'sos_cancel_action_hint',
                   ),
+                  textAlign: TextAlign.center,
                   style: BagdarTypography.body.copyWith(
                     color: colors.textPrimary,
                   ),

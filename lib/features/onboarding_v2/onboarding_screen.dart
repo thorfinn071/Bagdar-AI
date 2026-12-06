@@ -312,42 +312,43 @@ class _OnboardingV2ScreenState extends State<OnboardingV2Screen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            if (!_backExitsToHome)
-              TextButton.icon(
-                onPressed: c.stoppingSpeech ? null : _back,
-                icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
-                label: Text(t(OnboardingText.back)),
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-              ),
-            if (widget.showHomeExit)
-              Flexible(
-                child: TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Text(returnHome),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              if (!_backExitsToHome)
+                BagdarBackButton(
+                  onPressed: c.stoppingSpeech ? null : _back,
+                  label: t(OnboardingText.back),
                 ),
-              )
-            else
-              // Decorative wordmark: it gives way to the Back action at
-              // large text sizes instead of pushing the row off screen.
-              Flexible(
-                child: ExcludeSemantics(
-                  child: Text(
-                    'Bagdar',
-                    maxLines: 1,
-                    overflow: TextOverflow.fade,
-                    softWrap: false,
-                    style: TextStyle(
-                      color: colors.textSecondary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
+              if (widget.showHomeExit)
+                Flexible(
+                  child: TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: Text(returnHome),
+                  ),
+                )
+              else
+                // Decorative wordmark: it gives way to the Back action at
+                // large text sizes instead of pushing the row off screen.
+                Flexible(
+                  child: ExcludeSemantics(
+                    child: Text(
+                      'Bagdar',
+                      maxLines: 1,
+                      overflow: TextOverflow.fade,
+                      softWrap: false,
+                      style: TextStyle(
+                        color: colors.textSecondary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
         const SizedBox(height: 16),
         ExcludeSemantics(

@@ -134,6 +134,28 @@ class BagdarStatusLine extends StatelessWidget {
   }
 }
 
+/// The one Back control used by every product page: an arrow with a
+/// visible word, so the action is clear without relying on the icon alone.
+class BagdarBackButton extends StatelessWidget {
+  final VoidCallback? onPressed;
+
+  /// Defaults to the app-wide "Back" string.
+  final String? label;
+
+  const BagdarBackButton({super.key, required this.onPressed, this.label});
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    onPressed: onPressed,
+    style: TextButton.styleFrom(
+      minimumSize: const Size(48, 48),
+      padding: const EdgeInsets.symmetric(horizontal: BagdarSpacing.s),
+    ),
+    icon: const Icon(Icons.arrow_back_rounded, size: 22),
+    label: Text(label ?? S.get('ui_back')),
+  );
+}
+
 /// Shared readable column. The heading scrolls with the content so large
 /// system text never competes with a fixed-height toolbar.
 class BagdarPage extends StatelessWidget {
@@ -167,10 +189,8 @@ class BagdarPage extends StatelessWidget {
                     Expanded(
                       child: Align(
                         alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
+                        child: BagdarBackButton(
                           onPressed: () => Navigator.of(context).maybePop(),
-                          icon: const Icon(Icons.arrow_back_rounded, size: 20),
-                          label: Text(S.get('ui_back')),
                         ),
                       ),
                     ),
@@ -222,10 +242,12 @@ class BagdarCard extends StatelessWidget {
   );
 }
 
-/// A single-choice set of chips. Each option is one screen-reader stop that
-/// reads as a radio option of a group ("checked" / "not checked") rather
-/// than as an independent button. Option labels can carry their own locale,
-/// so a language name is spoken in that language.
+/// A single-choice list: one full-width row per option with a radio mark,
+/// so the set reads the same on every screen and at any text size. Each
+/// option is one screen-reader stop that reads as a radio option of a group
+/// ("checked" / "not checked") rather than as an independent button. Option
+/// labels can carry their own locale, so a language name is spoken in that
+/// language.
 class BagdarChoiceGroup<T> extends StatelessWidget {
   final Map<T, String> labels;
   final T selected;
@@ -243,11 +265,11 @@ class BagdarChoiceGroup<T> extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: BagdarSpacing.s,
-    runSpacing: BagdarSpacing.xs,
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      for (final entry in labels.entries)
+      for (final (index, entry) in labels.entries.indexed) ...[
+        if (index > 0) const SizedBox(height: BagdarSpacing.s),
         Semantics(
           container: true,
           inMutuallyExclusiveGroup: true,
@@ -259,19 +281,84 @@ class BagdarChoiceGroup<T> extends StatelessWidget {
               ? () => unawaited(onChanged(entry.key))
               : null,
           child: ExcludeSemantics(
-            child: ChoiceChip(
-              label: Text(entry.value),
+            child: _ChoiceRow(
+              label: entry.value,
               selected: entry.key == selected,
-              materialTapTargetSize: MaterialTapTargetSize.padded,
-              visualDensity: VisualDensity.standard,
-              onSelected: enabled
-                  ? (isSelected) {
-                      if (isSelected) unawaited(onChanged(entry.key));
-                    }
+              onTap: enabled && entry.key != selected
+                  ? () => unawaited(onChanged(entry.key))
                   : null,
+              enabled: enabled,
             ),
           ),
         ),
+      ],
     ],
   );
+}
+
+class _ChoiceRow extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback? onTap;
+
+  const _ChoiceRow({
+    required this.label,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = BagdarTheme.colorsOf(context);
+    final type = Theme.of(context).textTheme;
+    final foreground = enabled ? colors.textPrimary : colors.textSecondary;
+    // Selection is shown by the filled radio mark, a heavier accent edge and
+    // bold text, never by colour alone.
+    return Material(
+      color: selected ? colors.surfaceSelected : colors.surfaceElevated,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(BagdarRadius.control),
+        side: selected
+            ? BorderSide(color: colors.accentPrimary, width: BagdarBorders.thin)
+            : BorderSide(color: colors.divider),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: BagdarSpacing.m,
+              vertical: BagdarSpacing.s,
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  selected
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                  color: selected && enabled
+                      ? colors.accentPrimary
+                      : colors.textSecondary,
+                ),
+                const SizedBox(width: BagdarSpacing.m),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: type.bodyLarge?.copyWith(
+                      color: foreground,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

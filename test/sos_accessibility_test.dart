@@ -582,6 +582,28 @@ void main() {
     },
   );
 
+  testWidgets('countdown shows a large numeral without a new spoken stop', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    AppStrings.setLanguage(AppLanguage.en);
+    await show(
+      tester,
+      state: () =>
+          const SosUiState.countdown(8, cancelConfirmationPending: false),
+    );
+    final numeral = find.byKey(const Key('sos-countdown-number'));
+    expect(tester.widget<Text>(numeral).data, '8');
+    expect(tester.getSize(numeral).height, greaterThan(90));
+    // The heading still carries the full sentence; the numeral adds nothing
+    // for the screen reader.
+    final heading =
+        '${S.get('sos_fall_countdown')} 8 ${S.get('sos_fall_seconds')}';
+    expect(find.bySemanticsLabel(heading), findsOneWidget);
+    expect(find.bySemanticsLabel('8'), findsNothing);
+    semantics.dispose();
+  });
+
   for (final language in AppLanguage.values) {
     testWidgets(
       'SOS controls and dialog carry ${language.name} semantics locale',

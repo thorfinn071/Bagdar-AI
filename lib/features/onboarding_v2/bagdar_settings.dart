@@ -185,6 +185,7 @@ class _BagdarSettingsState extends State<BagdarSettings>
           ),
         ),
         StepperField(
+          padding: const EdgeInsets.symmetric(vertical: BagdarSpacing.s),
           label: S.get('settings_speech_rate'),
           value: _settings.speechRate,
           min: kSpeechRateMin,
@@ -198,6 +199,7 @@ class _BagdarSettingsState extends State<BagdarSettings>
           },
         ),
         StepperField(
+          padding: const EdgeInsets.symmetric(vertical: BagdarSpacing.s),
           label: S.get('settings_tts_volume'),
           value: _settings.ttsVolume,
           min: kTtsVolumeMin,

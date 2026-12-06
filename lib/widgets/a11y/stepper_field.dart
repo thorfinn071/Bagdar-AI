@@ -29,6 +29,10 @@ class StepperField extends StatelessWidget {
   final String? decreaseSemanticLabel;
   final TtsService? tts;
 
+  /// Outer spacing. Pages that already provide a content margin pass a
+  /// vertical-only value so the stepper lines up with their other sections.
+  final EdgeInsetsGeometry padding;
+
   const StepperField({
     super.key,
     required this.label,
@@ -41,6 +45,10 @@ class StepperField extends StatelessWidget {
     this.increaseSemanticLabel,
     this.decreaseSemanticLabel,
     this.tts,
+    this.padding = const EdgeInsets.symmetric(
+      horizontal: BagdarSpacing.m,
+      vertical: BagdarSpacing.s,
+    ),
   });
 
   double get _step => (max - min) / divisions;
@@ -80,10 +88,7 @@ class StepperField extends StatelessWidget {
       container: true,
       label: '$label: $formatted',
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: BagdarSpacing.m,
-          vertical: BagdarSpacing.s,
-        ),
+        padding: padding,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -175,8 +180,12 @@ class _StepperButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = BagdarTheme.colorsOf(context);
-    final fg = enabled ? colors.accentOnPrimary : colors.textSecondary;
-    final bg = enabled ? colors.accentPrimary : colors.surfaceElevated;
+    // A limit-reached button stays visible as a muted plate, so the pair
+    // keeps its shape; the dimmed glyph shows that it does nothing.
+    final fg = enabled
+        ? colors.accentOnPrimary
+        : colors.textSecondary.withValues(alpha: 0.6);
+    final bg = enabled ? colors.accentPrimary : colors.disabledFill;
     // One screen-reader stop per button. The focus ring and InkWell each
     // add their own focusable node, which a merge keeps apart, so they are
     // hidden from semantics and this labelled node carries the tap.

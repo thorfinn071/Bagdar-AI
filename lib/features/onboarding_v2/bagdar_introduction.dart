@@ -234,27 +234,42 @@ class _BagdarIntroductionState extends State<BagdarIntroduction>
             content: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (_step > 0 || widget.replay)
-                      IconButton(
-                        tooltip: S.get('ui_back'),
-                        onPressed: _busy
-                            ? null
-                            : () {
-                                if (_step > 0) {
-                                  unawaited(_changeStep(_step - 1));
-                                } else {
-                                  Navigator.of(context).maybePop();
-                                }
-                              },
-                        icon: const Icon(Icons.arrow_back_rounded),
+                // One compact header row: Back (from step 2) and the step
+                // counter share a fixed-height line, so the page does not
+                // jump between steps and the first step keeps its main
+                // action on screen.
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(
+                    children: [
+                      if (_step > 0 || widget.replay)
+                        BagdarBackButton(
+                          onPressed: _busy
+                              ? null
+                              : () {
+                                  if (_step > 0) {
+                                    unawaited(_changeStep(_step - 1));
+                                  } else {
+                                    Navigator.of(context).maybePop();
+                                  }
+                                },
+                        ),
+                      const SizedBox(width: BagdarSpacing.m),
+                      // Spoken as part of the heading instead. Wraps rather
+                      // than pushing Back off screen at large text sizes.
+                      Expanded(
+                        child: ExcludeSemantics(
+                          child: Text(
+                            _stepLabel,
+                            textAlign: TextAlign.end,
+                            style: type.bodySmall,
+                          ),
+                        ),
                       ),
-                    const Spacer(),
-                  ],
+                    ],
+                  ),
                 ),
-                const SizedBox(height: BagdarSpacing.xl),
+                const SizedBox(height: BagdarSpacing.s),
                 ExcludeSemantics(
                   child: Row(
                     children: [
@@ -271,12 +286,8 @@ class _BagdarIntroductionState extends State<BagdarIntroduction>
                     ],
                   ),
                 ),
-                const SizedBox(height: BagdarSpacing.s),
-                ExcludeSemantics(
-                  child: Text(_stepLabel, style: type.bodySmall),
-                ),
                 const SizedBox(height: BagdarSpacing.xl),
-                BagdarMark(size: 88, icon: page.icon),
+                BagdarMark(size: 64, icon: page.icon),
                 const SizedBox(height: BagdarSpacing.l),
                 Focus(
                   focusNode: _heading,

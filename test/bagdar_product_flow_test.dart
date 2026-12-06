@@ -129,7 +129,7 @@ void main() {
     await tap(tester, find.text(readStepAloud));
     expect(gateway.spokenTexts.single, contains('Welcome to Bagdar AI'));
     await tap(tester, introText(OnboardingText.next));
-    await tap(tester, find.byTooltip(S.get('ui_back')));
+    await tap(tester, find.widgetWithText(TextButton, S.get('ui_back')));
     expect(find.text('Welcome to Bagdar AI'), findsOneWidget);
     await goToCamera(tester);
     expect(find.text(cameraPurpose), findsOneWidget);
