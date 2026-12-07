@@ -265,11 +265,7 @@ class FeedbackDispatcher {
     if (haptic != null) {
       hapticDelivered = await haptic;
     } else if (!speechDelivered) {
-      hapticDelivered = await deliverHaptic(
-        command.priority == SafetyPriority.p0Emergency
-            ? FeedbackHapticPattern.immediateStop
-            : FeedbackHapticPattern.sensingDegraded,
-      );
+      hapticDelivered = await deliverHaptic(fallbackHapticFor(command));
     }
     earconDelivered = await earcon;
     final completedAt = currentTime();
@@ -287,6 +283,24 @@ class FeedbackDispatcher {
           ? 'tts_unavailable_haptic_fallback'
           : 'delivered',
     );
+  }
+
+  /// Vibration for a command whose speech did not start and that has no
+  /// vibration of its own. It keeps the command's meaning: a hazard is a
+  /// CAUTION, not a system PROBLEM.
+  static FeedbackHapticPattern fallbackHapticFor(FeedbackCommand command) {
+    if (command.priority == SafetyPriority.p0Emergency) {
+      return FeedbackHapticPattern.immediateStop;
+    }
+    return switch (command.source) {
+      FeedbackCommandSource.spatialAction ||
+      FeedbackCommandSource.objectHazard ||
+      FeedbackCommandSource.depthHazard => FeedbackHapticPattern.caution,
+      FeedbackCommandSource.coreHealth ||
+      FeedbackCommandSource.cameraHealth ||
+      FeedbackCommandSource.emergency ||
+      FeedbackCommandSource.onDemand => FeedbackHapticPattern.sensingDegraded,
+    };
   }
 
   Future<bool> _request(Future<bool> Function() request) async {

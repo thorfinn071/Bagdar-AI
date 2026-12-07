@@ -1,3 +1,4 @@
+import 'package:bagdar/safety/alerts/alert_cues.dart';
 import 'package:bagdar/safety/alerts/feedback_command.dart';
 import 'package:bagdar/safety/alerts/haptic_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,13 +13,35 @@ void main() {
     hasAmplitudeControl: false,
   );
 
-  test('Core haptics expose exactly three non-directional semantics', () {
-    expect(HapticSemantic.values, hasLength(3));
+  test('Core haptics expose exactly four non-directional semantics', () {
+    expect(HapticSemantic.values, hasLength(4));
     expect(HapticSemantic.values.toSet(), <HapticSemantic>{
       HapticSemantic.immediateStop,
+      HapticSemantic.caution,
       HapticSemantic.sensingDegraded,
       HapticSemantic.confirmation,
     });
+  });
+
+  test('each semantic has its own pulse count', () {
+    int pulses(FeedbackHapticPattern pattern) {
+      final cue = HapticPolicy()
+          .decide(
+            pattern,
+            now: DateTime.utc(2026, 9, 20),
+            device: amplitudeDevice,
+          )
+          .cue!;
+      return [
+        for (var i = 1; i < cue.pattern.length; i += 2)
+          if (cue.pattern[i] > 0) i,
+      ].length;
+    }
+
+    expect(pulses(FeedbackHapticPattern.immediateStop), 3);
+    expect(pulses(FeedbackHapticPattern.caution), 2);
+    expect(pulses(FeedbackHapticPattern.sensingDegraded), 1);
+    expect(pulses(FeedbackHapticPattern.confirmation), 1);
   });
 
   test('device without amplitude control gets a timing-only fallback', () {
@@ -87,10 +110,10 @@ void main() {
   });
 
   test(
-    'critical cue degrades to perceptible floor within remaining budget',
+    'a budget-limited STOP keeps three short pulses',
     () {
       final now = DateTime.utc(2026, 9, 20);
-      final policy = HapticPolicy(maxActiveMsPerWindow: 100);
+      final policy = HapticPolicy(maxActiveMsPerWindow: 300);
       final result = policy.decide(
         FeedbackHapticPattern.immediateStop,
         now: now,
@@ -98,7 +121,7 @@ void main() {
       );
 
       expect(result.reason, 'emit');
-      expect(result.cue?.activeDurationMs, 80);
+      expect(result.cue?.pattern, kCueStopShortPattern);
       expect(result.cue?.intensities?.last, 255);
     },
   );

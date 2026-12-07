@@ -100,9 +100,7 @@ CameraSettingsSheet settingsSheet() => CameraSettingsSheet(
   onVoiceWarningTest: () {},
   onVoiceCriticalTest: () {},
   onPlayEarcon: (_) {},
-  patternFn: (_, _) => [],
-  intensFn: (_, _) => [],
-  vibrateFn: (_, {intensities}) async {},
+  onPlayCue: (_) {},
 );
 
 void main() {
@@ -217,7 +215,7 @@ void main() {
             expect(find.text(S.get('appearance_title')), findsOneWidget);
             expect(tester.takeException(), isNull);
             await tester.ensureVisible(
-              find.text(S.get('settings_haptic_test')),
+              find.text(S.get('settings_cues_title')),
             );
             await tester.pumpAndSettle();
             expect(tester.takeException(), isNull);

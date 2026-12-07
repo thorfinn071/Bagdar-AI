@@ -7,6 +7,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../models/speech_job.dart';
 import '../models/strings.dart';
+import '../safety/alerts/alert_cues.dart';
 import '../services/haptic_service.dart';
 import '../services/settings_codec.dart';
 import '../services/tts_service.dart';
@@ -41,7 +42,7 @@ class _SettingsQrExportScreenState extends State<SettingsQrExportScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !(widget.canInteract?.call() ?? true)) return;
       widget.tts.say(S.get('qr_export_ready'), SpeechPriority.info, pan: 0.0);
-      HapticService.vibrate(const [0, 80]);
+      HapticService.playCue(AlertCue.done);
     });
   }
 

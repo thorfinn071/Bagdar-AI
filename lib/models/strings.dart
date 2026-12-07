@@ -195,6 +195,34 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'generic_vehicle_ahead': 'Машина впереди.',
     'generic_vehicle_left': 'Машина слева.',
     'generic_vehicle_right': 'Машина справа.',
+    // Object alerts: action first, then side, then what. {what} is a noun
+    // from the alert_what_* keys.
+    'object_stop_left': 'Стоп. {what} слева.',
+    'object_stop_right': 'Стоп. {what} справа.',
+    'object_stop_ahead': 'Стоп. {what} впереди.',
+    'object_stop_unplaced': 'Стоп. {what} рядом.',
+    'object_side_left': 'Слева {what}.',
+    'object_side_right': 'Справа {what}.',
+    'object_side_ahead': 'Впереди {what}.',
+    'object_approaching_left': '{what} приближается слева.',
+    'object_approaching_right': '{what} приближается справа.',
+    'object_approaching_ahead': '{what} приближается спереди.',
+    'alert_stop_short_left': 'Стоп, слева.',
+    'alert_stop_short_right': 'Стоп, справа.',
+    'alert_stop_short_ahead': 'Стоп, впереди.',
+    'alert_stop_short_unplaced': 'Стоп.',
+    'alert_side_short_left': 'Слева.',
+    'alert_side_short_right': 'Справа.',
+    'alert_side_short_ahead': 'Впереди.',
+    'alert_approaching_short_left': 'Приближается слева.',
+    'alert_approaching_short_right': 'Приближается справа.',
+    'alert_approaching_short_ahead': 'Приближается спереди.',
+    'alert_what_person': 'человек',
+    'alert_what_bicycle': 'велосипед',
+    'alert_what_motorcycle': 'мотоцикл',
+    'alert_what_vehicle': 'машина',
+    'alert_what_dog': 'собака',
+    'alert_what_something': 'что-то',
     'status_scanning': 'Сканирование...',
     'status_waiting': 'ожидание',
     'dist_safe': 'безопасно',
@@ -227,7 +255,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Не удалось запустить систему. Остановитесь. Перезапустите приложение.',
     'camera_init_failed_critical':
         'Ошибка камеры. Распознавание недоступно. Перезапустите приложение.',
-    'mode_changed': 'Режим',
 
     'calib_aim': 'Наведите камеру на человека для калибровки.',
     'calib_saved': 'Калибровка сохранена.',
@@ -246,15 +273,11 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Следуйте голосовым подсказкам. '
         'В любой момент можно пропустить.',
     'tut_tap': 'Коснитесь экрана один раз.',
-    'tut_tap_done':
-        'Отлично. Одиночное касание — быстрый статус: режим и заряд.',
+    'tut_tap_done': 'Отлично. Одиночное касание — быстрый статус.',
     'tut_double_tap': 'Теперь коснитесь дважды быстро.',
     'tut_double_tap_done': 'Отлично. Двойное касание открывает настройки.',
     'tut_long_press': 'Удерживайте палец на экране одну секунду.',
     'tut_long_press_done': 'Отлично. Долгое нажатие — голосовая команда.',
-    'tut_swipe_horizontal': 'Проведите пальцем вправо или влево.',
-    'tut_swipe_horizontal_done':
-        'Отлично. Свайп по горизонтали переключает режим.',
     'tut_swipe_up': 'Теперь проведите пальцем вверх.',
     'tut_swipe_up_done': 'Отлично. Свайп вверх вызывает справку.',
     'tut_swipe_down_legacy': 'Теперь проведите пальцем вниз.',
@@ -280,22 +303,11 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'tut_detail_longPress':
         'Прижмите палец к экрану и удерживайте около одной секунды, '
         'пока не услышите подтверждение.',
-    'tut_detail_swipeHorizontal':
-        'Положите палец на экран и проведите слева направо или справа налево. '
-        'Движение должно быть быстрым и непрерывным.',
     'tut_detail_swipeVertical':
         'Положите палец и проведите вверх или вниз быстрым движением.',
     'tut_detail_twoFinger':
         'Положите два пальца рядом на экран одновременно '
         'и удерживайте полторы секунды.',
-
-    'mode_street': 'Улица',
-    'mode_cane': 'Трость',
-    'mode_scan': 'Сканирование',
-    'mode_street_desc': 'Машины, люди, препятствия — полный стек алертов',
-    'mode_cane_desc': 'Максимально частая вибрация, минимум речи',
-    'mode_scan_desc':
-        'Осмотр на месте: объекты не озвучиваются, предупреждения о препятствиях по глубине остаются',
 
     'perm_camera': 'Камера',
     'perm_camera_reason': 'Основная функция приложения',
@@ -377,7 +389,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'voice_hint': 'Удерживайте экран для голосовой команды.',
     'voice_commands_list':
         'Доступные команды: что вокруг, что слева, что справа, '
-        'что впереди, читай, режим, черный экран.',
+        'что впереди, читай, черный экран.',
     'voice_settings_commands':
         'Команды настроек: быстрее, медленнее, громче, тише, '
         'минимальная подробность, обычная подробность, детальная подробность, '
@@ -571,7 +583,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Одно касание — быстрый статус. '
         'Двойное касание — настройки. '
         'Долгое нажатие одним пальцем — голосовая команда. '
-        'Свайп вправо или влево — смена режима. '
         'Свайп вверх — эта справка. '
         'Свайп вниз — экранная шторка. '
         'Два пальца две секунды — экстренный вызов SOS. '
@@ -581,28 +592,23 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Одно касание — быстрый статус. '
         'Двойное касание — настройки. '
         'Долгое нажатие одним пальцем — голосовая команда. '
-        'Свайп вправо или влево — смена режима. '
         'Свайп вверх — экранная шторка. '
         'Свайп вниз — эта справка. '
         'Два пальца две секунды — экстренный вызов SOS. '
         'Или скажите сос для SOS, справка для этого сообщения.',
-    'status_quick': 'Режим {mode}. Заряд {battery} процентов.',
-    'status_quick_mode_only': 'Режим {mode}.',
     'gesture_weak': 'Свайп слишком слабый. Проведите пальцем быстрее.',
     'camera_screen_semantics':
         'Экран камеры Bagdar. '
-        'Один тап — режим и заряд. '
+        'Один тап — быстрый статус. '
         'Двойной тап — настройки. '
         'Удержание пальца — голосовая команда. '
-        'Свайп вправо или влево — смена режима. '
         'Свайп вверх — справка. Свайп вниз — экранная шторка. '
         'Два пальца на полторы секунды — экстренный вызов SOS.',
     'camera_screen_semantics_classic':
         'Экран камеры Bagdar. '
-        'Один тап — режим и заряд. '
+        'Один тап — быстрый статус. '
         'Двойной тап — настройки. '
         'Удержание пальца — голосовая команда. '
-        'Свайп вправо или влево — смена режима. '
         'Свайп вверх — экранная шторка. Свайп вниз — справка. '
         'Два пальца на полторы секунды — экстренный вызов SOS.',
     'tl_green_warning': 'Пожалуйста, убедитесь в безопасности по звуку машин.',
@@ -778,7 +784,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'lang_switched': 'Язык изменён.',
 
     'pref_battery_announce': 'Озвучка заряда батареи',
-    'pref_mode_announce': 'Озвучка смены режима',
 
     'vc_speed_up': 'Речь ускорена.',
     'vc_speed_down': 'Речь замедлена.',
@@ -789,7 +794,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'audio_tour':
         'Вы на главном экране. '
         'Камера уже работает и сканирует окружение. '
-        'Проведите влево или вправо для смены режима. '
         'Удерживайте палец для голосовой команды. '
         'Проведите вверх для справки.',
     'audio_tour_done': 'Удачного пользования!',
@@ -807,8 +811,28 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'settings_scan_left': 'Что слева?',
     'settings_scan_forward': 'Что впереди?',
     'settings_scan_right': 'Что справа?',
-    'settings_haptic_test': 'Тест вибрации (режим Трость)',
-    'settings_earcon_test': 'Тест звуковых сигналов',
+    'settings_cues_title': 'Сигналы Bagdar',
+    'settings_cues_hint':
+        'Нажмите на сигнал, чтобы услышать и почувствовать его. Считайте импульсы: три — стоп, два — осторожно, одна длинная вибрация — у Bagdar проблема.',
+    'settings_cues_silence': 'Тишина не означает, что путь свободен.',
+    'cue_stop_name': 'Стоп',
+    'cue_stop_meaning':
+        'Три длинных импульса и три высоких сигнала. Прямо перед вами препятствие: остановитесь.',
+    'cue_caution_name': 'Осторожно',
+    'cue_caution_meaning':
+        'Два коротких импульса и два сигнала. Рядом препятствие или транспорт, затем Bagdar скажет, где.',
+    'cue_problem_name': 'Проблема',
+    'cue_problem_meaning':
+        'Одна длинная вибрация и понижающийся тон. Bagdar сейчас не видит, не может говорить или не смог выполнить команду.',
+    'cue_done_name': 'Готово',
+    'cue_done_meaning':
+        'Один короткий импульс и восходящий тон. Команда выполнена или система восстановилась.',
+    'cue_tick_name': 'Расстояние',
+    'cue_tick_meaning':
+        'Тихие щелчки с лёгкой вибрацией. Чем чаще, тем ближе препятствие.',
+    'cue_sos_name': 'SOS',
+    'cue_sos_meaning':
+        'Два длинных импульса. Запущен SOS или отсчёт после падения.',
     'settings_sos_not_set': 'Не задан',
 
     'hazard_stairs_down_minimal': 'Лестница. Стоп.',
@@ -869,7 +893,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'shelf_navigate_hint': 'Двойное касание — выбрать место назначения.',
     'shelf_read_started': 'Читаю что вижу. Держите телефон ровно.',
     'shelf_navigate_started': 'Куда вести? Скажите название места.',
-    'shelf_cane_confirm': 'Удерживайте секунду, чтобы переключить режим.',
     'ocr_aim_hint': 'Поднесите текст ближе и держите камеру ровно.',
     'ocr_timeout': 'Не нашёл текст за восемь секунд. Попробуйте ещё раз.',
     'ocr_lines_count': 'Нашёл {n} строк. Читаю.',
@@ -1158,6 +1181,34 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'generic_vehicle_ahead': 'Алда көлік.',
     'generic_vehicle_left': 'Солда көлік.',
     'generic_vehicle_right': 'Оңда көлік.',
+    // Object alerts: action first, then side, then what. {what} is a noun
+    // from the alert_what_* keys.
+    'object_stop_left': 'Тоқтаңыз. Сол жақта {what}.',
+    'object_stop_right': 'Тоқтаңыз. Оң жақта {what}.',
+    'object_stop_ahead': 'Тоқтаңыз. Алда {what}.',
+    'object_stop_unplaced': 'Тоқтаңыз. Жақын жерде {what}.',
+    'object_side_left': 'Сол жақта {what}.',
+    'object_side_right': 'Оң жақта {what}.',
+    'object_side_ahead': 'Алда {what}.',
+    'object_approaching_left': 'Сол жақтан {what} жақындап келеді.',
+    'object_approaching_right': 'Оң жақтан {what} жақындап келеді.',
+    'object_approaching_ahead': 'Алдыңыздан {what} жақындап келеді.',
+    'alert_stop_short_left': 'Тоқтаңыз, сол жақта.',
+    'alert_stop_short_right': 'Тоқтаңыз, оң жақта.',
+    'alert_stop_short_ahead': 'Тоқтаңыз, алда.',
+    'alert_stop_short_unplaced': 'Тоқтаңыз.',
+    'alert_side_short_left': 'Сол жақта.',
+    'alert_side_short_right': 'Оң жақта.',
+    'alert_side_short_ahead': 'Алда.',
+    'alert_approaching_short_left': 'Сол жақтан жақындап келеді.',
+    'alert_approaching_short_right': 'Оң жақтан жақындап келеді.',
+    'alert_approaching_short_ahead': 'Алдыңыздан жақындап келеді.',
+    'alert_what_person': 'адам',
+    'alert_what_bicycle': 'велосипед',
+    'alert_what_motorcycle': 'мотоцикл',
+    'alert_what_vehicle': 'көлік',
+    'alert_what_dog': 'ит',
+    'alert_what_something': 'бір нәрсе',
     'status_scanning': 'Сканерлеу...',
     'status_waiting': 'күту',
     'dist_safe': 'қауіпсіз',
@@ -1190,7 +1241,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Жүйені іске қосу сәтсіз. Тоқтаңыз. Қосымшаны қайта іске қосыңыз.',
     'camera_init_failed_critical':
         'Камера қатесі. Тану қолжетімсіз. Қосымшаны қайта іске қосыңыз.',
-    'mode_changed': 'Режим',
 
     'calib_aim': 'Калибрлеу үшін камераны адамға бағыттаңыз.',
     'calib_saved': 'Калибрлеу сақталды.',
@@ -1209,13 +1259,11 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Дауыстық нұсқауларға еріңіз. '
         'Қалаған сәтте өткізіп жіберуге болады.',
     'tut_tap': 'Экранға бір рет түртіңіз.',
-    'tut_tap_done': 'Тамаша! Бір рет түрту — жылдам күй: режим және заряд.',
+    'tut_tap_done': 'Тамаша! Бір рет түрту — қысқаша күй ақпараты.',
     'tut_double_tap': 'Енді жылдам екі рет түртіңіз.',
     'tut_double_tap_done': 'Жарайсыз! Екі рет түрту баптауларды ашады.',
     'tut_long_press': 'Саусақты экранда бір секунд ұстаңыз.',
     'tut_long_press_done': 'Керемет! Ұзақ басу — дауыстық команда.',
-    'tut_swipe_horizontal': 'Саусақпен оңға не солға сырғытыңыз.',
-    'tut_swipe_horizontal_done': 'Дұрыс! Көлденең сырғыту режимді ауыстырады.',
     'tut_swipe_up': 'Енді саусақпен жоғары сырғытыңыз.',
     'tut_swipe_up_done': 'Дұрыс! Жоғары сырғыту анықтаманы ашады.',
     'tut_swipe_down_legacy': 'Енді саусақпен төмен сырғытыңыз.',
@@ -1241,22 +1289,11 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'tut_detail_longPress':
         'Саусақты экранға басып, бір секундтай ұстаңыз, '
         'растау дыбысын естігенше.',
-    'tut_detail_swipeHorizontal':
-        'Саусақты экранға қойып, оңға не солға тез сырғытыңыз. '
-        'Қозғалыс үздіксіз болуы керек.',
     'tut_detail_swipeVertical':
         'Саусақты қойып, жоғары не төмен жылдам сырғытыңыз.',
     'tut_detail_twoFinger':
         'Екі саусақты қатар экранға қойып, '
         'бір жарым секунд ұстаңыз.',
-
-    'mode_street': 'Көше',
-    'mode_cane': 'Таяқ',
-    'mode_scan': 'Сканерлеу',
-    'mode_street_desc': 'Көліктер, адамдар, кедергілер — толық ескерту',
-    'mode_cane_desc': 'Жиі діріл, сөз ең аз',
-    'mode_scan_desc':
-        'Орнында тұрып қарау: заттар айтылмайды, тереңдік бойынша кедергі ескертулері қалады',
 
     'perm_camera': 'Камера',
     'perm_camera_reason': 'Қосымшаның негізгі функциясы',
@@ -1339,7 +1376,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'voice_hint': 'Дауыстық команда үшін экранды ұстап тұрыңыз.',
     'voice_commands_list':
         'Қол жетімді командалар: айналада не бар, солда, оңда, '
-        'алда, оқы, режим, қара экран.',
+        'алда, оқы, қара экран.',
     'voice_settings_commands':
         'Баптау командалары: жылдамырақ, баяуырақ, қаттырақ, ақырынырақ, '
         'қысқа толықтық, қалыпты толықтық, толық толықтық, '
@@ -1515,7 +1552,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Бір рет түрту — жылдам күй. '
         'Екі рет түрту — баптаулар. '
         'Бір саусақпен ұзақ басу — дауыстық команда. '
-        'Оңға не солға сырғыту — режимді ауыстыру. '
         'Жоғары сырғыту — осы анықтама. '
         'Төмен сырғыту — экран пердесі. '
         'Екі саусақпен екі секунд басу — SOS. '
@@ -1525,28 +1561,23 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Бір рет түрту — жылдам күй. '
         'Екі рет түрту — баптаулар. '
         'Бір саусақпен ұзақ басу — дауыстық команда. '
-        'Оңға не солға сырғыту — режимді ауыстыру. '
         'Жоғары сырғыту — экран пердесі. '
         'Төмен сырғыту — осы анықтама. '
         'Екі саусақпен екі секунд басу — SOS. '
         'Немесе SOS үшін сос деп, осы хабарлама үшін көмек деп айтыңыз.',
-    'status_quick': 'Режим {mode}. Заряд {battery} пайыз.',
-    'status_quick_mode_only': 'Режим {mode}.',
     'gesture_weak': 'Сырғыту әлсіз. Саусағыңызды жылдамырақ қозғалтыңыз.',
     'camera_screen_semantics':
         'Bagdar камера экраны. '
-        'Бір тию — режим және заряд. '
+        'Бір тию — қысқаша күй ақпараты. '
         'Қос тию — баптаулар. '
         'Саусақты ұстау — дауыстық команда. '
-        'Оңға немесе солға сырғыту — режимді ауыстыру. '
         'Жоғары сырғыту — анықтама. Төмен сырғыту — экран пердесі. '
         'Екі саусақпен бір жарым секунд — шұғыл SOS.',
     'camera_screen_semantics_classic':
         'Bagdar камера экраны. '
-        'Бір тию — режим және заряд. '
+        'Бір тию — қысқаша күй ақпараты. '
         'Қос тию — баптаулар. '
         'Саусақты ұстау — дауыстық команда. '
-        'Оңға немесе солға сырғыту — режимді ауыстыру. '
         'Жоғары сырғыту — экран пердесі. Төмен сырғыту — анықтама. '
         'Екі саусақпен бір жарым секунд — шұғыл SOS.',
     'tl_green_warning':
@@ -1737,7 +1768,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'lang_switched': 'Тіл өзгертілді.',
 
     'pref_battery_announce': 'Заряд деңгейі хабарламасы',
-    'pref_mode_announce': 'Режим ауыстыру хабарламасы',
 
     'vc_speed_up': 'Сөйлеу жылдамдатылды.',
     'vc_speed_down': 'Сөйлеу баяулатылды.',
@@ -1748,7 +1778,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'audio_tour':
         'Сіз негізгі экрандасыз. '
         'Камера жұмыс істеуде, айналаны сканерлеп тұр. '
-        'Режимді ауыстыру үшін солға не оңға сырғытыңыз. '
         'Дауыстық команда үшін саусақты ұстап тұрыңыз. '
         'Анықтама үшін жоғары сырғытыңыз.',
     'audio_tour_done': 'Сәтті пайдаланыңыз!',
@@ -1766,8 +1795,28 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'settings_scan_left': 'Солда не бар?',
     'settings_scan_forward': 'Алда не бар?',
     'settings_scan_right': 'Оңда не бар?',
-    'settings_haptic_test': 'Діріл тесті (Таяқ режимі)',
-    'settings_earcon_test': 'Дыбыстық сигналдар тесті',
+    'settings_cues_title': 'Bagdar сигналдары',
+    'settings_cues_hint':
+        'Сигналды есту және сезу үшін басыңыз. Імпульстерді санаңыз: үшеуі — тоқтаңыз, екеуі — абай болыңыз, бір ұзын діріл — Bagdar-да ақау бар.',
+    'settings_cues_silence': 'Тыныштық жолдың бос екенін білдірмейді.',
+    'cue_stop_name': 'Тоқта',
+    'cue_stop_meaning':
+        'Үш ұзын діріл және үш жоғары дыбыс. Тура алдыңызда кедергі бар: тоқтаңыз.',
+    'cue_caution_name': 'Абай болыңыз',
+    'cue_caution_meaning':
+        'Екі қысқа діріл және екі дыбыс. Жақын жерде кедергі немесе көлік бар, содан кейін Bagdar қай жақта екенін айтады.',
+    'cue_problem_name': 'Ақау',
+    'cue_problem_meaning':
+        'Бір ұзын діріл және төмендейтін дыбыс. Bagdar қазір көрмейді, сөйлей алмайды немесе команданы орындай алмады.',
+    'cue_done_name': 'Дайын',
+    'cue_done_meaning':
+        'Бір қысқа діріл және көтерілетін дыбыс. Команда орындалды немесе жүйе қалпына келді.',
+    'cue_tick_name': 'Қашықтық',
+    'cue_tick_meaning':
+        'Жеңіл дірілмен бірге тықылдаған дыбыс. Жиілеген сайын кедергі жақындай түседі.',
+    'cue_sos_name': 'SOS',
+    'cue_sos_meaning':
+        'Екі ұзын діріл. SOS немесе құлағаннан кейінгі кері санақ басталды.',
     'settings_sos_not_set': 'Белгіленбеген',
 
     'hazard_stairs_down_minimal': 'Баспалдақ. Тоқта.',
@@ -1828,7 +1877,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'shelf_navigate_hint': 'Қос түрту — бару орнын таңдау.',
     'shelf_read_started': 'Көрген нәрсемді оқимын. Телефонды тігінен ұстаңыз.',
     'shelf_navigate_started': 'Қайда барамыз? Орынның атын айтыңыз.',
-    'shelf_cane_confirm': 'Режимді ауыстыру үшін секунд ұстаңыз.',
     'ocr_aim_hint': 'Мәтінді жақынырақ ұстап, камераны тігінен ұстаңыз.',
     'ocr_timeout': 'Сегіз секундта мәтін табылмады. Қайталап көріңіз.',
     'ocr_lines_count': '{n} жол табылды. Оқимын.',
@@ -2122,6 +2170,34 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'generic_vehicle_ahead': 'Car ahead.',
     'generic_vehicle_left': 'Car on the left.',
     'generic_vehicle_right': 'Car on the right.',
+    // Object alerts: action first, then side, then what. {what} is a noun
+    // from the alert_what_* keys.
+    'object_stop_left': 'Stop. {what} on the left.',
+    'object_stop_right': 'Stop. {what} on the right.',
+    'object_stop_ahead': 'Stop. {what} ahead.',
+    'object_stop_unplaced': 'Stop. {what} nearby.',
+    'object_side_left': '{what} on the left.',
+    'object_side_right': '{what} on the right.',
+    'object_side_ahead': '{what} ahead.',
+    'object_approaching_left': '{what} approaching from the left.',
+    'object_approaching_right': '{what} approaching from the right.',
+    'object_approaching_ahead': '{what} approaching ahead.',
+    'alert_stop_short_left': 'Stop, left.',
+    'alert_stop_short_right': 'Stop, right.',
+    'alert_stop_short_ahead': 'Stop, ahead.',
+    'alert_stop_short_unplaced': 'Stop.',
+    'alert_side_short_left': 'Left.',
+    'alert_side_short_right': 'Right.',
+    'alert_side_short_ahead': 'Ahead.',
+    'alert_approaching_short_left': 'Approaching, left.',
+    'alert_approaching_short_right': 'Approaching, right.',
+    'alert_approaching_short_ahead': 'Approaching, ahead.',
+    'alert_what_person': 'person',
+    'alert_what_bicycle': 'bicycle',
+    'alert_what_motorcycle': 'motorcycle',
+    'alert_what_vehicle': 'vehicle',
+    'alert_what_dog': 'dog',
+    'alert_what_something': 'something',
     'status_scanning': 'Scanning...',
     'status_waiting': 'waiting',
     'dist_safe': 'safe',
@@ -2154,7 +2230,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'System start failed. Stop where you are. Please restart the app.',
     'camera_init_failed_critical':
         'Camera error. Recognition unavailable. Please restart the app.',
-    'mode_changed': 'Mode',
 
     'calib_aim': 'Point the camera at a person for calibration.',
     'calib_saved': 'Calibration saved.',
@@ -2173,14 +2248,11 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Follow the voice prompts. '
         'You can skip at any time.',
     'tut_tap': 'Tap the screen once.',
-    'tut_tap_done':
-        'Great. A single tap gives a quick status: mode and battery.',
+    'tut_tap_done': 'Great. A single tap gives a quick status.',
     'tut_double_tap': 'Now tap twice quickly.',
     'tut_double_tap_done': 'Great. Double tap opens settings.',
     'tut_long_press': 'Hold one finger on the screen for one second.',
     'tut_long_press_done': 'Great. A long press starts voice command.',
-    'tut_swipe_horizontal': 'Swipe left or right across the screen.',
-    'tut_swipe_horizontal_done': 'Great. A horizontal swipe switches mode.',
     'tut_swipe_up': 'Now swipe up.',
     'tut_swipe_up_done': 'Great. Swipe up opens help.',
     'tut_swipe_down_legacy': 'Now swipe down.',
@@ -2207,22 +2279,11 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'tut_detail_longPress':
         'Press your finger on the screen and hold for about one second '
         'until you hear confirmation.',
-    'tut_detail_swipeHorizontal':
-        'Place your finger on the screen and slide left or right. '
-        'A continuous, fast motion.',
     'tut_detail_swipeVertical':
         'Place your finger and swipe up or down with a quick motion.',
     'tut_detail_twoFinger':
         'Place two fingers on the screen at the same time '
         'and hold for one and a half seconds.',
-
-    'mode_street': 'Street',
-    'mode_cane': 'Cane',
-    'mode_scan': 'Scan',
-    'mode_street_desc': 'Cars, people, obstacles — full alert stack',
-    'mode_cane_desc': 'Maximum haptics, minimum speech',
-    'mode_scan_desc':
-        'Standing inspection: objects are not announced; depth-based obstacle warnings remain',
 
     'perm_camera': 'Camera',
     'perm_camera_reason': 'Core app function',
@@ -2302,7 +2363,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'voice_hint': 'Hold screen for voice command.',
     'voice_commands_list':
         'Available commands: what is around, what is left, what is right, '
-        'what is ahead, read, mode, pitch black.',
+        'what is ahead, read, pitch black.',
     'voice_settings_commands':
         'Settings commands: faster, slower, volume up, volume down, '
         'minimal verbosity, normal verbosity, detailed verbosity, '
@@ -2486,7 +2547,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Single tap for quick status. '
         'Double tap for settings. '
         'Hold one finger for voice command. '
-        'Swipe left or right to switch mode. '
         'Swipe up for this help. '
         'Swipe down for screen curtain. '
         'Hold two fingers for two seconds for SOS. '
@@ -2496,28 +2556,23 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Single tap for quick status. '
         'Double tap for settings. '
         'Hold one finger for voice command. '
-        'Swipe left or right to switch mode. '
         'Swipe up for screen curtain. '
         'Swipe down for this help. '
         'Hold two fingers for two seconds for SOS. '
         'Or say sos for emergency, gestures for this help.',
-    'status_quick': 'Mode {mode}. Battery {battery} percent.',
-    'status_quick_mode_only': 'Mode {mode}.',
     'gesture_weak': 'Swipe too weak. Move finger faster.',
     'camera_screen_semantics':
         'Bagdar camera screen. '
-        'Single tap — mode and battery. '
+        'Single tap — quick status. '
         'Double tap — settings. '
         'Long press — voice command. '
-        'Swipe left or right — switch mode. '
         'Swipe up — help. Swipe down — screen curtain. '
         'Two fingers for one and a half seconds — emergency SOS.',
     'camera_screen_semantics_classic':
         'Bagdar camera screen. '
-        'Single tap — mode and battery. '
+        'Single tap — quick status. '
         'Double tap — settings. '
         'Long press — voice command. '
-        'Swipe left or right — switch mode. '
         'Swipe up — screen curtain. Swipe down — help. '
         'Two fingers for one and a half seconds — emergency SOS.',
     'tl_green_warning': 'Please rely on traffic sounds to ensure safety.',
@@ -2688,7 +2743,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'lang_switched': 'Language changed.',
 
     'pref_battery_announce': 'Battery level announcements',
-    'pref_mode_announce': 'Mode change announcements',
 
     'vc_speed_up': 'Speech faster.',
     'vc_speed_down': 'Speech slower.',
@@ -2699,7 +2753,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'audio_tour':
         'You are on the main screen. '
         'Camera is active and scanning your surroundings. '
-        'Swipe left or right to switch modes. '
         'Hold your finger for voice command. '
         'Swipe up for help.',
     'audio_tour_done': 'Enjoy using the app!',
@@ -2717,8 +2770,28 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'settings_scan_left': 'What is left?',
     'settings_scan_forward': 'What is ahead?',
     'settings_scan_right': 'What is right?',
-    'settings_haptic_test': 'Vibration test (Cane mode)',
-    'settings_earcon_test': 'Earcon sound test',
+    'settings_cues_title': "Bagdar's signals",
+    'settings_cues_hint':
+        'Tap a signal to hear and feel it. Count the pulses: three means stop, two means careful, one long buzz means Bagdar has a problem.',
+    'settings_cues_silence': 'Silence does not mean the path is clear.',
+    'cue_stop_name': 'Stop',
+    'cue_stop_meaning':
+        'Three long pulses and three high beeps. Something is right in front of you: stop.',
+    'cue_caution_name': 'Careful',
+    'cue_caution_meaning':
+        'Two short pulses and two beeps. An obstacle or vehicle is near; Bagdar then says where.',
+    'cue_problem_name': 'Problem',
+    'cue_problem_meaning':
+        'One long buzz and a falling tone. Bagdar cannot see, cannot speak, or could not do what you asked.',
+    'cue_done_name': 'Done',
+    'cue_done_meaning':
+        'One short pulse and a rising tone. Your command worked, or the system recovered.',
+    'cue_tick_name': 'Distance',
+    'cue_tick_meaning':
+        'Soft clicks with a light tap. The faster they come, the closer the obstacle.',
+    'cue_sos_name': 'SOS',
+    'cue_sos_meaning':
+        'Two long pulses. An SOS or a fall countdown has started.',
     'settings_sos_not_set': 'Not set',
 
     'hazard_stairs_down_minimal': 'Stairs. Stop.',
@@ -2779,7 +2852,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'shelf_navigate_hint': 'Double-tap to choose destination.',
     'shelf_read_started': 'Reading what I see. Hold the phone steady.',
     'shelf_navigate_started': 'Where shall I take you? Say the place name.',
-    'shelf_cane_confirm': 'Hold for one second to switch mode.',
     'ocr_aim_hint': 'Hold the text closer and keep the camera steady.',
     'ocr_timeout': 'Could not find text in eight seconds. Try again.',
     'ocr_lines_count': 'Found {n} lines. Reading now.',

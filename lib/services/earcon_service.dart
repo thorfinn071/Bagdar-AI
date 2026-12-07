@@ -4,28 +4,44 @@ import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 
+import '../safety/alerts/alert_cues.dart';
 import '../safety/alerts/feedback_command.dart';
 
+/// Earcons follow the [AlertCue] vocabulary: the number of beeps matches the
+/// number of vibration pulses, so a user learns one rule for both.
 enum Earcon {
-  objectAppeared,
-  objectLeft,
-  approaching,
-  modeStreet,
-  modeCane,
-  modeScan,
-  success,
-  fail,
-  cameraBlocked,
+  /// Three fast high beeps. Something is right in front: stop.
+  stop,
+
+  /// Two medium beeps. Obstacle or vehicle nearby: take care.
+  caution,
+
+  /// One long falling tone. Bagdar cannot see, speak, or do what you asked.
+  problem,
+
+  /// Short rising tone. Your command worked or the system recovered.
+  done,
+
+  /// Soft click of the distance beacon; faster means closer.
+  tick,
+
+  /// Very quiet click that says Bagdar is still running.
   heartbeat,
-  proximity,
-  indoorEntered,
-  indoorExited,
+
+  /// Two-note chime of the payment SMS feature.
   paymentReceived,
-  vehicleAcoustic,
-  hornDetected,
-  sirenDetected,
-  dogDetected,
-  criticalAlert,
+}
+
+extension AlertCueEarcon on AlertCue {
+  /// The sound for this cue, or null for a vibration-only cue.
+  Earcon? get earcon => switch (this) {
+    AlertCue.stop => Earcon.stop,
+    AlertCue.caution => Earcon.caution,
+    AlertCue.problem => Earcon.problem,
+    AlertCue.done => Earcon.done,
+    AlertCue.tick => Earcon.tick,
+    AlertCue.sos => null,
+  };
 }
 
 class EarconService {
@@ -34,14 +50,21 @@ class EarconService {
   static const Duration _kPerEarconCooldown = Duration(milliseconds: 800);
   static const Duration _kGlobalEarconCooldown = Duration(milliseconds: 350);
 
-  static const Set<Earcon> _kThrottleExempt = {Earcon.cameraBlocked};
+  /// Earcons that skip the shared 350 ms gap. A STOP must never be held
+  /// back because a CAUTION sounded a moment earlier, and a PROBLEM report
+  /// must always be heard. Each still has its own 800 ms repeat limit.
+  static const Set<Earcon> _kThrottleExempt = {Earcon.stop, Earcon.problem};
+
+  /// Earcons whose rate carries the message. The proximity beacon ticks up
+  /// to 8 times a second to encode distance; the 800 ms repeat limit would
+  /// cap it near 1.25 Hz and make 2.7 m sound the same as 0.4 m. A beacon
+  /// tick also must not hold off other earcons through the global limit.
+  static const Set<Earcon> _kSelfPaced = {Earcon.tick};
 
   static const Set<Earcon> _kHighPriorityEarcons = {
-    Earcon.criticalAlert,
-    Earcon.approaching,
-    Earcon.hornDetected,
-    Earcon.sirenDetected,
-    Earcon.cameraBlocked,
+    Earcon.stop,
+    Earcon.caution,
+    Earcon.problem,
   };
 
   final Map<Earcon, AudioPlayer> _players = {};
@@ -111,32 +134,16 @@ class EarconService {
     await _play(earcon, pan: pan, volume: volume);
   }
 
+  /// Plays the sound of [cue], if it has one.
+  Future<void> playCue(AlertCue cue, {double pan = 0.0}) async {
+    final earcon = cue.earcon;
+    if (earcon != null) await play(earcon, pan: pan);
+  }
+
   Future<bool> _play(Earcon earcon, {double pan = 0.0, double? volume}) async {
     if (!_ready || !_enabled) return false;
     final generation = _playbackGeneration;
-    final now = DateTime.now();
-    final lastAt = _lastPlayedAt[earcon];
-    if (lastAt != null && now.difference(lastAt) < _kPerEarconCooldown) {
-      return false;
-    }
-    final isHighPriority = _kHighPriorityEarcons.contains(earcon);
-    if (!_kThrottleExempt.contains(earcon)) {
-      if (isHighPriority) {
-        if (now.difference(_lastHighPriorityPlayedAt) <
-            _kGlobalEarconCooldown) {
-          return false;
-        }
-      } else {
-        if (now.difference(_lastAnyPlayedAt) < _kGlobalEarconCooldown) {
-          return false;
-        }
-      }
-    }
-    _lastPlayedAt[earcon] = now;
-    _lastAnyPlayedAt = now;
-    if (isHighPriority) {
-      _lastHighPriorityPlayedAt = now;
-    }
+    if (!_admitAt(earcon, DateTime.now())) return false;
     final player = _players[earcon];
     if (player == null) return false;
     try {
@@ -159,12 +166,35 @@ class EarconService {
     }
   }
 
+  /// Rate limits that keep earcons from piling up. Records the play when it
+  /// is admitted.
+  bool _admitAt(Earcon earcon, DateTime now) {
+    if (_kSelfPaced.contains(earcon)) return true;
+    final lastAt = _lastPlayedAt[earcon];
+    if (lastAt != null && now.difference(lastAt) < _kPerEarconCooldown) {
+      return false;
+    }
+    final isHighPriority = _kHighPriorityEarcons.contains(earcon);
+    if (!_kThrottleExempt.contains(earcon)) {
+      final last = isHighPriority ? _lastHighPriorityPlayedAt : _lastAnyPlayedAt;
+      if (now.difference(last) < _kGlobalEarconCooldown) return false;
+    }
+    _lastPlayedAt[earcon] = now;
+    _lastAnyPlayedAt = now;
+    if (isHighPriority) _lastHighPriorityPlayedAt = now;
+    return true;
+  }
+
+  @visibleForTesting
+  bool debugAdmitAt(Earcon earcon, DateTime now) => _admitAt(earcon, now);
+
   Future<bool> playFeedback(FeedbackEarcon feedback) async {
     if (!_ready || !_enabled || feedback == FeedbackEarcon.none) return false;
     final earcon = switch (feedback) {
-      FeedbackEarcon.stop => Earcon.criticalAlert,
-      FeedbackEarcon.degraded => Earcon.cameraBlocked,
-      FeedbackEarcon.confirmation => Earcon.success,
+      FeedbackEarcon.stop => Earcon.stop,
+      FeedbackEarcon.caution => Earcon.caution,
+      FeedbackEarcon.degraded => Earcon.problem,
+      FeedbackEarcon.confirmation => Earcon.done,
       FeedbackEarcon.none => throw StateError('handled above'),
     };
     return _play(earcon);
@@ -191,99 +221,65 @@ class EarconService {
     _players.clear();
   }
 
-  Uint8List _generate(Earcon earcon) {
-    switch (earcon) {
-      case Earcon.objectAppeared:
-        return _buildWav(_noiseClick(22, 0.40, lpAlpha: 0.18));
-      case Earcon.objectLeft:
-        return _buildWav(_noiseSweep(70, 0.35, lpStart: 0.30, lpEnd: 0.10));
-      case Earcon.approaching:
-        return _buildWav(_doubleBeep(217, 45, 35, 0.55));
-      case Earcon.modeStreet:
-        return _buildWav(_singleTone(537, 70, 0.50));
-      case Earcon.modeCane:
-        return _buildWav(_singleTone(671, 70, 0.50));
-      case Earcon.modeScan:
-        return _buildWav(_singleTone(811, 70, 0.50));
-      case Earcon.success:
-        return _buildWav(_sweep(673, 1013, 110, 0.55));
-      case Earcon.fail:
-        return _buildWav(_sweep(437, 327, 90, 0.45));
-      case Earcon.cameraBlocked:
-        return _buildWav(_doubleBeep(873, 60, 40, 0.65));
-      case Earcon.heartbeat:
-        return _buildWav(_noiseClick(10, 0.18, lpAlpha: 0.22));
-      case Earcon.proximity:
-        return _buildWav(_noiseClick(15, 0.55, lpAlpha: 0.30));
-      case Earcon.indoorEntered:
-        return _buildWav(_sweep(811, 537, 140, 0.45));
-      case Earcon.indoorExited:
-        return _buildWav(_sweep(537, 873, 140, 0.45));
-      case Earcon.paymentReceived:
-        return _buildWav(_paymentChime());
-      case Earcon.vehicleAcoustic:
-        return _buildWav(_sweep(327, 537, 100, 0.50));
-      case Earcon.hornDetected:
-        return _buildWav(_doubleBeep(1047, 35, 25, 0.60));
-      case Earcon.sirenDetected:
-        return _buildWav(_sweep(673, 873, 80, 0.50));
-      case Earcon.dogDetected:
-        return _buildWav(_noiseClick(30, 0.45, lpAlpha: 0.25));
-      case Earcon.criticalAlert:
-        return _buildWav(_tripleBeep(1200, 40, 30, 0.70));
+  Uint8List _generate(Earcon earcon) => _buildWav(switch (earcon) {
+    // 988 Hz (B5) sits where phone speakers are loudest; harmonics keep
+    // every tone audible on a small speaker and in street noise.
+    Earcon.stop => _beeps(988, count: 3, beepMs: 70, gapMs: 40, amp: 0.85),
+    Earcon.caution => _beeps(740, count: 2, beepMs: 80, gapMs: 70, amp: 0.65),
+    Earcon.problem => _glide(660, 392, 400, 0.65),
+    Earcon.done => _glide(660, 990, 130, 0.5),
+    Earcon.tick => _noiseClick(15, 0.55, lpAlpha: 0.30),
+    Earcon.heartbeat => _noiseClick(10, 0.18, lpAlpha: 0.22),
+    Earcon.paymentReceived => _paymentChime(),
+  });
+
+  /// [count] identical harmonic beeps; the count carries the meaning.
+  Int16List _beeps(
+    double freq, {
+    required int count,
+    required int beepMs,
+    required int gapMs,
+    required double amp,
+  }) {
+    final beep = _glide(freq, freq, beepMs, amp);
+    final gap = (_sampleRate * gapMs / 1000).round();
+    final result = Int16List(beep.length * count + gap * (count - 1));
+    for (var i = 0; i < count; i++) {
+      result.setAll(i * (beep.length + gap), beep);
     }
+    return result;
+  }
+
+  /// Harmonic tone whose pitch moves linearly from [freqStart] to [freqEnd].
+  /// The 2nd and 3rd harmonics make the pitch audible even where a phone
+  /// speaker cannot reproduce the fundamental.
+  Int16List _glide(double freqStart, double freqEnd, int durationMs, double amp) {
+    final n = (_sampleRate * durationMs / 1000).round();
+    final attack = math.min((_sampleRate * 0.005).round(), n ~/ 4);
+    final release = math.min((_sampleRate * 0.012).round(), n ~/ 3);
+    final buf = Int16List(n);
+    var phase = 0.0;
+    for (var i = 0; i < n; i++) {
+      final freq = freqStart + (freqEnd - freqStart) * (i / n);
+      final env = i < attack
+          ? i / attack
+          : i > n - release
+          ? (n - i) / release
+          : 1.0;
+      final wave =
+          (math.sin(phase) +
+              0.5 * math.sin(2 * phase) +
+              0.25 * math.sin(3 * phase)) /
+          1.75;
+      buf[i] = (amp * env * wave * 32767).round().clamp(-32768, 32767);
+      phase += 2 * math.pi * freq / _sampleRate;
+    }
+    return buf;
   }
 
   Int16List _singleTone(double freq, int durationMs, double amp) {
     final n = (_sampleRate * durationMs / 1000).round();
     return _applyFade(_sine(freq, n, amp), n);
-  }
-
-  Int16List _doubleBeep(double freq, int beepMs, int gapMs, double amp) {
-    final b = _singleTone(freq, beepMs, amp);
-    final g = Int16List((_sampleRate * gapMs / 1000).round());
-    final result = Int16List(b.length + g.length + b.length);
-    result.setAll(0, b);
-    result.setAll(b.length, g);
-    result.setAll(b.length + g.length, b);
-    return result;
-  }
-
-  Int16List _tripleBeep(double freq, int beepMs, int gapMs, double amp) {
-    final b = _singleTone(freq, beepMs, amp);
-    final g = Int16List((_sampleRate * gapMs / 1000).round());
-    final result = Int16List(
-      b.length + g.length + b.length + g.length + b.length,
-    );
-    result.setAll(0, b);
-    result.setAll(b.length, g);
-    result.setAll(b.length + g.length, b);
-    result.setAll(b.length + g.length + b.length, g);
-    result.setAll(b.length + g.length + b.length + g.length, b);
-    return result;
-  }
-
-  Int16List _sweep(
-    double freqStart,
-    double freqEnd,
-    int durationMs,
-    double amp,
-  ) {
-    final n = (_sampleRate * durationMs / 1000).round();
-    final buf = Int16List(n);
-    double phase = 0.0;
-    for (int i = 0; i < n; i++) {
-      final prog = i / n;
-      final freq = freqStart + (freqEnd - freqStart) * prog;
-
-      final fade = _fadeEnvelope(i, n);
-      buf[i] = (amp * fade * math.sin(phase) * 32767).round().clamp(
-        -32768,
-        32767,
-      );
-      phase += 2 * math.pi * freq / _sampleRate;
-    }
-    return buf;
   }
 
   Int16List _noiseClick(int durationMs, double amp, {double lpAlpha = 0.20}) {
@@ -295,27 +291,6 @@ class EarconService {
       final white = rand.nextDouble() * 2.0 - 1.0;
       prev = prev + lpAlpha * (white - prev);
       final env = math.exp(-i * 4.0 / n);
-      buf[i] = (amp * env * prev * 32767).round().clamp(-32768, 32767);
-    }
-    return buf;
-  }
-
-  Int16List _noiseSweep(
-    int durationMs,
-    double amp, {
-    double lpStart = 0.30,
-    double lpEnd = 0.08,
-  }) {
-    final n = (_sampleRate * durationMs / 1000).round();
-    final buf = Int16List(n);
-    final rand = math.Random(0xCAFE9);
-    double prev = 0.0;
-    for (int i = 0; i < n; i++) {
-      final t = i / n;
-      final lp = lpStart + (lpEnd - lpStart) * t;
-      final white = rand.nextDouble() * 2.0 - 1.0;
-      prev = prev + lp * (white - prev);
-      final env = _fadeEnvelope(i, n);
       buf[i] = (amp * env * prev * 32767).round().clamp(-32768, 32767);
     }
     return buf;
@@ -353,13 +328,6 @@ class EarconService {
       buf[i] = (buf[i] * env).round();
     }
     return buf;
-  }
-
-  double _fadeEnvelope(int i, int n) {
-    final fadeLen = (n * 0.12).round();
-    if (i < fadeLen) return i / fadeLen;
-    if (i > n - fadeLen) return (n - i) / fadeLen;
-    return 1.0;
   }
 
   Uint8List _buildWav(Int16List samples) {

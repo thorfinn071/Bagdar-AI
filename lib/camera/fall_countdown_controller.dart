@@ -10,6 +10,7 @@ import '../safety/alerts/feedback_command.dart';
 import '../safety/planning/safety_action.dart';
 import '../services/fall_detector.dart' show FallClass, MotionState;
 import '../services/field_logger.dart';
+import '../safety/alerts/alert_cues.dart';
 import '../services/haptic_service.dart';
 import '../services/sos_service.dart';
 import '../services/tts_service.dart';
@@ -234,7 +235,7 @@ class FallCountdownController extends ChangeNotifier {
       isRelevant: _duringCountdown(),
     );
     if (onSafetyFeedback == null) {
-      HapticService.vibrate([0, 300, 200, 300, 200, 300]);
+      HapticService.playCue(AlertCue.sos);
     }
     _announce(
       'sos_fall_cancel_hint',
@@ -272,7 +273,7 @@ class FallCountdownController extends ChangeNotifier {
           _countdownGeneration == generation &&
           _deliveryState.phase == SosUiPhase.cancelled,
     );
-    HapticService.vibrate([0, 100]);
+    HapticService.playCue(AlertCue.done);
     onCancelled?.call();
     notifyListeners();
   }
@@ -386,7 +387,7 @@ class FallCountdownController extends ChangeNotifier {
         _restartFallCancelListener();
       }
       if (_secondsLeft == 5) {
-        HapticService.vibrate([0, 400, 100, 400, 100, 400]);
+        HapticService.playCue(AlertCue.sos);
       }
     }
     notifyListeners();
@@ -394,7 +395,7 @@ class FallCountdownController extends ChangeNotifier {
 
   void _triggerDazedCheck() {
     _dazedCheckPending = true;
-    HapticService.vibrate([0, 600, 200, 600, 200, 600]);
+    HapticService.playCue(AlertCue.sos);
     _announce(
       'sos_fall_are_you_ok',
       barge: true,
@@ -498,7 +499,7 @@ class FallCountdownController extends ChangeNotifier {
     // E-2: guide the user to complete the send / call manually.
     if (result == SosResult.composerOpened ||
         result == SosResult.dialerOpened) {
-      HapticService.vibrate(const [0, 200, 100, 200]);
+      HapticService.playCue(AlertCue.sos);
     }
     _announce(
       resultState.messageKey,

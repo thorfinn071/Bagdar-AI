@@ -4,7 +4,6 @@ import 'package:audio_session/audio_session.dart';
 import 'package:bagdar/camera/alert_manager.dart';
 import 'package:bagdar/camera/fall_countdown_controller.dart';
 import 'package:bagdar/core/core_health_coordinator.dart';
-import 'package:bagdar/models/app_mode.dart';
 import 'package:bagdar/models/speech_job.dart';
 import 'package:bagdar/models/strings.dart';
 import 'package:bagdar/safety/alerts/alert_arbiter.dart';
@@ -551,51 +550,51 @@ void main() {
     expect(requests, isEmpty);
   });
 
-  testWidgets('a larger distant object cannot outrank a critical Cane alert', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    await Settings.instance.init();
-    final manager = AlertManager(
-      tts: tts,
-      earcon: earcon,
-      spatialArbiter: runtime.arbiter,
-    )..attachSafetyFeedback(runtime);
-    Track track(
-      int id,
-      String label,
-      double width,
-      double height,
-      String proximity,
-      double distance,
-    ) => Track(
-      id: id,
-      label: label,
-      cx: 320,
-      cy: 200,
-      x1: 320 - width / 2,
-      x2: 320 + width / 2,
-      y1: 200 - height / 2,
-      y2: 200 + height / 2,
-      dist: proximity,
-      distM: distance,
-      initialConf: 0.95,
-    )..nearFrameCount = 5;
+  testWidgets(
+    'a larger distant object cannot outrank an imminent object warning',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await Settings.instance.init();
+      final manager = AlertManager(
+        tts: tts,
+        earcon: earcon,
+        spatialArbiter: runtime.arbiter,
+      )..attachSafetyFeedback(runtime);
+      Track track(
+        int id,
+        String label,
+        double width,
+        double height,
+        String proximity,
+        double distance,
+      ) => Track(
+        id: id,
+        label: label,
+        cx: 320,
+        cy: 200,
+        x1: 320 - width / 2,
+        x2: 320 + width / 2,
+        y1: 200 - height / 2,
+        y2: 200 + height / 2,
+        dist: proximity,
+        distM: distance,
+        initialConf: 0.95,
+      )..nearFrameCount = 5;
 
-    final person = track(1, 'person', 75, 85, 'very close', 1.1);
-    final truck = track(2, 'truck', 340, 290, 'far', 5.0);
-    manager.processFrame(
-      tracks: [truck, person],
-      imgW: 640,
-      imgH: 480,
-      now: now,
-      mode: AppMode.cane,
-      isCalibrated: false,
-      frameCount: 1,
-    );
-    await tester.pump();
-    expect(runtime.arbiter.active?.replaceKey, 'object:1');
-    expect(requests.single['text'], S.get('generic_obstacle_stop'));
-    await tts.stop();
-  });
+      final person = track(1, 'person', 75, 85, 'very close', 1.1);
+      final truck = track(2, 'truck', 340, 290, 'far', 5.0);
+      manager.processObjectFrame(
+        tracks: [truck, person],
+        imgW: 640,
+        imgH: 480,
+        now: now,
+        isCalibrated: false,
+        frameCount: 1,
+      );
+      await tester.pump();
+      expect(runtime.arbiter.active?.replaceKey, 'object:1');
+      expect(requests.single['text'], S.get('generic_obstacle_stop'));
+      await tts.stop();
+    },
+  );
 }

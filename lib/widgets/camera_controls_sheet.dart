@@ -5,6 +5,7 @@ import '../theme/bagdar_tokens.dart';
 
 import '../models/a11y_prefs.dart';
 import '../models/strings.dart';
+import '../safety/alerts/alert_cues.dart';
 import '../services/earcon_service.dart';
 import '../services/device_capability.dart';
 import '../services/settings_service.dart';
@@ -64,9 +65,9 @@ class CameraSettingsSheet extends StatefulWidget {
   final VoidCallback onVoiceWarningTest;
   final VoidCallback onVoiceCriticalTest;
   final void Function(Earcon earcon) onPlayEarcon;
-  final List<int> Function(String dist, String pos) patternFn;
-  final List<int> Function(String dist, int len) intensFn;
-  final Future<void> Function(List<int>, {List<int>? intensities}) vibrateFn;
+
+  /// Plays one cue of the vocabulary, sound and vibration together.
+  final void Function(AlertCue cue) onPlayCue;
   final VoidCallback? onViewWaypoints;
   final VoidCallback? onShowSettingsQr;
   final VoidCallback? onScanSettingsQr;
@@ -122,9 +123,7 @@ class CameraSettingsSheet extends StatefulWidget {
     required this.onVoiceWarningTest,
     required this.onVoiceCriticalTest,
     required this.onPlayEarcon,
-    required this.patternFn,
-    required this.intensFn,
-    required this.vibrateFn,
+    required this.onPlayCue,
     this.onViewWaypoints,
     this.onShowSettingsQr,
     this.onScanSettingsQr,
@@ -153,7 +152,6 @@ class _CameraSettingsSheetState extends State<CameraSettingsSheet> {
   late SosTrigger _sosTrigger;
   late DominantHand _dominantHand;
   late bool _batteryAnnounce;
-  late bool _modeAnnounce;
 
   @override
   void initState() {
@@ -176,7 +174,6 @@ class _CameraSettingsSheetState extends State<CameraSettingsSheet> {
     _sosTrigger = widget.sosTrigger;
     _dominantHand = widget.dominantHand;
     _batteryAnnounce = Settings.instance.batteryAnnounce;
-    _modeAnnounce = Settings.instance.modeAnnounce;
   }
 
   @override
@@ -320,7 +317,7 @@ class _CameraSettingsSheetState extends State<CameraSettingsSheet> {
                     onChanged: (v) {
                       setState(() => _earconEnabled = v);
                       widget.onEarconEnabledChanged(v);
-                      if (v) widget.onPlayEarcon(Earcon.success);
+                      if (v) widget.onPlayEarcon(Earcon.done);
                     },
                   ),
                 ),
@@ -396,20 +393,6 @@ class _CameraSettingsSheetState extends State<CameraSettingsSheet> {
                     onChanged: (v) {
                       setState(() => _batteryAnnounce = v);
                       Settings.instance.setBatteryAnnounce(v);
-                    },
-                  ),
-                ),
-                Semantics(
-                  label: S.get('pref_mode_announce'),
-                  child: SwitchListTile(
-                    title: Text(
-                      S.get('pref_mode_announce'),
-                      style: TextStyle(color: colors.textPrimary),
-                    ),
-                    value: _modeAnnounce,
-                    onChanged: (v) {
-                      setState(() => _modeAnnounce = v);
-                      Settings.instance.setModeAnnounce(v);
                     },
                   ),
                 ),
@@ -751,135 +734,36 @@ class _CameraSettingsSheetState extends State<CameraSettingsSheet> {
                 ),
                 Divider(color: colors.divider, height: 20),
                 Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 4,
-                    horizontal: 16,
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      S.get('settings_cues_title'),
+                      style: TextStyle(color: colors.textPrimary, fontSize: 16),
+                    ),
                   ),
-                  child: Text(
-                    S.get('settings_haptic_test'),
-                    style: TextStyle(color: colors.textSecondary, fontSize: 16),
-                  ),
                 ),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _HapticTestButton(
-                      label: '← ${S.get('nav_left')}',
-                      dist: 'close',
-                      pos: 'left',
-                      patternFn: widget.patternFn,
-                      intensFn: widget.intensFn,
-                      vibrateFn: widget.vibrateFn,
-                    ),
-                    _HapticTestButton(
-                      label: '↑ ${S.get('straight')}',
-                      dist: 'close',
-                      pos: 'center',
-                      patternFn: widget.patternFn,
-                      intensFn: widget.intensFn,
-                      vibrateFn: widget.vibrateFn,
-                    ),
-                    _HapticTestButton(
-                      label: '${S.get('nav_right')} →',
-                      dist: 'close',
-                      pos: 'right',
-                      patternFn: widget.patternFn,
-                      intensFn: widget.intensFn,
-                      vibrateFn: widget.vibrateFn,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _HapticTestButton(
-                      label: '! ${S.get('nav_left')}',
-                      dist: 'very close',
-                      pos: 'left',
-                      patternFn: widget.patternFn,
-                      intensFn: widget.intensFn,
-                      vibrateFn: widget.vibrateFn,
-                      danger: true,
-                    ),
-                    _HapticTestButton(
-                      label: '! ${S.get('straight')}',
-                      dist: 'very close',
-                      pos: 'center',
-                      patternFn: widget.patternFn,
-                      intensFn: widget.intensFn,
-                      vibrateFn: widget.vibrateFn,
-                      danger: true,
-                    ),
-                    _HapticTestButton(
-                      label: '${S.get('nav_right')} !',
-                      dist: 'very close',
-                      pos: 'right',
-                      patternFn: widget.patternFn,
-                      intensFn: widget.intensFn,
-                      vibrateFn: widget.vibrateFn,
-                      danger: true,
-                    ),
-                  ],
-                ),
-                Divider(color: colors.divider, height: 20),
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     vertical: 4,
                     horizontal: 16,
                   ),
                   child: Text(
-                    S.get('settings_earcon_test'),
+                    S.get('settings_cues_hint'),
                     style: TextStyle(color: colors.textSecondary, fontSize: 16),
                   ),
                 ),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    _EarconTestButton(
-                      label: 'Появился',
-                      earcon: Earcon.objectAppeared,
-                      onPlay: widget.onPlayEarcon,
-                    ),
-                    _EarconTestButton(
-                      label: 'Ушёл',
-                      earcon: Earcon.objectLeft,
-                      onPlay: widget.onPlayEarcon,
-                    ),
-                    _EarconTestButton(
-                      label: 'Приближается',
-                      earcon: Earcon.approaching,
-                      onPlay: widget.onPlayEarcon,
-                    ),
-                    _EarconTestButton(
-                      label: 'Улица',
-                      earcon: Earcon.modeStreet,
-                      onPlay: widget.onPlayEarcon,
-                    ),
-                    _EarconTestButton(
-                      label: 'Трость',
-                      earcon: Earcon.modeCane,
-                      onPlay: widget.onPlayEarcon,
-                    ),
-                    _EarconTestButton(
-                      label: 'Скан',
-                      earcon: Earcon.modeScan,
-                      onPlay: widget.onPlayEarcon,
-                    ),
-                    _EarconTestButton(
-                      label: 'Успех',
-                      earcon: Earcon.success,
-                      onPlay: widget.onPlayEarcon,
-                    ),
-                    _EarconTestButton(
-                      label: 'Ошибка',
-                      earcon: Earcon.fail,
-                      onPlay: widget.onPlayEarcon,
-                    ),
-                  ],
+                for (final cue in AlertCue.values)
+                  _CueTile(cue: cue, onPlay: widget.onPlayCue),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 4,
+                    horizontal: 16,
+                  ),
+                  child: Text(
+                    S.get('settings_cues_silence'),
+                    style: TextStyle(color: colors.textSecondary, fontSize: 16),
+                  ),
                 ),
                 Divider(color: colors.divider, height: 20),
                 if (widget.onViewWaypoints != null)
@@ -1233,23 +1117,36 @@ class _CameraCalibrationDialogState extends State<CameraCalibrationDialog> {
   }
 }
 
-class _EarconTestButton extends StatelessWidget {
-  final String label;
-  final Earcon earcon;
-  final void Function(Earcon earcon) onPlay;
+/// One entry of "Learn the signals": TalkBack reads the name and meaning,
+/// and a tap plays the real cue.
+class _CueTile extends StatelessWidget {
+  final AlertCue cue;
+  final void Function(AlertCue cue) onPlay;
 
-  const _EarconTestButton({
-    required this.label,
-    required this.earcon,
-    required this.onPlay,
-  });
+  const _CueTile({required this.cue, required this.onPlay});
 
   @override
   Widget build(BuildContext context) {
-    return OutlinedButton.icon(
-      onPressed: () => onPlay(earcon),
-      icon: const Icon(Icons.music_note_outlined, size: 24),
-      label: Text(label),
+    final colors = BagdarTheme.colorsOf(context);
+    final name = S.get(cue.nameKey);
+    final meaning = S.get(cue.meaningKey);
+    return Semantics(
+      button: true,
+      label: '$name. $meaning',
+      excludeSemantics: true,
+      child: ListTile(
+        textColor: colors.textPrimary,
+        iconColor: cue == AlertCue.stop || cue == AlertCue.sos
+            ? colors.stateDanger
+            : colors.accentPrimary,
+        leading: const Icon(Icons.vibration),
+        title: Text(name),
+        subtitle: Text(
+          meaning,
+          style: TextStyle(color: colors.textSecondary, fontSize: 16),
+        ),
+        onTap: () => onPlay(cue),
+      ),
     );
   }
 }
@@ -1346,44 +1243,6 @@ class _EnumDropdownRow<T> extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _HapticTestButton extends StatelessWidget {
-  final String label;
-  final String dist;
-  final String pos;
-  final bool danger;
-  final List<int> Function(String dist, String pos) patternFn;
-  final List<int> Function(String dist, int len) intensFn;
-  final Future<void> Function(List<int>, {List<int>? intensities}) vibrateFn;
-
-  const _HapticTestButton({
-    required this.label,
-    required this.dist,
-    required this.pos,
-    required this.patternFn,
-    required this.intensFn,
-    required this.vibrateFn,
-    this.danger = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = BagdarTheme.colorsOf(context);
-    final color = danger ? colors.stateWarning : colors.accentPrimary;
-    return OutlinedButton(
-      style: OutlinedButton.styleFrom(
-        foregroundColor: color,
-        side: BorderSide(color: color),
-      ),
-      onPressed: () {
-        final pattern = patternFn(dist, pos);
-        final intensities = intensFn(dist, pattern.length);
-        vibrateFn(pattern, intensities: intensities);
-      },
-      child: Text(label),
     );
   }
 }

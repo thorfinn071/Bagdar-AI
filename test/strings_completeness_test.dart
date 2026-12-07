@@ -15,7 +15,6 @@ const List<String> _newKeysFromDesignPlan = [
   'shelf_navigate_hint',
   'shelf_read_started',
   'shelf_navigate_started',
-  'shelf_cane_confirm',
   'ocr_aim_hint',
   'ocr_timeout',
   'ocr_lines_count',

@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:bagdar/camera/alert_manager.dart';
-import 'package:bagdar/models/app_mode.dart';
 import 'package:bagdar/models/speech_job.dart';
 import 'package:bagdar/services/earcon_service.dart';
 import 'package:bagdar/services/settings_service.dart';
@@ -101,15 +100,13 @@ void main() {
       );
     });
 
-    test('CameraViewModel.setMode() calls alertMgr.reset() (previously only '
-        'markModeSwitch ran, leaving AlertFilter cooldowns from the old mode '
-        'active)', () {
+    test('a new camera session resets the alert cooldown', () {
       TtsService.instance.debugForceTestReady();
       final vm = CameraViewModel();
       final t0 = DateTime(2025, 1, 1, 12, 0, 0);
 
       vm.alertMgr.handleDepthHazard(
-        text: 'hazard corridor blocked before switch',
+        text: 'hazard corridor blocked before restart',
         priority: SpeechPriority.critical,
         pan: 0.0,
         category: AlertCategory.corridorBlocked,
@@ -117,16 +114,10 @@ void main() {
       );
       expect(_criticalCount(TtsService.instance.queueSnapshot), 1);
 
-      vm.setMode(AppMode.cane);
-
-      // Immediately after the mode switch (well inside
-      // kCriticalRepeatCooldownSafety), a fresh hazard in the same
-      // safety category must NOT be swallowed by a cooldown timestamp
-      // inherited from the old mode — proving setMode() actually invoked
-      // alertMgr.reset().
       final t1 = t0.add(const Duration(milliseconds: 100));
+      vm.beginCameraSession(t1);
       vm.alertMgr.handleDepthHazard(
-        text: 'hazard corridor blocked after switch',
+        text: 'hazard corridor blocked after restart',
         priority: SpeechPriority.critical,
         pan: 0.0,
         category: AlertCategory.corridorBlocked,
@@ -135,10 +126,7 @@ void main() {
       expect(
         _criticalCount(TtsService.instance.queueSnapshot),
         2,
-        reason:
-            'setMode() must call alertMgr.reset() so a new hazard right '
-            'after a mode switch is not muted by a stale cooldown from the '
-            'previous mode',
+        reason: 'A new camera session must admit its first critical hazard.',
       );
     });
   });

@@ -1,18 +1,18 @@
 import 'dart:async';
 
 import '../models/constants.dart';
+import '../safety/alerts/alert_cues.dart';
 import 'earcon_service.dart';
 import 'haptic_service.dart';
 
 class ProximityBeaconService {
   static const Duration _tickInterval = Duration(milliseconds: 50);
 
-  /// Base haptic pulse fired alongside each proximity earcon.
-  /// `[0, on_ms]` plus a matching `[0, amplitude]` so devices with
-  /// amplitude control get a fixed-strength tap rather than the
-  /// platform-default max strength.
-  static const List<int> _kBaseHapticPattern = [0, 25];
-  static const List<int> _kBaseHapticIntensities = [0, 140];
+  /// Base haptic pulse fired alongside each proximity earcon: the TICK cue
+  /// from the shared vocabulary. It is one short tap; how often it repeats
+  /// carries the distance.
+  static const List<int> _kBaseHapticPattern = kCueTickPattern;
+  static const List<int> _kBaseHapticIntensities = kCueTickIntensities;
 
   /// Weather-degraded boost: +30 % duration and amplitude so the user
   /// notices the beacon through a glove, behind a closed jacket, or
@@ -104,7 +104,7 @@ class ProximityBeaconService {
     if (_lastPulseAt.millisecondsSinceEpoch == 0 ||
         now.difference(_lastPulseAt).inMilliseconds >= ms.round()) {
       _lastPulseAt = now;
-      _earcon.play(Earcon.proximity, pan: _pan);
+      _earcon.play(Earcon.tick, pan: _pan);
       final (pattern, intensities) = resolveHapticPulse(_weatherDegraded);
       HapticService.vibrate(pattern, intensities: intensities);
     }

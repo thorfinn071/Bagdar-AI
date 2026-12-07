@@ -1,6 +1,8 @@
+import 'alert_cues.dart';
 import 'feedback_command.dart';
 
-enum HapticSemantic { immediateStop, sensingDegraded, confirmation }
+/// Safety-feedback haptics. Each semantic plays one [AlertCue] rhythm.
+enum HapticSemantic { immediateStop, caution, sensingDegraded, confirmation }
 
 class HapticDeviceCapabilities {
   final bool hasVibrator;
@@ -51,7 +53,7 @@ class _DutySample {
   const _DutySample(this.at, this.activeDurationMs);
 }
 
-/// Three-semantics haptic policy for Core spatial feedback.
+/// Haptic policy for Core safety feedback, using the [AlertCue] rhythms.
 ///
 /// It deliberately has no direction input: left/right is not encoded on a
 /// single vibration motor before user validation.
@@ -60,6 +62,7 @@ class HapticPolicy {
   final int maxActiveMsPerWindow;
   final Duration criticalCooldown;
   final Duration criticalEscalationCooldown;
+  final Duration cautionCooldown;
   final Duration degradedCooldown;
   final Duration confirmationCooldown;
 
@@ -72,6 +75,7 @@ class HapticPolicy {
     this.maxActiveMsPerWindow = 1800,
     this.criticalCooldown = const Duration(milliseconds: 1200),
     this.criticalEscalationCooldown = const Duration(milliseconds: 300),
+    this.cautionCooldown = const Duration(seconds: 1),
     this.degradedCooldown = const Duration(seconds: 5),
     this.confirmationCooldown = const Duration(milliseconds: 600),
   }) : assert(maxActiveMsPerWindow > 0);
@@ -91,6 +95,7 @@ class HapticPolicy {
 
     final semantic = switch (pattern) {
       FeedbackHapticPattern.immediateStop => HapticSemantic.immediateStop,
+      FeedbackHapticPattern.caution => HapticSemantic.caution,
       FeedbackHapticPattern.sensingDegraded => HapticSemantic.sensingDegraded,
       FeedbackHapticPattern.confirmation => HapticSemantic.confirmation,
       FeedbackHapticPattern.none => throw StateError('handled above'),
@@ -99,6 +104,7 @@ class HapticPolicy {
     final cooldown = switch (semantic) {
       HapticSemantic.immediateStop =>
         riskIncreased ? criticalEscalationCooldown : criticalCooldown,
+      HapticSemantic.caution => cautionCooldown,
       HapticSemantic.sensingDegraded => degradedCooldown,
       HapticSemantic.confirmation => confirmationCooldown,
     };
@@ -119,10 +125,13 @@ class HapticPolicy {
           reason: 'duty_cycle_budget_exhausted',
         );
       }
+      // Keep three pulses so a budget-limited STOP still reads as STOP.
       cue = HapticCue(
         semantic: semantic,
-        pattern: const <int>[0, 80],
-        intensities: device.hasAmplitudeControl ? const <int>[0, 255] : null,
+        pattern: kCueStopShortPattern,
+        intensities: device.hasAmplitudeControl
+            ? kCueStopShortIntensities
+            : null,
         critical: true,
       );
       if (used + cue.activeDurationMs > maxActiveMsPerWindow) {
@@ -139,23 +148,17 @@ class HapticPolicy {
   }
 
   HapticCue _cueFor(HapticSemantic semantic, bool amplitudeControl) {
-    final pattern = switch (semantic) {
-      HapticSemantic.immediateStop => const <int>[0, 180, 60, 180, 60, 180],
-      HapticSemantic.sensingDegraded => const <int>[0, 160, 100, 160],
-      HapticSemantic.confirmation => const <int>[0, 80],
+    final haptic = switch (semantic) {
+      HapticSemantic.immediateStop => AlertCue.stop.haptic,
+      HapticSemantic.caution => AlertCue.caution.haptic,
+      HapticSemantic.sensingDegraded => AlertCue.problem.haptic,
+      HapticSemantic.confirmation => AlertCue.done.haptic,
     };
-    final intensities = amplitudeControl
-        ? switch (semantic) {
-            HapticSemantic.immediateStop => const <int>[0, 255, 0, 255, 0, 255],
-            HapticSemantic.sensingDegraded => const <int>[0, 190, 0, 190],
-            HapticSemantic.confirmation => const <int>[0, 150],
-          }
-        : null;
     return HapticCue(
       semantic: semantic,
-      pattern: pattern,
-      intensities: intensities,
-      critical: semantic == HapticSemantic.immediateStop,
+      pattern: haptic.pattern,
+      intensities: amplitudeControl ? haptic.intensities : null,
+      critical: haptic.critical,
     );
   }
 

@@ -4,6 +4,7 @@ import 'package:camera/camera.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:bagdar/models/constants.dart';
+import 'package:bagdar/safety/alerts/alert_cues.dart';
 import 'package:bagdar/services/device_capability.dart';
 import 'package:bagdar/services/depth_provider.dart';
 import 'package:bagdar/services/earcon_service.dart';
@@ -202,7 +203,7 @@ void main() {
       await Future.delayed(const Duration(milliseconds: 180));
 
       expect(earcon.calls, greaterThan(0));
-      expect(earcon.played.last, Earcon.proximity);
+      expect(earcon.played.last, Earcon.tick);
       expect(earcon.pans.last, closeTo(0.25, 0.001));
     },
   );
@@ -212,8 +213,8 @@ void main() {
       final (pattern, intensities) = ProximityBeaconService.resolveHapticPulse(
         false,
       );
-      expect(pattern, equals([0, 25]));
-      expect(intensities, equals([0, 140]));
+      expect(pattern, equals(kCueTickPattern));
+      expect(intensities, equals(kCueTickIntensities));
     });
 
     test('degraded weather scales the active pulse +30 % '
@@ -223,10 +224,10 @@ void main() {
       );
 
       expect(pattern[0], 0);
-      expect(pattern[1], (25 * 1.3).round());
+      expect(pattern[1], (kCueTickPattern[1] * 1.3).round());
 
       expect(intensities[0], 0);
-      expect(intensities[1], (140 * 1.3).round());
+      expect(intensities[1], (kCueTickIntensities[1] * 1.3).round());
     });
 
     test('degraded amplitude never exceeds the 255 device ceiling', () {

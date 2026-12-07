@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../core/core_feature_policy.dart';
-import '../models/app_mode.dart';
 import '../models/a11y_prefs.dart';
 import '../models/constants.dart';
 import '../models/language_pack.dart';
@@ -102,22 +101,6 @@ class VoiceCommandDispatcher {
         break;
       case VoiceCommand.readText:
         onReadTextRequested();
-        break;
-      case VoiceCommand.modeStreet:
-        vm.setMode(AppMode.street);
-
-        vm.tts.say(S.get('mode_street'), SpeechPriority.warning, pan: 0.0);
-        break;
-      case VoiceCommand.modeCane:
-        vm.setMode(AppMode.cane);
-        vm.tts.say(S.get('mode_cane'), SpeechPriority.warning, pan: 0.0);
-        break;
-      case VoiceCommand.modeScan:
-        vm.setMode(AppMode.scan);
-        vm.tts.say(S.get('mode_scan'), SpeechPriority.warning, pan: 0.0);
-        break;
-      case VoiceCommand.toggleMode:
-        vm.cycleMode(1);
         break;
       case VoiceCommand.togglePitchBlackUi:
         vm.togglePitchBlack();
@@ -718,7 +701,7 @@ class VoiceCommandDispatcher {
     vm.bazaarLivestock.reset();
     final key = !current ? 'bazaar_mode_on' : 'bazaar_mode_off';
     vm.tts.say(S.alert(key), SpeechPriority.info, pan: 0.0);
-    vm.earcon.play(Earcon.success);
+    vm.earcon.play(Earcon.done);
   }
 
   void _toggleLivestockMode() {
@@ -730,7 +713,7 @@ class VoiceCommandDispatcher {
     vm.bazaarLivestock.reset();
     final key = !current ? 'livestock_mode_on' : 'livestock_mode_off';
     vm.tts.say(S.alert(key), SpeechPriority.info, pan: 0.0);
-    vm.earcon.play(Earcon.success);
+    vm.earcon.play(Earcon.done);
   }
 
   void _toggleVoiceAdaptation() {
@@ -759,7 +742,7 @@ class VoiceCommandDispatcher {
       unawaited(vm.meshBuddy.stop());
       vm.tts.say(S.alert('mesh_buddy_stopped'), SpeechPriority.info, pan: 0.0);
     }
-    vm.earcon.play(Earcon.success);
+    vm.earcon.play(Earcon.done);
   }
 
   void _recordNearMiss() {
@@ -767,7 +750,7 @@ class VoiceCommandDispatcher {
       vm.nearMissBuffer.record(triggerSource: 'voice', labels: const []),
     );
     vm.tts.say(S.alert('near_miss_recorded'), SpeechPriority.info, pan: 0.0);
-    vm.earcon.play(Earcon.success);
+    vm.earcon.play(Earcon.done);
   }
 
   void _toggleSonar() {
@@ -780,7 +763,7 @@ class VoiceCommandDispatcher {
     if (!enable) {
       await vm.sonar.stop();
       vm.tts.say(S.alert('sonar_stopped'), SpeechPriority.info, pan: 0.0);
-      vm.earcon.play(Earcon.success);
+      vm.earcon.play(Earcon.done);
       return;
     }
 
@@ -788,10 +771,10 @@ class VoiceCommandDispatcher {
     if (!started) {
       await Settings.instance.setSonarDepth(false);
       vm.tts.say(S.alert('sonar_no_48k'), SpeechPriority.info, pan: 0.0);
-      vm.earcon.play(Earcon.fail);
+      vm.earcon.play(Earcon.problem);
       return;
     }
     vm.tts.say(S.alert('sonar_calibrating'), SpeechPriority.info, pan: 0.0);
-    vm.earcon.play(Earcon.success);
+    vm.earcon.play(Earcon.done);
   }
 }

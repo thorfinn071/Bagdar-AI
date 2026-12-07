@@ -30,15 +30,20 @@ class FeedbackPolicy {
       actionId: action.actionId,
       sceneRevision: action.sceneRevision,
       speechKey: speechKey,
+      // A steering prompt is a CAUTION: something ahead is worth avoiding.
       earcon: switch (action.kind) {
         SafetyActionKind.stopNow => FeedbackEarcon.stop,
         SafetyActionKind.holdAndScan => FeedbackEarcon.degraded,
-        _ => FeedbackEarcon.none,
+        SafetyActionKind.adjustLeft ||
+        SafetyActionKind.adjustRight => FeedbackEarcon.caution,
+        SafetyActionKind.continueForward => FeedbackEarcon.none,
       },
       hapticPattern: switch (action.kind) {
         SafetyActionKind.stopNow => FeedbackHapticPattern.immediateStop,
         SafetyActionKind.holdAndScan => FeedbackHapticPattern.sensingDegraded,
-        _ => FeedbackHapticPattern.none,
+        SafetyActionKind.adjustLeft ||
+        SafetyActionKind.adjustRight => FeedbackHapticPattern.caution,
+        SafetyActionKind.continueForward => FeedbackHapticPattern.none,
       },
       priority: action.priority,
       source: FeedbackCommandSource.spatialAction,

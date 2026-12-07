@@ -1,6 +1,5 @@
 import '../models/strings.dart';
 import '../models/a11y_prefs.dart';
-import '../models/app_mode.dart';
 import '../utils/depth_hazard.dart';
 import '../models/nav_models.dart';
 import 'traffic_light_analyzer.dart';
@@ -32,7 +31,6 @@ class SceneSnapshot {
   final TrafficLightKind? trafficLightKind;
   final String? ocrText;
   final bool isIndoor;
-  final AppMode mode;
   final SceneFilter filter;
 
   const SceneSnapshot({
@@ -42,7 +40,6 @@ class SceneSnapshot {
     this.trafficLightKind,
     this.ocrText,
     required this.isIndoor,
-    required this.mode,
     this.filter = SceneFilter.all,
   });
 }

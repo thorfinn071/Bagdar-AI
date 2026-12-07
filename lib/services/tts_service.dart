@@ -5,12 +5,13 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:audio_session/audio_session.dart';
 import '../core/performance/feedback_delivery_performance.dart';
 import '../../models/constants.dart'
-    show kTtsStallTimeout, kHapticTtsStallPattern, kHapticTtsStallIntensities;
+    show kTtsStallTimeout;
 import '../../models/speech_job.dart';
 import '../../models/strings.dart';
 import '../../models/tts_engine.dart';
 import '../safety/alerts/feedback_command.dart';
 import '../safety/planning/safety_action.dart';
+import '../safety/alerts/alert_cues.dart';
 import 'haptic_service.dart';
 import 'field_logger.dart';
 import 'native_tts_bridge.dart';
@@ -1013,10 +1014,7 @@ class TtsService {
           '— firing fallback haptic + listener',
         );
         try {
-          HapticService.vibrate(
-            kHapticTtsStallPattern,
-            intensities: kHapticTtsStallIntensities,
-          );
+          HapticService.playCue(AlertCue.problem, urgent: true);
         } catch (_) {}
         try {
           onTtsUnavailable?.call();
@@ -1731,9 +1729,6 @@ class TtsService {
       }
 
       if (!_canPrepare(job, generation)) return;
-      if (job.priority == SpeechPriority.critical && !job.skipHaptic) {
-        unawaited(HapticService.vibrate(const [0, 80]));
-      }
 
       if (_useNativeBackend) {
         _markSpeechSubmitted(job);

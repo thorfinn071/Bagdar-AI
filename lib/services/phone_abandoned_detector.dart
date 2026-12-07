@@ -147,16 +147,18 @@ class PhoneAbandonedDetector {
     );
   }
 
+  /// One long buzz that lengthens with each repeat. It keeps the PROBLEM
+  /// rhythm: two or three long pulses would read as SOS or STOP.
   static List<int> _hapticForLevel(int level) {
     switch (level) {
       case 1:
-        return const [0, 300];
+        return const [0, 450];
       case 2:
-        return const [0, 300, 150, 300];
+        return const [0, 700];
       case 3:
-        return const [0, 400, 150, 400, 150, 400];
+        return const [0, 1000];
       default:
-        return const [0, 600, 150, 600, 150, 600, 150, 600];
+        return const [0, 1400];
     }
   }
 

@@ -8,6 +8,7 @@ import '../theme/bagdar_tokens.dart';
 import '../widgets/bagdar_ui.dart';
 import '../models/speech_job.dart';
 import '../models/strings.dart';
+import '../safety/alerts/alert_cues.dart';
 import '../services/haptic_service.dart';
 import '../services/settings_codec.dart';
 import '../services/tts_service.dart';
@@ -78,7 +79,7 @@ class _SettingsQrImportScreenState extends State<SettingsQrImportScreen> {
 
       _rawPayload = raw;
       setState(() => _preview = preview);
-      HapticService.vibrate(const [0, 80, 60, 80]);
+      HapticService.playCue(AlertCue.done);
       _flashTorchPulse();
       _announcePreview(preview);
       unawaited(_scanner.stop());
@@ -121,7 +122,7 @@ class _SettingsQrImportScreenState extends State<SettingsQrImportScreen> {
     final raw = _rawPayload;
     if (raw == null) return;
     setState(() => _applying = true);
-    HapticService.vibrate(const [0, 200, 100, 200]);
+    HapticService.playCue(AlertCue.done);
     final ok = await SettingsCodec.instance.importFromJson(raw);
     if (!mounted || !_canInteract) return;
     if (ok) {

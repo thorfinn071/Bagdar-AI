@@ -58,7 +58,9 @@ class BagdarFeedbackOutput implements FeedbackOutputPort {
       _speech = tts.playFeedbackCommand(
         command,
         localizedText:
-            command.localizedText ?? AppStrings.get(command.speechKey),
+            // Safety speech follows the alert language, which can differ
+            // from the UI when the UI language has no voice installed.
+            command.localizedText ?? AppStrings.alert(command.speechKey),
       );
 
   @override

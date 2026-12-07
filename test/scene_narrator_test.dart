@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:bagdar/models/strings.dart';
 import 'package:bagdar/models/a11y_prefs.dart';
-import 'package:bagdar/models/app_mode.dart';
 import 'package:bagdar/utils/depth_hazard.dart';
 import 'package:bagdar/models/nav_models.dart';
 import 'package:bagdar/services/traffic_light_analyzer.dart';
@@ -20,12 +19,7 @@ void main() {
     });
 
     test('narrates empty scene', () {
-      const snapshot = SceneSnapshot(
-        objects: [],
-        hazards: [],
-        isIndoor: false,
-        mode: AppMode.street,
-      );
+      const snapshot = SceneSnapshot(objects: [], hazards: [], isIndoor: false);
 
       final result = narrator.narrate(snapshot, Verbosity.normal);
       expect(result, 'Nothing recognized.');
@@ -45,7 +39,6 @@ void main() {
         ],
         hazards: [],
         isIndoor: false,
-        mode: AppMode.street,
       );
 
       final result = narrator.narrate(snapshot, Verbosity.normal);
@@ -75,7 +68,6 @@ void main() {
         ],
         hazards: [],
         isIndoor: false,
-        mode: AppMode.street,
       );
 
       final result = narrator.narrate(snapshot, Verbosity.normal);
@@ -104,7 +96,6 @@ void main() {
         objects: objects,
         hazards: [],
         isIndoor: false,
-        mode: AppMode.street,
       );
 
       final result = narrator.narrate(snapshot, Verbosity.normal);
@@ -125,7 +116,6 @@ void main() {
           ),
         ],
         isIndoor: false,
-        mode: AppMode.street,
       );
 
       final result = narrator.narrate(snapshot, Verbosity.normal);
@@ -140,7 +130,6 @@ void main() {
         trafficLight: TrafficLightColor.red,
         trafficLightKind: TrafficLightKind.vehicle,
         isIndoor: false,
-        mode: AppMode.street,
       );
 
       final result = narrator.narrate(snapshot, Verbosity.normal);
@@ -153,7 +142,6 @@ void main() {
         hazards: [],
         ocrText: 'Pharmacy',
         isIndoor: false,
-        mode: AppMode.street,
       );
 
       final result = narrator.narrate(snapshot, Verbosity.normal);
@@ -174,7 +162,6 @@ void main() {
         ],
         hazards: [],
         isIndoor: false,
-        mode: AppMode.street,
       );
 
       final minimal = narrator.narrate(snapshot, Verbosity.minimal);
@@ -205,7 +192,6 @@ void main() {
         ],
         hazards: [],
         isIndoor: false,
-        mode: AppMode.street,
         filter: SceneFilter.left,
       );
 

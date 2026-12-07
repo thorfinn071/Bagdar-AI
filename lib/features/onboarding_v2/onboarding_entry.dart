@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../camera_screen.dart';
-import '../../models/app_mode.dart';
 import '../../models/strings.dart';
 import '../../services/feature_usage_tracker.dart';
 import '../../services/language_pack_manager.dart';
@@ -82,10 +81,7 @@ OnboardingV2Screen _setup(
     final opened = await openOnboardingInspection(
       context,
       controller,
-      builder: (_) => AiCameraScreen(
-        initialMode: AppMode.scan,
-        managedInspection: fromHome,
-      ),
+      builder: (_) => AiCameraScreen(managedInspection: fromHome),
     );
     if (opened &&
         fromHome &&

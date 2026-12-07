@@ -9,6 +9,7 @@ import 'models/strings.dart';
 import 'models/a11y_prefs.dart';
 import 'services/earcon_service.dart';
 import 'services/feature_usage_tracker.dart';
+import 'safety/alerts/alert_cues.dart';
 import 'services/haptic_service.dart';
 import 'services/settings_service.dart';
 import 'services/tts_service.dart';
@@ -16,15 +17,7 @@ import 'services/voice_command_service.dart';
 import 'theme/bagdar_theme.dart';
 import 'theme/bagdar_tokens.dart';
 
-enum _TutStep {
-  tap,
-  doubleTap,
-  longPress,
-  swipeHorizontal,
-  swipeVertical,
-  twoFinger,
-  done,
-}
+enum _TutStep { tap, doubleTap, longPress, swipeVertical, twoFinger, done }
 
 class GestureTutorialScreen extends StatefulWidget {
   final VoidCallback? onFinished;
@@ -72,8 +65,6 @@ class _GestureTutorialScreenState extends State<GestureTutorialScreen> {
         return 'tut_double_tap';
       case _TutStep.longPress:
         return 'tut_long_press';
-      case _TutStep.swipeHorizontal:
-        return 'tut_swipe_horizontal';
       case _TutStep.swipeVertical:
         return _classic ? 'tut_swipe_down_legacy' : 'tut_swipe_up';
       case _TutStep.twoFinger:
@@ -189,9 +180,9 @@ class _GestureTutorialScreenState extends State<GestureTutorialScreen> {
     _failCount = 0;
     _voiceListenTimer?.cancel();
     unawaited(_voice.stopListening());
-    _earcon.play(Earcon.success);
+    _earcon.play(Earcon.done);
     _tts.say(S.get(_doneKey), SpeechPriority.warning, pan: 0.0);
-    HapticService.vibrate(const [0, 60, 40, 60]);
+    HapticService.playCue(AlertCue.done);
 
     final next = _TutStep.values[_step.index + 1];
     await _tts.awaitCurrentSpeech();
@@ -268,16 +259,6 @@ class _GestureTutorialScreenState extends State<GestureTutorialScreen> {
     }
   }
 
-  void _handleHorizontalSwipe(double? v) {
-    if (v == null) return;
-    if (v.abs() < _swipeVelocityThreshold) return;
-    if (_step == _TutStep.swipeHorizontal) {
-      unawaited(_advance());
-    } else {
-      _throttledReprompt();
-    }
-  }
-
   void _handleVerticalSwipe(double? v) {
     if (v == null) return;
     if (v.abs() < _swipeVelocityThreshold) return;
@@ -338,8 +319,8 @@ class _GestureTutorialScreenState extends State<GestureTutorialScreen> {
 
   void _throttledReprompt() {
     if (!_canInteract) return;
-    HapticService.vibrate(const [0, 50]);
-    _earcon.play(Earcon.fail);
+    HapticService.playCue(AlertCue.problem);
+    _earcon.play(Earcon.problem);
     _failCount++;
     final now = DateTime.now();
     if (_lastPromptAt != null &&
@@ -378,9 +359,6 @@ class _GestureTutorialScreenState extends State<GestureTutorialScreen> {
             onTap: accessible ? null : _handleTap,
             onDoubleTap: accessible ? null : _handleDoubleTap,
             onLongPress: accessible ? null : _handleLongPress,
-            onHorizontalDragEnd: accessible
-                ? null
-                : (d) => _handleHorizontalSwipe(d.primaryVelocity),
             onVerticalDragEnd: accessible
                 ? null
                 : (d) => _handleVerticalSwipe(d.primaryVelocity),
@@ -505,8 +483,6 @@ class _GestureTutorialScreenState extends State<GestureTutorialScreen> {
         return Icons.double_arrow;
       case _TutStep.longPress:
         return Icons.mic;
-      case _TutStep.swipeHorizontal:
-        return Icons.swap_horiz;
       case _TutStep.swipeVertical:
         return _classic ? Icons.arrow_downward : Icons.arrow_upward;
       case _TutStep.twoFinger:
@@ -518,7 +494,7 @@ class _GestureTutorialScreenState extends State<GestureTutorialScreen> {
 }
 
 /// Signage-style progress bars for the tutorial. Decorative bars carry a
-/// single [semanticsLabel] (e.g. "Step 3 of 6") so TalkBack announces
+/// single [semanticsLabel] (e.g. "Step 3 of 5") so TalkBack announces
 /// progress without reading each bar individually.
 class _StepIndicator extends StatelessWidget {
   final int total;

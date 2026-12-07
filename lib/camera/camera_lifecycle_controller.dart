@@ -7,6 +7,7 @@ import '../models/speech_job.dart';
 import '../models/strings.dart';
 import '../services/fall_detector.dart' show MotionState;
 import '../services/field_logger.dart';
+import '../safety/alerts/alert_cues.dart';
 import '../services/haptic_service.dart';
 import '../services/indoor_gate.dart';
 import '../services/tts_service.dart';
@@ -40,6 +41,9 @@ class CameraLifecycleController {
   final MotionState Function()? motionStateProvider;
   final Future<void> Function()? onPausedWalkingEarcon;
 
+  /// Quiet "still working" sound while the camera restarts.
+  final void Function()? onReinitHeartbeat;
+
   Timer? _lazyDisposeTimer;
   bool _streamPaused = false;
   Timer? _reinitHeartbeat;
@@ -64,6 +68,7 @@ class CameraLifecycleController {
     this.onBackgroundVibrate,
     this.motionStateProvider,
     this.onPausedWalkingEarcon,
+    this.onReinitHeartbeat,
     int Function()? monotonicMicros,
   }) : _nowUs = monotonicMicros ?? (() => _monotonic.elapsedMicroseconds);
 
@@ -105,7 +110,8 @@ class CameraLifecycleController {
     if (!_backgroundWarned) {
       _backgroundWarned = true;
       tts.say(S.get('lifecycle_background'), SpeechPriority.critical, pan: 0.0);
-      HapticService.vibrate(const [0, 200, 100, 200, 100, 200]);
+      // Bagdar cannot see while in the background: PROBLEM, not STOP.
+      HapticService.playCue(AlertCue.problem, urgent: true);
       onBackgroundVibrate?.call();
       _startPausedWalkingTimers();
     }
@@ -139,9 +145,10 @@ class CameraLifecycleController {
     // Safety audit 2026-06 fix C-5a: include running in paused warnings
     if (motion == MotionState.stationary || motion == null) return;
     _pausedRepeatCount++;
-    final (pattern, intensities) = _escalatedPausedPattern(_pausedRepeatCount);
     tts.say(S.get('lifecycle_background'), SpeechPriority.critical, pan: 0.0);
-    HapticService.vibrate(pattern, intensities: intensities);
+    // Repeats keep the PROBLEM rhythm at full strength. More pulses would
+    // turn it into STOP.
+    HapticService.playCue(AlertCue.problem, urgent: true);
     fieldLog.log('lifecycle_paused_walking_repeat', {
       'count': _pausedRepeatCount,
     });
@@ -155,24 +162,6 @@ class CameraLifecycleController {
     onPausedWalkingEarcon?.call();
   }
 
-  static (List<int>, List<int>) _escalatedPausedPattern(int repeat) {
-    if (repeat <= 1) {
-      return (
-        const [0, 220, 100, 220, 100, 220],
-        const [0, 200, 0, 200, 0, 200],
-      );
-    }
-    if (repeat == 2) {
-      return (
-        const [0, 250, 90, 250, 90, 250, 90, 250],
-        const [0, 230, 0, 230, 0, 230, 0, 230],
-      );
-    }
-    return (
-      const [0, 280, 80, 280, 80, 280, 80, 280, 80, 280],
-      const [0, 255, 0, 255, 0, 255, 0, 255, 0, 255],
-    );
-  }
 
   // Safety audit 2026-06 fix A-7: made async so startImageStream errors are caught
   Future<void> _handleResumed() async {
@@ -248,9 +237,13 @@ class CameraLifecycleController {
       _streamPaused = false;
       tts.say(S.alert('camera_reinit'), SpeechPriority.warning, pan: 0.0);
       _reinitHeartbeat?.cancel();
+      // One PROBLEM cue, then the quiet heartbeat sound while the camera
+      // restarts. A periodic vibration tick would read as the distance
+      // beacon reporting an obstacle.
+      HapticService.playCue(AlertCue.problem);
       _reinitHeartbeat = Timer.periodic(
         kReinitHeartbeatPeriod,
-        (_) => HapticService.vibrate(const [0, 60]),
+        (_) => onReinitHeartbeat?.call(),
       );
       fieldLog.logLifecycle('resumed', resumeType: 'cold');
       unawaited(host.initCamera());

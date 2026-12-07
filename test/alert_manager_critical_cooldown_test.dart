@@ -3,7 +3,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:bagdar/camera/alert_manager.dart';
 import 'package:bagdar/models/a11y_prefs.dart';
-import 'package:bagdar/models/app_mode.dart';
 import 'package:bagdar/models/constants.dart';
 import 'package:bagdar/models/speech_job.dart';
 import 'package:bagdar/services/earcon_service.dart';
@@ -75,12 +74,11 @@ void main() {
         final mgr = AlertManager(tts: tts, earcon: EarconService());
 
         final t0 = DateTime(2025, 1, 1, 12, 0, 0);
-        mgr.processFrame(
+        mgr.processObjectFrame(
           tracks: [_veryCloseTrack()],
           imgW: 640,
           imgH: 480,
           now: t0,
-          mode: AppMode.street,
           isCalibrated: true,
           frameCount: 1,
         );
@@ -91,12 +89,11 @@ void main() {
         );
 
         final t1 = t0.add(const Duration(milliseconds: 1500));
-        mgr.processFrame(
+        mgr.processObjectFrame(
           tracks: [_veryCloseTrack(lastSpoken: t0)],
           imgW: 640,
           imgH: 480,
           now: t1,
-          mode: AppMode.street,
           isCalibrated: true,
           frameCount: 2,
         );
@@ -123,12 +120,11 @@ void main() {
           final t0 = DateTime(2025, 1, 1, 12, 0, 0);
           for (int i = 0; i < 5; i++) {
             final now = t0.add(Duration(milliseconds: 1500 * i));
-            mgr.processFrame(
+            mgr.processObjectFrame(
               tracks: [_veryCloseTrack(lastSpoken: i == 0 ? null : t0)],
               imgW: 640,
               imgH: 480,
               now: now,
-              mode: AppMode.street,
               isCalibrated: true,
               frameCount: i + 1,
             );
@@ -152,22 +148,20 @@ void main() {
         final mgr = AlertManager(tts: tts, earcon: EarconService());
 
         final t0 = DateTime(2025, 1, 1, 12, 0, 0);
-        mgr.processFrame(
+        mgr.processObjectFrame(
           tracks: [_veryCloseTrack()],
           imgW: 640,
           imgH: 480,
           now: t0,
-          mode: AppMode.street,
           isCalibrated: true,
           frameCount: 1,
         );
 
-        mgr.processFrame(
+        mgr.processObjectFrame(
           tracks: [_veryCloseTrack(lastSpoken: t0)],
           imgW: 640,
           imgH: 480,
           now: t0.add(const Duration(milliseconds: 500)),
-          mode: AppMode.street,
           isCalibrated: true,
           frameCount: 2,
         );

@@ -405,14 +405,14 @@ class ObjectMemoryService {
       SpeechPriority.info,
       pan: 0.0,
     );
-    _earcon?.play(Earcon.success);
+    _earcon?.play(Earcon.done);
     unawaited(_save());
   }
 
   void _failRemember() {
     _remember = null;
     _tts?.say(S.get('obj_remember_failed'), SpeechPriority.info, pan: 0.0);
-    _earcon?.play(Earcon.fail);
+    _earcon?.play(Earcon.problem);
   }
 
   void _evictLru() {

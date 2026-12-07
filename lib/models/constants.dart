@@ -234,12 +234,6 @@ const Duration kStaticObjectCooldown = Duration(seconds: 10);
 
 const Duration kVibrateCooldown = Duration(milliseconds: 1500);
 
-const Duration kCaneVibrateCooldown = Duration(milliseconds: 150);
-
-const Duration kCaneVeryCloseCooldown = Duration(milliseconds: 200);
-const Duration kCaneCloseCooldown = Duration(milliseconds: 450);
-const Duration kCaneFarCooldown = Duration(milliseconds: 850);
-
 const List<int> kHapticFarLeft = [0, 40, 30, 80];
 const List<int> kHapticFarCenter = [0, 60, 30, 60];
 const List<int> kHapticFarRight = [0, 80, 30, 40];
@@ -249,14 +243,9 @@ const List<int> kHapticFarRight = [0, 80, 30, 40];
 const List<int> kHapticCloseLeft = [0, 40, 60, 200];
 const List<int> kHapticCloseCenter = [0, 100, 30, 100];
 const List<int> kHapticCloseRight = [0, 200, 60, 40];
-const List<int> kHapticCriticalCooldownPattern = [0, 80, 30, 80, 30, 80];
-const List<int> kHapticCriticalCooldownIntensities = [0, 255, 0, 255, 0, 255];
-const List<int> kHapticCriticalAlertPattern = [0, 150, 50, 150, 50, 150];
-const List<int> kHapticCriticalAlertIntensities = [0, 255, 0, 255, 0, 255];
 
-const List<int> kHapticVcLeft = [0, 80, 40, 200, 60, 200];
-const List<int> kHapticVcCenter = [0, 200, 40, 80, 40, 200];
-const List<int> kHapticVcRight = [0, 200, 40, 200, 60, 80];
+// Alert vibrations (STOP, CAUTION, PROBLEM, DONE, TICK, SOS) live in
+// lib/safety/alerts/alert_cues.dart.
 
 const double kGuideMinCenterThreat = 2.5;
 
@@ -315,14 +304,6 @@ const Duration kHeartbeatIntervalPitchBlack = Duration(seconds: 30);
 /// engine, plays an earcon, and emits a distinctive haptic pattern so
 /// the user is alerted to the failure even if no speech is heard.
 const Duration kTtsStallTimeout = Duration(seconds: 4);
-
-/// Distinctive haptic pattern fired when the TTS stall watchdog trips.
-///
-/// Three strong, slightly spaced pulses — deliberately unlike any other
-/// haptic pattern in the app so the user can recognize "TTS just died,
-/// the world I cannot see has not gone silent in a good way".
-const List<int> kHapticTtsStallPattern = [0, 220, 100, 220, 100, 220];
-const List<int> kHapticTtsStallIntensities = [0, 255, 0, 255, 0, 255];
 
 const Duration kSosTwoFingerHold = Duration(milliseconds: 1500);
 const int kSosRetries = 3;

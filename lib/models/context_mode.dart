@@ -1,7 +1,4 @@
-/// Secondary contextual mode layered on top of `AppMode`. Kept in a
-/// separate enum (per the growth-direction plan) so adding bazaar /
-/// livestock contexts does not require touching the existing
-/// street / cane / scan switch UI everywhere it is referenced.
+/// Context-based adjustments to camera alerts.
 ///
 /// `ContextMode` is a *pure modifier*: it never bypasses the safety
 /// pipeline, only adjusts alert thresholds and string vocabularies via
@@ -9,7 +6,7 @@
 /// `SettingsService` feature flag and defaults to [ContextMode.none].
 enum ContextMode {
   /// Default. No threshold tuning, no expanded label vocabulary. All
-  /// existing AppMode behaviour applies unchanged.
+  /// existing alert behaviour applies unchanged.
   none,
 
   /// Bazaar / market. Crowded indoor-outdoor environment with hanging

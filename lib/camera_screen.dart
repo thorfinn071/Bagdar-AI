@@ -14,7 +14,6 @@ import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart
 import 'core/core_feature_policy.dart';
 import 'core/core_health_coordinator.dart';
 import 'features/onboarding_v2/bagdar_product_copy.dart';
-import 'models/app_mode.dart';
 import 'models/strings.dart';
 import 'models/speech_job.dart';
 import 'models/constants.dart';
@@ -85,6 +84,7 @@ import 'camera/camera_controller_lease.dart';
 import 'camera/camera_capture_profile.dart';
 import 'camera/camera_resolution_trial.dart';
 import 'safety/world/local_scene_snapshot.dart';
+import 'safety/alerts/alert_cues.dart';
 import 'safety/alerts/feedback_command.dart';
 import 'safety/planning/safety_action.dart';
 import 'services/scene_narrator.dart';
@@ -110,13 +110,11 @@ import 'simulation/simulation_session.dart';
 import 'package:crypto/crypto.dart';
 
 class AiCameraScreen extends StatefulWidget {
-  final AppMode? initialMode;
   final SimulationSession? simulation;
   final bool simulationAutoClose;
   final bool managedInspection;
   const AiCameraScreen({
     super.key,
-    this.initialMode,
     this.simulation,
     this.simulationAutoClose = false,
     this.managedInspection = false,
@@ -300,8 +298,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
 
   DateTime? _lastAudioRouteNoticeAt;
 
-  AppMode? _lastObservedMode;
-
   final Map<FrameQualityEventType, DateTime> _lastQualityTtsAt = {};
   static const Duration _kQualityEventCooldown = Duration(seconds: 30);
 
@@ -330,7 +326,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   void initState() {
     super.initState();
     _vm = CameraViewModel(cadenceClock: _cadenceNow);
-    _qualityGuard = FrameQualityGuard(weatherGate: _vm.weatherGate);
+    _qualityGuard = FrameQualityGuard(weatherGate: _vm.weatherGate)
+      ..setMode(scanModeActive: widget.simulation == null);
     _depthController = DepthPipelineController(vm: _vm, models: _models);
     _depthController.onPerformanceSample = (sample) {
       _performance.recordDepth(sample);
@@ -362,7 +359,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       fieldLog: _fieldLog,
       indoorGate: _vm.indoorGate,
       motionStateProvider: () => _vm.fallDetector.motionState,
-      onPausedWalkingEarcon: () => _vm.earcon.play(Earcon.heartbeat),
+      onPausedWalkingEarcon: () => _vm.earcon.playCue(AlertCue.problem),
+      onReinitHeartbeat: () => _vm.earcon.play(Earcon.heartbeat),
     );
     _stallWatchdog = StallWatchdog(
       thresholdProvider: () => _vm.throttler.stallWatchdogThreshold(),
@@ -375,7 +373,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         debugPrint(
           '[BAGDAR_STALL] onStall fired @ ${now.toIso8601String()} '
           'threshold=${threshold.inMilliseconds}ms '
-          'mode=${_vm.mode} bg=${_lifecycle.backgroundWarned} '
+          'bg=${_lifecycle.backgroundWarned} '
           'detectInterval=${_detectInterval.inMilliseconds}ms',
         );
         _fieldLog.logCameraStall(
@@ -432,8 +430,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
             SpeechPriority.warning,
             pan: 0.0,
           );
-          _vm.earcon.play(Earcon.fail);
-          HapticService.vibrate(const [0, 100, 50, 100]);
+          _vm.earcon.playCue(AlertCue.problem);
+          HapticService.playCue(AlertCue.problem);
           return;
         }
         _ocrSession.start();
@@ -447,28 +445,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _vm.addListener(() {
       if (mounted) setState(() {});
       _managePitchBlackHeartbeat();
-
-      _qualityGuard.setMode(scanModeActive: _vm.mode == AppMode.scan);
-
-      final newMode = _vm.mode;
-      if (newMode != _lastObservedMode) {
-        final transitioningIntoSafetyMode =
-            (newMode == AppMode.street || newMode == AppMode.cane) &&
-            _lastObservedMode != AppMode.street &&
-            _lastObservedMode != AppMode.cane;
-        if (transitioningIntoSafetyMode &&
-            _initCompletedAt.millisecondsSinceEpoch != 0 &&
-            Settings.instance.disclaimerNeedsReprompt) {
-          _vm.tts.say(
-            S.get('secondary_aid_disclaimer'),
-            SpeechPriority.warning,
-            pan: 0.0,
-          );
-          unawaited(Settings.instance.setDisclaimerAcknowledged(true));
-          _fieldLog.log('disclaimer_reprompted', {'mode': newMode.name});
-        }
-        _lastObservedMode = newMode;
-      }
     });
     _fallCountdown.addListener(() {
       if (_fallCountdown.uiState.phase != SosUiPhase.idle) {
@@ -534,7 +510,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       await _vm.initSimulation(
         accelerometer: session.accelerometer,
         gyroscope: session.gyroscope,
-        initialMode: widget.initialMode,
       );
       AppStrings.setLanguage(AppLanguage.values[Settings.instance.language]);
       _numThreads = Settings.instance.numThreads;
@@ -611,7 +586,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _misalignmentWatchdog.noteMotionState(_vm.fallDetector.motionState);
     final result = _misalignmentWatchdog.tick();
     if (result.fireHaptic && !result.shouldAnnounce) {
-      HapticService.vibrate(const [0, 60, 60, 60]);
+      HapticService.playCue(AlertCue.problem);
     }
     if (result.shouldAnnounce) {
       _vm.submitCameraSafety(
@@ -641,7 +616,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
 
     if (_vm.fallDetector.motionState != MotionState.walking) return;
 
-    if (_vm.mode != AppMode.street && _vm.mode != AppMode.cane) return;
+    if (widget.simulation == null) return;
     final now = DateTime.now();
     if (now.difference(_lastWeatherDepthHeartbeatAt) <
         _kWeatherDepthHeartbeatInterval) {
@@ -698,7 +673,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       if (pattern != null) {
         HapticService.vibrate(pattern);
       }
-      _vm.earcon.play(Earcon.cameraBlocked);
+      _vm.earcon.play(Earcon.problem);
       _fieldLog.log('phone_abandoned_critical', {
         'haptic_level': result.hapticEscalationLevel,
         'stationary_since': _phoneAbandoned.stationarySinceAt
@@ -918,7 +893,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _vm.updateTracks(const []);
     _lastDetectStartUs = _lastDepthStartUs = null;
     _qualityGuard = FrameQualityGuard(weatherGate: _vm.weatherGate)
-      ..setMode(scanModeActive: _vm.mode == AppMode.scan);
+      ..setMode(scanModeActive: widget.simulation == null);
     _depthController.beginSession(sessionGeneration);
     final now = DateTime.now();
     _configureObservations();
@@ -1031,7 +1006,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       };
 
       _vm.setStatus('Инициализация...');
-      await _vm.init(initialMode: widget.initialMode);
+      await _vm.init();
       if (!mounted || _exitingInspection) return;
       if (widget.managedInspection) {
         final warnPitch = _vm.orientation.onPitchChanged;
@@ -1191,7 +1166,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         if (lastNotice == null ||
             now.difference(lastNotice) >= const Duration(seconds: 15)) {
           _lastAudioRouteNoticeAt = now;
-          _vm.earcon.play(Earcon.cameraBlocked);
+          _vm.earcon.play(Earcon.problem);
         }
       };
       _vm.tts.onAudioRouteResumed = () {
@@ -1210,11 +1185,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           ComponentState.unavailable,
           'tts_stalled',
         );
-        _vm.earcon.play(Earcon.cameraBlocked);
-        HapticService.vibrate(
-          kHapticTtsStallPattern,
-          intensities: kHapticTtsStallIntensities,
-        );
+        _vm.earcon.playCue(AlertCue.problem);
+        HapticService.playCue(AlertCue.problem, urgent: true);
         _fieldLog.logTtsEvent('tts_stall');
         try {
           const MethodChannel('bagdar/watchdog').invokeMethod('ping');
@@ -1228,7 +1200,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           'tts_unavailable',
         );
         try {
-          _vm.earcon.play(Earcon.cameraBlocked);
+          _vm.earcon.play(Earcon.problem);
         } catch (_) {}
         _fieldLog.logTtsEvent('tts_unavailable');
 
@@ -1257,13 +1229,13 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         if (listening) {
           _vm.awm.pause();
         } else {
-          _vm.earcon.play(Earcon.success);
+          _vm.earcon.play(Earcon.done);
           _vm.awm.resume();
         }
       };
       _vm.voice.onError = (_) {
         if (_fallCountdown.active) return;
-        _vm.earcon.play(Earcon.fail);
+        _vm.earcon.play(Earcon.problem);
         _vm.tts.say(
           S.get('voice_listen_error'),
           SpeechPriority.warning,
@@ -1313,13 +1285,10 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         );
       } catch (_) {}
       try {
-        HapticService.vibrate(
-          kHapticTtsStallPattern,
-          intensities: kHapticTtsStallIntensities,
-        );
+        HapticService.playCue(AlertCue.problem, urgent: true);
       } catch (_) {}
       try {
-        _vm.earcon.play(Earcon.cameraBlocked);
+        _vm.earcon.playCue(AlertCue.problem);
       } catch (_) {}
     }
   }
@@ -1383,7 +1352,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _fieldLog.log('effective_fps', {
       'fps': (effFps * 10).round() / 10.0,
       'scope': 'completed_yolo_calls',
-      'mode': _vm.mode.name,
+      'simulation': widget.simulation != null,
       'thermal': _vm.thermal.severity.name,
       'completions': (performanceWindow['counts'] as Map)['yoloCompleted'],
     });
@@ -1415,7 +1384,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         FeatureUsageTracker.instance.increment(
           FeatureUsageKeys.gesture('triple_tap'),
         );
-        HapticService.vibrate(const [0, 300, 100, 300]);
+        HapticService.playCue(AlertCue.sos);
         _triggerSos();
         return;
       }
@@ -1434,20 +1403,15 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     if (_exitingInspection || _fallCountdown.uiState.phase != SosUiPhase.idle) {
       return;
     }
-    final mode = _vm.mode.label;
-    final battery = _vm.battery.batteryLevel;
-    final msg = Settings.instance.batteryAnnounce
-        ? S
-              .get('status_quick')
-              .replaceFirst('{mode}', mode)
-              .replaceFirst('{battery}', battery.toString())
-        : S.get('status_quick_mode_only').replaceFirst('{mode}', mode);
-    _vm.tts.say(
-      '${_inspectionStatus.spokenText}. $msg',
-      SpeechPriority.info,
-      pan: 0.0,
-    );
-    HapticService.vibrate(const [0, 30]);
+    final status = _inspectionStatus.spokenText;
+    final battery = S
+        .get('vc_battery_status')
+        .replaceFirst('{battery}', _vm.battery.batteryLevel.toString());
+    final message = Settings.instance.batteryAnnounce
+        ? '$status. $battery'
+        : status;
+    _vm.tts.say(message, SpeechPriority.info, pan: 0.0);
+    HapticService.playCue(AlertCue.done);
   }
 
   void _applySosTriggerListener() {
@@ -1470,7 +1434,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       _shakeSpikes.clear();
       _lastShakeSosAt = now;
       FeatureUsageTracker.instance.increment(FeatureUsageKeys.gesture('shake'));
-      HapticService.vibrate(const [0, 300, 100, 300]);
+      HapticService.playCue(AlertCue.sos);
       _triggerSos();
     }
   }
@@ -1660,7 +1624,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     FeatureUsageTracker.instance.increment(
       FeatureUsageKeys.gesture('shelf_${task.name}'),
     );
-    HapticService.vibrate(const [0, 30, 50, 30]);
+    HapticService.playCue(AlertCue.done);
     setState(() => _shelfTask = task);
     switch (task) {
       case ShelfTask.camera:
@@ -1836,6 +1800,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       SpeechPriority.critical,
       pan: 0.0,
     );
+    HapticService.playCue(AlertCue.problem, urgent: true);
     return false;
   }
 
@@ -2065,7 +2030,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           barge: true,
           pan: 0.0,
         );
-        HapticService.vibrate(kHapticTtsStallPattern);
+        HapticService.playCue(AlertCue.problem, urgent: true);
         return;
       }
 
@@ -2089,7 +2054,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           barge: true,
           pan: 0.0,
         );
-        HapticService.vibrate(kHapticTtsStallPattern);
+        HapticService.playCue(AlertCue.problem, urgent: true);
         return;
       }
       final back = backCameras.first;
@@ -2227,13 +2192,10 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         );
       } catch (_) {}
       try {
-        HapticService.vibrate(
-          kHapticTtsStallPattern,
-          intensities: kHapticTtsStallIntensities,
-        );
+        HapticService.playCue(AlertCue.problem, urgent: true);
       } catch (_) {}
       try {
-        _vm.earcon.play(Earcon.cameraBlocked);
+        _vm.earcon.playCue(AlertCue.problem);
       } catch (_) {}
       if (mounted && !widget.managedInspection) _speakCameraInitFailedLoop();
     }
@@ -2313,6 +2275,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           barge: true,
           pan: 0.0,
         );
+        HapticService.playCue(AlertCue.problem, urgent: true);
       }
     } finally {
       _cameraProfileSwitching = false;
@@ -2553,7 +2516,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     }
     noteImage(ObservationValidation.usable, 'rgb_observation_ok');
 
-    if (_vm.mode == AppMode.street || _vm.mode == AppMode.cane) {
+    if (widget.simulation != null) {
       final event = _vm.motionPreAlert.feed(
         yuv,
         now,
@@ -2739,7 +2702,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
               }
               _isCalibrated = true;
               _vm.tracker.isCalibrated = true;
-              await _vm.earcon.play(Earcon.success);
+              await _vm.earcon.play(Earcon.done);
               if (!mounted ||
                   !_vm.cameraSession.accepts(yoloTicket.frame.generation)) {
                 return;
@@ -2807,21 +2770,25 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         _vm.updateTracks(tracks, imgW: upright.width, imgH: upright.height);
       }
 
-      final criticalAtBefore = _vm.alertMgr.lastCriticalAt;
-      final signTrack = _vm.alertMgr.processFrame(
-        tracks: tracks,
-        imgW: upright.width,
-        imgH: upright.height,
-        now: now,
-        mode: _vm.mode,
-        isCalibrated: _isCalibrated,
-        frameCount: yoloTicket.frame.frameNumber,
-        completeObservation: decoded.complete,
-      );
-
-      final criticalAtAfter = _vm.alertMgr.lastCriticalAt;
-      if (criticalAtAfter.isAfter(criticalAtBefore)) {
-        _vm.throttler.noteCriticalAlert();
+      // Object warnings run in the simulator while live inspection uses
+      // the depth warning path. Keep both on the same perception pipeline.
+      final Track? signTrack;
+      if (widget.simulation != null) {
+        final criticalAtBefore = _vm.alertMgr.lastCriticalAt;
+        signTrack = _vm.alertMgr.processObjectFrame(
+          tracks: tracks,
+          imgW: upright.width,
+          imgH: upright.height,
+          now: now,
+          isCalibrated: _isCalibrated,
+          frameCount: yoloTicket.frame.frameNumber,
+          completeObservation: decoded.complete,
+        );
+        if (_vm.alertMgr.lastCriticalAt.isAfter(criticalAtBefore)) {
+          _vm.throttler.noteCriticalAlert();
+        }
+      } else {
+        signTrack = null;
       }
 
       _vm.tts.reverseVehicleSuspected = _detectReverseVehicle(
@@ -3090,7 +3057,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         if (!_acceptPerceptionResult(ticket, recordRejection: false)) return;
         final hazard = alert.hazard;
         if (hazard.type == DepthHazardType.escalatorRiding) {
-          HapticService.vibrate(const [0, 50, 120, 50]);
+          HapticService.playCue(AlertCue.caution);
           continue;
         }
         final hazardKey = DepthPipelineController.hazardKeyFor(hazard.type);
@@ -3236,10 +3203,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
             pan: winner.pan,
             barge: true,
           );
-          HapticService.vibrate(
-            kHapticCriticalCooldownPattern,
-            intensities: kHapticCriticalCooldownIntensities,
-          );
+          _vm.earcon.playCue(AlertCue.stop, pan: winner.pan);
+          HapticService.playCue(AlertCue.stop);
         }
         final now = DateTime.now();
         _vm.alertMgr.updateLastCriticalAt(now);
@@ -3258,8 +3223,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       }
       return;
     }
-    _vm.earcon.play(Earcon.approaching, pan: pan);
-    HapticService.vibrate(const [0, 80, 40, 120]);
+    _vm.earcon.playCue(AlertCue.caution, pan: pan);
+    HapticService.playCue(AlertCue.caution);
   }
 
   bool _hasCloseOrApproachingVehicle(List<Track> tracks) {
@@ -3358,7 +3323,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     final depthCadence = throttler.depthCadence(
       _vm.battery.midasIntervalMs,
       now: now,
-      stationaryInspection: _vm.mode == AppMode.scan,
+      stationaryInspection: widget.simulation == null,
     );
     _scheduledDepth = depthCadence;
     final interval = depthCadence.interval;
@@ -3741,8 +3706,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
                     SpeechPriority.warning,
                     pan: 0.0,
                   );
-                  _vm.earcon.play(Earcon.fail);
-                  HapticService.vibrate(const [0, 100, 50, 100]);
+                  _vm.earcon.playCue(AlertCue.problem);
+                  HapticService.playCue(AlertCue.problem);
                   return;
                 }
                 _ocrSession.start();
@@ -3771,27 +3736,29 @@ class _AiCameraScreenState extends State<AiCameraScreen>
                 SpeechPriority.info,
                 pan: 1.0,
               ),
-              onVoiceWarningTest: () => _vm.tts.say(
-                S.get('test_alert_warning'),
-                SpeechPriority.warning,
-                pan: -1.0,
-              ),
-              onVoiceCriticalTest: () => _vm.tts.say(
-                S.get('test_alert_critical'),
-                SpeechPriority.critical,
-                pan: 0.0,
-              ),
+              onVoiceWarningTest: () {
+                _vm.earcon.playCue(AlertCue.caution, pan: -1.0);
+                HapticService.playCue(AlertCue.caution);
+                _vm.tts.say(
+                  S.get('test_alert_warning'),
+                  SpeechPriority.warning,
+                  pan: -1.0,
+                );
+              },
+              onVoiceCriticalTest: () {
+                _vm.earcon.playCue(AlertCue.stop);
+                HapticService.playCue(AlertCue.stop);
+                _vm.tts.say(
+                  S.get('test_alert_critical'),
+                  SpeechPriority.critical,
+                  pan: 0.0,
+                );
+              },
               onPlayEarcon: (earcon) => _vm.earcon.play(earcon),
-              patternFn: (dist, pos) => [
-                0,
-                dist == 'very close' ? 200 : 120,
-                80,
-                dist == 'very close' ? 200 : 120,
-              ],
-              intensFn: (dist, len) =>
-                  List.filled(len, dist == 'very close' ? 255 : 180),
-              vibrateFn: (pattern, {intensities}) =>
-                  HapticService.vibrate(pattern, intensities: intensities),
+              onPlayCue: (cue) {
+                _vm.earcon.playCue(cue);
+                HapticService.playCue(cue);
+              },
               onShowSettingsQr: _openSettingsQrExport,
               onScanSettingsQr: _openSettingsQrImport,
             ),
@@ -3808,7 +3775,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _calibrationTimeoutTimer = Timer(const Duration(seconds: 12), () {
       if (mounted && _isCalibrating) {
         setState(() => _isCalibrating = false);
-        _vm.earcon.play(Earcon.fail);
+        _vm.earcon.play(Earcon.problem);
         _vm.tts.say(
           S.get('calib_no_person'),
           SpeechPriority.warning,
@@ -4031,6 +3998,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       SpeechPriority.critical,
       pan: 0.0,
     );
+    HapticService.playCue(AlertCue.problem, urgent: true);
     _cameraPermissionTimer = Timer.periodic(const Duration(seconds: 15), (
       timer,
     ) {
@@ -4040,6 +4008,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           SpeechPriority.critical,
           pan: 0.0,
         );
+        HapticService.playCue(AlertCue.problem, urgent: true);
       } else {
         timer.cancel();
       }
@@ -4073,6 +4042,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       barge: true,
       pan: 0.0,
     );
+    HapticService.playCue(AlertCue.problem, urgent: true);
     _cameraInitRetryTimer = Timer.periodic(const Duration(seconds: 15), (
       timer,
     ) {
@@ -4084,10 +4054,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           pan: 0.0,
         );
         try {
-          HapticService.vibrate(
-            kHapticTtsStallPattern,
-            intensities: kHapticTtsStallIntensities,
-          );
+          HapticService.playCue(AlertCue.problem, urgent: true);
         } catch (_) {}
       } else {
         timer.cancel();
@@ -4301,7 +4268,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
                         tracksNotifier: _vm.tracksNotifier,
                         imgW: _imgW,
                         imgH: _imgH,
-                        mode: _vm.mode,
                       ),
                     ),
                     if (_shouldShowShelf())
@@ -4321,28 +4287,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
               onTap: gesturesEnabled ? _handleTap : null,
               onDoubleTap: gesturesEnabled ? _openSettings : null,
               onLongPress: gesturesEnabled ? _startVoiceCommand : null,
-              onHorizontalDragEnd: gesturesEnabled
-                  ? (details) {
-                      final v = details.primaryVelocity;
-                      if (v == null) return;
-                      final leftHanded =
-                          Settings.instance.dominantHand == DominantHand.left;
-                      final sign = leftHanded ? -1 : 1;
-                      if (v > kSwipeStrongVelocity) {
-                        FeatureUsageTracker.instance.increment(
-                          FeatureUsageKeys.gesture('swipe_right'),
-                        );
-                        _vm.cycleMode(1 * sign);
-                      } else if (v < -kSwipeStrongVelocity) {
-                        FeatureUsageTracker.instance.increment(
-                          FeatureUsageKeys.gesture('swipe_left'),
-                        );
-                        _vm.cycleMode(-1 * sign);
-                      } else if (v.abs() > kSwipeWeakVelocity) {
-                        _notifyWeakGesture();
-                      }
-                    }
-                  : null,
               onVerticalDragEnd: gesturesEnabled
                   ? (details) {
                       final v = details.primaryVelocity;
@@ -4424,7 +4368,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
                       label: 'FP',
                       onActivate: () {
                         _fieldLog.logFpMarker();
-                        HapticService.vibrate(const [0, 60, 40, 60]);
+                        HapticService.playCue(AlertCue.done);
                       },
                     ),
                     const SizedBox(width: 12),
@@ -4437,7 +4381,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
                       label: 'FN',
                       onActivate: () {
                         _fieldLog.logFnMarker();
-                        HapticService.vibrate(const [0, 60, 40, 60]);
+                        HapticService.playCue(AlertCue.done);
                       },
                     ),
                   ],
@@ -4466,7 +4410,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       return;
     }
     _lastWeakGestureAt = now;
-    _vm.earcon.play(Earcon.fail);
+    _vm.earcon.play(Earcon.problem);
     _vm.tts.say(S.get('gesture_weak'), SpeechPriority.info, pan: 0.0);
   }
 
@@ -4482,7 +4426,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         FeatureUsageTracker.instance.increment(
           FeatureUsageKeys.gesture('two_finger_hold'),
         );
-        HapticService.vibrate(const [0, 300, 100, 300]);
+        HapticService.playCue(AlertCue.sos);
         _triggerSos();
       });
     } else if (_activePointers.length > 2) {
@@ -4532,7 +4476,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
 
       ocrText: null,
       isIndoor: _vm.indoorGate.state == IndoorState.indoor,
-      mode: _vm.mode,
       filter: filter,
     );
 

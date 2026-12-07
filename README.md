@@ -9,8 +9,8 @@ clear to the person using it.
 
 Created by **Nurmukhamed Sabit**, the project brings together mobile development,
 computer vision, accessible interaction and experimental research. Its long-term
-goal is to support greater independence in everyday environments. The current
-Android prototype focuses on guided training and **stationary scene inspection**.
+goal is to warn blind and low-vision people about obstacles while walking. The
+current Android prototype focuses on guided training and **stationary scene inspection**.
 
 ## Why this project matters
 
@@ -36,7 +36,7 @@ benefit to users have not yet been established through user studies.
 A four-step introduction explains stationary scanning, alerts, limits and camera
 access. Home offers **Start scanning**, Settings and Help. Starting a scan opens
 the existing guided practice and device checks, with a shorter session check
-once training is complete. During stationary inspection, the camera view shows
+once training is complete. This is the app’s single camera workflow. It shows
 possible-obstacle observations and provides Pause, Resume and Stop.
 
 | Area | Implemented work |

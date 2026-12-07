@@ -5,7 +5,6 @@ import 'package:bagdar/camera/inspection_system_status.dart';
 import 'package:bagdar/camera/inspection_observation_warnings.dart';
 import 'package:bagdar/core/core_health_coordinator.dart';
 import 'package:bagdar/core/performance/observation_freshness.dart';
-import 'package:bagdar/models/app_mode.dart';
 import 'package:bagdar/models/speech_job.dart';
 import 'package:bagdar/models/strings.dart';
 import 'package:bagdar/safety/alerts/alert_arbiter.dart';
@@ -870,12 +869,11 @@ void main() {
           initialConf: 0.92,
         )..fastTrack = true;
 
-        void frame(List<Track> tracks) => manager.processFrame(
+        void frame(List<Track> tracks) => manager.processObjectFrame(
           tracks: tracks,
           imgW: 640,
           imgH: 480,
           now: now,
-          mode: AppMode.street,
           isCalibrated: true,
           frameCount: 1,
         );

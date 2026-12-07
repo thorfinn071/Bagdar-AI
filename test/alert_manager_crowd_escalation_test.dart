@@ -3,7 +3,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:bagdar/camera/alert_manager.dart';
 import 'package:bagdar/models/a11y_prefs.dart';
-import 'package:bagdar/models/app_mode.dart';
 import 'package:bagdar/models/speech_job.dart';
 import 'package:bagdar/models/strings.dart';
 import 'package:bagdar/services/earcon_service.dart';
@@ -104,12 +103,11 @@ void main() {
         ];
 
         final t0 = DateTime(2025, 1, 1, 12, 0, 0);
-        mgr.processFrame(
+        mgr.processObjectFrame(
           tracks: tracks,
           imgW: 640,
           imgH: 480,
           now: t0,
-          mode: AppMode.street,
           isCalibrated: true,
           frameCount: 1,
         );
@@ -164,22 +162,20 @@ void main() {
 
         final t0 = DateTime(2025, 1, 1, 12, 0, 0);
 
-        mgr.processFrame(
+        mgr.processObjectFrame(
           tracks: tracks,
           imgW: 640,
           imgH: 480,
           now: t0,
-          mode: AppMode.street,
           isCalibrated: true,
           frameCount: 1,
         );
 
-        mgr.processFrame(
+        mgr.processObjectFrame(
           tracks: tracks,
           imgW: 640,
           imgH: 480,
           now: t0.add(const Duration(seconds: 5)),
-          mode: AppMode.street,
           isCalibrated: true,
           frameCount: 2,
         );
@@ -196,12 +192,11 @@ void main() {
               'announcement at 5 s',
         );
 
-        mgr.processFrame(
+        mgr.processObjectFrame(
           tracks: tracks,
           imgW: 640,
           imgH: 480,
           now: t0.add(const Duration(seconds: 11)),
-          mode: AppMode.street,
           isCalibrated: true,
           frameCount: 3,
         );
@@ -230,12 +225,11 @@ void main() {
       ];
 
       final t0 = DateTime(2025, 1, 1, 12, 0, 0);
-      mgr.processFrame(
+      mgr.processObjectFrame(
         tracks: tracks,
         imgW: 640,
         imgH: 480,
         now: t0,
-        mode: AppMode.street,
         isCalibrated: true,
         frameCount: 1,
       );
@@ -263,12 +257,11 @@ void main() {
 
         final t0 = DateTime(2025, 1, 1, 12, 0, 0);
 
-        mgr.processFrame(
+        mgr.processObjectFrame(
           tracks: [_carClose(id: 1, distM: 5.0)],
           imgW: 640,
           imgH: 480,
           now: t0,
-          mode: AppMode.street,
           isCalibrated: true,
           frameCount: 1,
         );
@@ -290,12 +283,11 @@ void main() {
           reason: 'no critical must fire at the first 5 m close announcement',
         );
 
-        mgr.processFrame(
+        mgr.processObjectFrame(
           tracks: [_carClose(id: 1, distM: 3.0, lastSpoken: t0)],
           imgW: 640,
           imgH: 480,
           now: t0.add(const Duration(seconds: 4)),
-          mode: AppMode.street,
           isCalibrated: true,
           frameCount: 2,
         );
@@ -319,22 +311,20 @@ void main() {
 
       final t0 = DateTime(2025, 1, 1, 12, 0, 0);
 
-      mgr.processFrame(
+      mgr.processObjectFrame(
         tracks: [_carClose(id: 1, distM: 5.0)],
         imgW: 640,
         imgH: 480,
         now: t0,
-        mode: AppMode.street,
         isCalibrated: true,
         frameCount: 1,
       );
 
-      mgr.processFrame(
+      mgr.processObjectFrame(
         tracks: [_carClose(id: 1, distM: 4.0, lastSpoken: t0)],
         imgW: 640,
         imgH: 480,
         now: t0.add(const Duration(seconds: 4)),
-        mode: AppMode.street,
         isCalibrated: true,
         frameCount: 2,
       );
@@ -358,27 +348,25 @@ void main() {
 
       final t0 = DateTime(2025, 1, 1, 12, 0, 0);
 
-      mgr.processFrame(
+      mgr.processObjectFrame(
         tracks: [_carClose(id: 1, distM: 5.0)],
         imgW: 640,
         imgH: 480,
         now: t0,
-        mode: AppMode.street,
         isCalibrated: true,
         frameCount: 1,
       );
 
-      mgr.processFrame(
+      mgr.processObjectFrame(
         tracks: [_carClose(id: 1, distM: 4.0, lastSpoken: t0)],
         imgW: 640,
         imgH: 480,
         now: t0.add(const Duration(seconds: 4)),
-        mode: AppMode.street,
         isCalibrated: true,
         frameCount: 2,
       );
 
-      mgr.processFrame(
+      mgr.processObjectFrame(
         tracks: [
           _carClose(
             id: 1,
@@ -389,7 +377,6 @@ void main() {
         imgW: 640,
         imgH: 480,
         now: t0.add(const Duration(seconds: 8)),
-        mode: AppMode.street,
         isCalibrated: true,
         frameCount: 3,
       );

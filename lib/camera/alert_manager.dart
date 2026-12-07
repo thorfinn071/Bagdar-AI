@@ -1,11 +1,11 @@
 import '../models/a11y_prefs.dart';
-import '../models/app_mode.dart';
 import '../models/constants.dart';
 import '../models/external_hazard.dart';
 import '../models/speech_job.dart';
 import '../models/strings.dart';
 import '../core/build_profile.dart';
 import '../safety/alerts/alert_arbiter.dart';
+import '../safety/alerts/alert_cues.dart';
 import '../safety/alerts/feedback_command.dart';
 import '../safety/planning/safety_action.dart';
 import '../safety/runtime/safety_feedback_runtime.dart';
@@ -24,6 +24,7 @@ import '../tracker/tracker.dart' show isVehicle;
 import '../utils/alert_filter.dart';
 import '../utils/decision_engine.dart';
 import '../utils/distance_utils.dart';
+import 'alert_phrases.dart';
 
 class AlertManager {
   final TtsService _tts;
@@ -160,17 +161,14 @@ class AlertManager {
   String _pendingHint = '';
   int _pendingHintFrames = 0;
 
-  final Set<int> _prevCloseTrackIds = {};
-
   DateTime _lastCrowdAlertAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   bool _crowdActive = false;
 
   final Map<int, double> _lastAnnouncedDistM = {};
 
-  DateTime _lastVibrateAt = DateTime.fromMillisecondsSinceEpoch(0);
-  DateTime _lastCriticalVibrateAt = DateTime.fromMillisecondsSinceEpoch(0);
-  DateTime _lastCaneVibrateAt = DateTime.fromMillisecondsSinceEpoch(0);
+  /// Legacy-path cue times, used only before the safety runtime attaches.
+  final Map<AlertCue, DateTime> _lastLegacyCueAt = {};
   bool _proximityUpdated = false;
   double _proximityDistance = double.infinity;
 
@@ -190,8 +188,7 @@ class AlertManager {
     _lastGuideText = '';
     _pendingHint = '';
     _pendingHintFrames = 0;
-    _lastCaneVibrateAt = DateTime.fromMillisecondsSinceEpoch(0);
-    _prevCloseTrackIds.clear();
+    _lastLegacyCueAt.clear();
     _proximityUpdated = false;
     _proximityDistance = double.infinity;
     _lastCrowdAlertAt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -250,9 +247,18 @@ class AlertManager {
       alertFrequency: Settings.instance.alertFrequency,
     );
     if (winner != null) {
-      _tts.say(winner.text, winner.priority, pan: winner.pan);
+      final cue = _cueForPriority(winner.priority);
+      if (cue != null) _playCue(cue, pan: winner.pan, now: event.at);
+      _tts.say(winner.text, winner.priority, pan: winner.pan, skipHaptic: true);
     }
   }
+
+  static AlertCue? _cueForPriority(SpeechPriority priority) =>
+      switch (priority) {
+        SpeechPriority.critical => AlertCue.stop,
+        SpeechPriority.warning => AlertCue.caution,
+        SpeechPriority.info => null,
+      };
 
   void handleDepthHazard({
     required String text,
@@ -293,10 +299,10 @@ class AlertManager {
           actionId: '$hazardId:${now.microsecondsSinceEpoch}',
           sceneRevision: -1,
           speechKey: speechKey,
-          earcon: critical ? FeedbackEarcon.stop : FeedbackEarcon.none,
+          earcon: critical ? FeedbackEarcon.stop : FeedbackEarcon.caution,
           hapticPattern: critical
               ? FeedbackHapticPattern.immediateStop
-              : FeedbackHapticPattern.none,
+              : FeedbackHapticPattern.caution,
           priority: critical
               ? SafetyPriority.p0Emergency
               : SafetyPriority.p1Correction,
@@ -326,14 +332,9 @@ class AlertManager {
       }
       _legacyDepthCriticalAt[hazardId] = now;
       _noteCritical(category, now);
-      _earcon.play(Earcon.criticalAlert, pan: pan);
-      _vibrate(
-        kHapticCriticalAlertPattern,
-        isCritical: true,
-        intensities: kHapticCriticalAlertIntensities,
-      );
     }
-    _tts.say(text, priority, pan: pan, barge: critical, skipHaptic: critical);
+    _playCue(critical ? AlertCue.stop : AlertCue.caution, pan: pan, now: now);
+    _tts.say(text, priority, pan: pan, barge: critical, skipHaptic: true);
   }
 
   void _noteCritical(AlertCategory category, DateTime now) {
@@ -381,13 +382,14 @@ class AlertManager {
         : null;
 
     String text;
-    Earcon earcon;
+    // Vehicle sounds are a CAUTION; other sounds are only spoken.
+    AlertCue? cue;
     AlertCategory category;
     double urgency;
 
     switch (event.type) {
       case AcousticEventType.vehicleApproaching:
-        earcon = Earcon.vehicleAcoustic;
+        cue = AlertCue.caution;
         category = AlertCategory.approachingVehicle;
         urgency = 0.75;
         if (dirKey != null) {
@@ -397,20 +399,18 @@ class AlertManager {
         }
         break;
       case AcousticEventType.hornBlast:
-        earcon = Earcon.hornDetected;
+        cue = AlertCue.caution;
         category = AlertCategory.approachingVehicle;
         urgency = 0.95;
         text = S.alert('acoustic_horn');
         break;
       case AcousticEventType.sirenNearby:
-        earcon = Earcon.sirenDetected;
-        category = AlertCategory.acousticEvent;
+                category = AlertCategory.acousticEvent;
         urgency = 0.80;
         text = S.alert('acoustic_siren');
         break;
       case AcousticEventType.dogNearby:
-        earcon = Earcon.dogDetected;
-        category = AlertCategory.acousticEvent;
+                category = AlertCategory.acousticEvent;
         urgency = 0.50;
         if (dirKey != null) {
           text = S.alert('acoustic_dog_$dirKey');
@@ -419,25 +419,23 @@ class AlertManager {
         }
         break;
       case AcousticEventType.crowdDense:
-        earcon = Earcon.objectAppeared;
         category = AlertCategory.acousticEvent;
         urgency = 0.35;
         text = S.alert('acoustic_crowd_dense');
         break;
       case AcousticEventType.constructionNearby:
-        earcon = Earcon.objectAppeared;
         category = AlertCategory.acousticEvent;
         urgency = 0.40;
         text = S.alert('acoustic_construction');
         break;
       case AcousticEventType.tramNearby:
-        earcon = Earcon.vehicleAcoustic;
+        cue = AlertCue.caution;
         category = AlertCategory.approachingVehicle;
         urgency = 0.70;
         text = S.alert('acoustic_vehicle_behind');
         break;
       case AcousticEventType.bicycleNearby:
-        earcon = Earcon.objectAppeared;
+        cue = AlertCue.caution;
         category = AlertCategory.acousticEvent;
         urgency = 0.45;
         if (dirKey != null) {
@@ -447,8 +445,6 @@ class AlertManager {
         }
         break;
     }
-
-    _earcon.play(earcon, pan: pan);
 
     _filter.add(
       AlertCandidate(
@@ -467,7 +463,8 @@ class AlertManager {
       alertFrequency: Settings.instance.alertFrequency,
     );
     if (winner != null) {
-      _tts.say(winner.text, winner.priority, pan: winner.pan);
+      if (cue != null) _playCue(cue, pan: winner.pan, now: event.at);
+      _tts.say(winner.text, winner.priority, pan: winner.pan, skipHaptic: true);
     }
   }
 
@@ -517,13 +514,12 @@ class AlertManager {
     );
   }
 
-  Track? processFrame({
+  Track? processObjectFrame({
     required List<Track> tracks,
     required int imgW,
     required int imgH,
     double? viewportAspect,
     required DateTime now,
-    required AppMode mode,
     required bool isCalibrated,
     required int frameCount,
     bool completeObservation = true,
@@ -550,61 +546,39 @@ class AlertManager {
       _trackIsClose.removeWhere((id, _) => !presentIds.contains(id));
     }
 
-    if (mode == AppMode.street) {
-      final currentCloseIds = <int>{};
-      for (final t in tracks) {
-        final distClose = t.dist == 'close' || t.dist == 'very close';
-        final isInitiallyClose =
-            distClose && (t.nearFrameCount >= 2 || t.fastTrack);
+    for (final t in tracks) {
+      final distClose = t.dist == 'close' || t.dist == 'very close';
+      final isInitiallyClose =
+          distClose && (t.nearFrameCount >= 2 || t.fastTrack);
 
-        bool isClose = isInitiallyClose;
-        final prevIsClose = _trackIsClose[t.id];
-        if (prevIsClose != null) {
-          if (prevIsClose) {
-            if (t.distM > 0) {
-              if (t.distM < 3.9) {
-                isClose = true;
-              }
-            } else {
-              final frameArea = (imgW * imgH).toDouble();
-              final ar = frameArea > 0
-                  ? ((t.x2 - t.x1) * (t.y2 - t.y1)) / frameArea
-                  : 0.0;
-              final bboxFrac = imgH > 0 ? (t.y2 - t.y1) / imgH : 0.0;
-              final bottomRatio = imgH > 0 ? t.y2 / imgH : 0.0;
-              final score = ar * 0.70 + bboxFrac * 0.25 + bottomRatio * 0.05;
-              if (score > 0.11) {
-                isClose = true;
-              }
+      bool isClose = isInitiallyClose;
+      final prevIsClose = _trackIsClose[t.id];
+      if (prevIsClose != null) {
+        if (prevIsClose) {
+          if (t.distM > 0) {
+            if (t.distM < 3.9) {
+              isClose = true;
+            }
+          } else {
+            final frameArea = (imgW * imgH).toDouble();
+            final ar = frameArea > 0
+                ? ((t.x2 - t.x1) * (t.y2 - t.y1)) / frameArea
+                : 0.0;
+            final bboxFrac = imgH > 0 ? (t.y2 - t.y1) / imgH : 0.0;
+            final bottomRatio = imgH > 0 ? t.y2 / imgH : 0.0;
+            final score = ar * 0.70 + bboxFrac * 0.25 + bottomRatio * 0.05;
+            if (score > 0.11) {
+              isClose = true;
             }
           }
         }
-        _trackIsClose[t.id] = isClose;
-
-        if (isClose) {
-          currentCloseIds.add(t.id);
-        }
       }
-      if (completeObservation) {
-        final departed = _prevCloseTrackIds.difference(currentCloseIds);
-        if (departed.isNotEmpty) _earcon.play(Earcon.objectLeft);
-        _prevCloseTrackIds.clear();
-      }
-      _prevCloseTrackIds.addAll(currentCloseIds);
+      _trackIsClose[t.id] = isClose;
     }
+    // No sound marks a close object leaving view: a lost track is not a
+    // clear path, and silence never means the way is free.
 
     if (!hasTracks) {
-      _pauseProximity();
-      return null;
-    }
-
-    if (mode == AppMode.cane) {
-      _handleCaneMode(tracks, now, imgW, imgH, viewportAspect);
-      if (!_proximityUpdated) _pauseProximity();
-      return null;
-    }
-
-    if (mode == AppMode.scan) {
       _pauseProximity();
       return null;
     }
@@ -682,13 +656,15 @@ class AlertManager {
     for (final winner in winners) {
       final admission = _submitObjectWinner(winner, now: now);
       if (admission == null) {
+        final cue = _cueForPriority(winner.priority);
+        if (cue != null) _playCue(cue, pan: winner.pan, now: now);
         _tts.say(
-          winner.text,
+          _phraseFor(winner).text,
           winner.priority,
           pan: winner.pan,
           trackId: winner.trackId,
           barge: winner.priority == SpeechPriority.critical,
-          skipHaptic: winner.priority == SpeechPriority.critical,
+          skipHaptic: true,
         );
       }
       if (admission != null && !admission.accepted) continue;
@@ -754,7 +730,6 @@ class AlertManager {
       if (now.difference(_lastApproachSay) >=
           _scaledCooldown(kApproachCooldown)) {
         _lastApproachSay = now;
-        _earcon.play(Earcon.approaching, pan: pan);
         final phraseKey = isVehicle(top.label)
             ? 'transport_approaching'
             : 'object_approaching';
@@ -784,6 +759,8 @@ class AlertManager {
             urgency: 0.85,
             distanceM: top.distM > 0 ? top.distM : null,
             side: _sideOfBox(top, imgW, imgH, viewportAspect),
+            label: _nameable(top),
+            approaching: true,
           ),
         );
       }
@@ -851,24 +828,30 @@ class AlertManager {
           trackId: track.id,
           distanceM: track.distM > 0 ? track.distM : null,
           side: _sideOfBox(track, imgW, imgH, viewportAspect),
+          label: _nameable(track),
         ),
         now: now,
       );
       if (admission == null) {
+        _playCue(AlertCue.stop, pan: pan, now: now);
         _tts.say(
-          text,
+          _phraseFor(
+            AlertCandidate(
+              text: text,
+              priority: SpeechPriority.critical,
+              pan: pan,
+              category: AlertCategory.obstacleClose,
+              urgency: 1,
+              side: _sideOfBox(track, imgW, imgH, viewportAspect),
+              label: _nameable(track),
+            ),
+          ).text,
           SpeechPriority.critical,
           pan: pan,
           barge: true,
           skipHaptic: true,
         );
-        _earcon.play(Earcon.criticalAlert, pan: pan);
         _noteCritical(AlertCategory.obstacleClose, now);
-        _vibrate(
-          kHapticCriticalAlertPattern,
-          isCritical: true,
-          intensities: kHapticCriticalAlertIntensities,
-        );
       }
       if (admission == null || admission.accepted) {
         track.lastSpoken = now;
@@ -1009,17 +992,6 @@ class AlertManager {
             ? SpeechPriority.critical
             : SpeechPriority.warning;
 
-        if (_safetyFeedback == null &&
-            closePriority == SpeechPriority.critical) {
-          _earcon.play(Earcon.criticalAlert, pan: pan);
-          _vibrate(
-            kHapticCriticalAlertPattern,
-            isCritical: true,
-            intensities: kHapticCriticalAlertIntensities,
-          );
-        } else if (_safetyFeedback == null) {
-          _vibrate([0, 150]);
-        }
         final text = switch (verb) {
           Verbosity.minimal => '${S.alert('close')}, $dir.',
           Verbosity.normal => '$label ${S.alert('close')}, $dir$distPart.',
@@ -1035,10 +1007,10 @@ class AlertManager {
             trackId: t.id,
             distanceM: t.distM > 0 ? t.distM : null,
             side: _sideOfBox(t, imgW, imgH, viewportAspect),
+            label: _nameable(t),
           ),
         );
       } else {
-        _earcon.play(Earcon.objectAppeared, pan: pan);
         final text = switch (verb) {
           Verbosity.minimal => '$dir.',
           Verbosity.normal => '$label $dir$distPart.',
@@ -1054,6 +1026,7 @@ class AlertManager {
             trackId: t.id,
             distanceM: t.distM > 0 ? t.distM : null,
             side: _sideOfBox(t, imgW, imgH, viewportAspect),
+            label: _nameable(t),
           ),
         );
       }
@@ -1083,6 +1056,7 @@ class AlertManager {
             category: AlertCategory.obstacleFar,
             urgency: 0.65,
             isGroupAlert: true,
+            label: 'person',
             distanceM: personMinDistM.isFinite ? personMinDistM : null,
           ),
         );
@@ -1220,167 +1194,6 @@ class AlertManager {
     }
   }
 
-  void _handleCaneMode(
-    List<Track> tracks,
-    DateTime now,
-    int imgW,
-    int imgH,
-    double? viewportAspect,
-  ) {
-    if (tracks.isEmpty) return;
-
-    final frameArea = (imgW * imgH).toDouble();
-    double score(Track t) => threatScore(
-      t.label,
-      posFromCx(
-        t.cx,
-        imgW.toDouble(),
-        imgH: imgH.toDouble(),
-        viewportAspect: viewportAspect,
-      ),
-      t.dist,
-      frameArea > 0 ? ((t.x2 - t.x1) * (t.y2 - t.y1)) / frameArea : 0,
-    );
-
-    // An approaching far object is treated as close.
-    String effectiveDist(Track t) =>
-        (t.dist == 'far' && t.approaching) ? 'close' : t.dist;
-    int urgencyRank(Track t) => switch (effectiveDist(t)) {
-      'very close' => 0,
-      'close' => 1,
-      _ => 2,
-    };
-    Duration cooldownFor(Track t) => switch (effectiveDist(t)) {
-      'very close' => kCaneVeryCloseCooldown,
-      'close' => kCaneCloseCooldown,
-      _ => kCaneFarCooldown,
-    };
-    final sides = {
-      for (final t in tracks) t.id: _sideOfBox(t, imgW, imgH, viewportAspect),
-    };
-
-    // Urgency first, then whether the object blocks the way ahead; class
-    // weight and size only order objects of comparable risk.
-    final sorted = List<Track>.from(tracks)
-      ..sort((a, b) {
-        final byUrgency = urgencyRank(a).compareTo(urgencyRank(b));
-        if (byUrgency != 0) return byUrgency;
-        final aAhead = sides[a.id] == HazardSide.ahead;
-        final bAhead = sides[b.id] == HazardSide.ahead;
-        if (aAhead != bAhead) return aAhead ? -1 : 1;
-        return score(b).compareTo(score(a));
-      });
-
-    final top = sorted.first;
-    final topPos = posFromCx(
-      top.cx,
-      imgW.toDouble(),
-      imgH: imgH.toDouble(),
-      viewportAspect: viewportAspect,
-    );
-
-    // Announce the most urgent object that is not in its repeat pause. Only
-    // objects as urgent as the top one compete, so a second STOP-level object
-    // is not silenced by the first one's pause, while a less urgent object
-    // never speaks right after a STOP.
-    Track? announced;
-    for (final t in sorted) {
-      if (urgencyRank(t) != urgencyRank(top)) break;
-      if (now.difference(t.lastSpoken) >= cooldownFor(t)) {
-        announced = t;
-        break;
-      }
-    }
-
-    if (announced != null) {
-      final target = announced;
-      final dist = effectiveDist(target);
-      final pattern = _patternFor(
-        dist,
-        posFromCx(
-          target.cx,
-          imgW.toDouble(),
-          imgH: imgH.toDouble(),
-          viewportAspect: viewportAspect,
-        ),
-      );
-      final intensities = _intensitiesFor(dist, pattern.length);
-      _vibrateCane(pattern, intensities: intensities);
-
-      final dir = clockDir(
-        target.x1,
-        target.x2,
-        imgW.toDouble(),
-        imgH: imgH.toDouble(),
-        viewportAspect: viewportAspect,
-        forAlert: true,
-      );
-      final pan = _pan(target.cx, imgW, imgH, viewportAspect);
-
-      if (dist != 'far') {
-        final String ttsText;
-        if (dist == 'very close') {
-          ttsText = target.approaching
-              ? '${S.alert('stop')}! $dir.'
-              : '${S.alert('stop')}. $dir.';
-        } else {
-          ttsText = target.approaching
-              ? '${S.alertLabel(target.label)} ${S.alert('approaching')}, $dir.'
-              : '$dir.';
-        }
-        target.lastSpoken = now;
-        final canePriority = dist == 'very close'
-            ? SpeechPriority.critical
-            : (target.approaching
-                  ? SpeechPriority.warning
-                  : SpeechPriority.info);
-        final candidate = AlertCandidate(
-          text: ttsText,
-          priority: canePriority,
-          pan: pan,
-          category: AlertCategory.obstacleClose,
-          urgency: dist == 'very close' ? 1 : 0.7,
-          trackId: target.id,
-          distanceM: target.distM > 0 ? target.distM : null,
-          side: sides[target.id],
-        );
-        if (_submitObjectWinner(candidate, now: now) == null) {
-          _tts.say(
-            ttsText,
-            canePriority,
-            pan: pan,
-            barge: dist == 'very close',
-            trackId: target.id,
-          );
-        }
-      } else {
-        target.lastSpoken = now;
-      }
-    }
-
-    if (sorted.length >= 2) {
-      final second = sorted[1];
-      if (second.dist != 'far') {
-        final secondPos = posFromCx(
-          second.cx,
-          imgW.toDouble(),
-          imgH: imgH.toDouble(),
-          viewportAspect: viewportAspect,
-        );
-        final isOtherSide =
-            (topPos == 'left' && secondPos == 'right') ||
-            (topPos == 'right' && secondPos == 'left') ||
-            (topPos == 'center' && secondPos != 'center');
-        if (isOtherSide &&
-            now.difference(second.lastSpoken) >= kCaneCloseCooldown) {
-          Future.delayed(const Duration(milliseconds: 300), () {
-            _vibrateCane([0, 80]);
-          });
-        }
-      }
-    }
-  }
-
   Track? _signTrack(List<Track> tracks) {
     for (final t in tracks) {
       if ((t.label == 'stop sign' || t.label == 'traffic light') &&
@@ -1393,28 +1206,46 @@ class AlertManager {
     return null;
   }
 
-  Future<void> _vibrate(
-    List<int> pattern, {
-    bool isCritical = false,
-    List<int>? intensities,
-  }) async {
-    final now = DateTime.now();
-    if (isCritical) {
-      if (now.difference(_lastCriticalVibrateAt) <
-          const Duration(milliseconds: 150)) {
-        return;
-      }
-      _lastCriticalVibrateAt = now;
-      _lastVibrateAt = now;
-    } else {
-      if (now.difference(_lastVibrateAt) < kVibrateCooldown) return;
-      _lastVibrateAt = now;
-    }
+  static const Map<AlertCue, Duration> _kLegacyCueGap = {
+    AlertCue.stop: Duration(milliseconds: 300),
+    AlertCue.caution: kVibrateCooldown,
+  };
 
-    await HapticService.vibrate(
-      pattern,
-      intensities:
-          intensities ?? (pattern.length >= 4 ? const [0, 255, 0, 200] : null),
+  /// Sound and vibration for alerts that do not go through the safety
+  /// runtime: external and acoustic hazards, and object alerts before the
+  /// runtime attaches. The runtime plays its own cues.
+  void _playCue(AlertCue cue, {required double pan, required DateTime now}) {
+    final gap = _kLegacyCueGap[cue];
+    final last = _lastLegacyCueAt[cue];
+    if (gap != null && last != null && now.difference(last) < gap) return;
+    _lastLegacyCueAt[cue] = now;
+    _earcon.playCue(cue, pan: pan);
+    HapticService.playCue(cue);
+  }
+
+  static String? _nameable(Track t) => nameableLabel(
+    t.label,
+    avgConf: t.avgConf,
+    reliableFrames: t.reliableFrames,
+  );
+
+  AlertPhrase _phraseFor(AlertCandidate winner) {
+    if (winner.isGroupAlert) {
+      // A group keeps its counted sentence: "Group ahead: 5 people".
+      return AlertPhrase(
+        'group_ahead:${winner.label ?? ''}',
+        winner.text,
+        composed: true,
+      );
+    }
+    final critical = winner.priority == SpeechPriority.critical;
+    final known = winner.side;
+    return objectAlertPhrase(
+      critical: critical,
+      side: known?.name ?? (critical ? 'unplaced' : _sideForPan(winner.pan)),
+      verbosity: Settings.instance.verbosity,
+      approaching: winner.approaching,
+      label: winner.label,
     );
   }
 
@@ -1426,17 +1257,11 @@ class AlertManager {
     final runtime = _safetyFeedback;
     if (runtime == null) return null;
     final critical = winner.priority == SpeechPriority.critical;
+    final warning = winner.priority == SpeechPriority.warning;
     final known = winner.side;
     // A STOP names a side only when the box supports it; an unplaced hazard
     // gets a STOP without direction and no stereo position either.
-    final speechKey = critical
-        ? switch (known) {
-            HazardSide.left => 'generic_obstacle_stop_left',
-            HazardSide.right => 'generic_obstacle_stop_right',
-            HazardSide.ahead => 'generic_obstacle_stop',
-            null => 'generic_obstacle_stop_unplaced',
-          }
-        : 'generic_obstacle_${known?.name ?? _sideForPan(winner.pan)}';
+    final phrase = _phraseFor(winner);
     final pan = critical && known == null ? 0.0 : winner.pan;
     final side = known?.name ?? _sideForPan(winner.pan);
     final sourceId =
@@ -1445,10 +1270,17 @@ class AlertManager {
       FeedbackCommand(
         actionId: 'object-${now.microsecondsSinceEpoch}-$sourceId',
         sceneRevision: -1,
-        speechKey: speechKey,
-        earcon: critical ? FeedbackEarcon.stop : FeedbackEarcon.none,
+        speechKey: phrase.speechKey,
+        localizedText: phrase.commandText,
+        earcon: critical
+            ? FeedbackEarcon.stop
+            : warning
+            ? FeedbackEarcon.caution
+            : FeedbackEarcon.none,
         hapticPattern: critical
             ? FeedbackHapticPattern.immediateStop
+            : warning
+            ? FeedbackHapticPattern.caution
             : FeedbackHapticPattern.none,
         priority: switch (winner.priority) {
           SpeechPriority.critical => SafetyPriority.p0Emergency,
@@ -1482,39 +1314,6 @@ class AlertManager {
     required DateTime now,
   }) => _submitObjectWinner(winner, now: now) != null;
 
-  Future<void> _vibrateCane(List<int> pattern, {List<int>? intensities}) async {
-    final now = DateTime.now();
-    if (now.difference(_lastCaneVibrateAt) < kCaneVibrateCooldown) return;
-    _lastCaneVibrateAt = now;
-    await HapticService.vibrate(pattern, intensities: intensities);
-  }
-
-  List<int> _patternFor(String dist, String pos) {
-    switch (dist) {
-      case 'very close':
-        if (pos == 'left') return kHapticVcLeft;
-        if (pos == 'right') return kHapticVcRight;
-        return kHapticVcCenter;
-      case 'close':
-        if (pos == 'left') return kHapticCloseLeft;
-        if (pos == 'right') return kHapticCloseRight;
-        return kHapticCloseCenter;
-      default:
-        if (pos == 'left') return kHapticFarLeft;
-        if (pos == 'right') return kHapticFarRight;
-        return kHapticFarCenter;
-    }
-  }
-
-  List<int> _intensitiesFor(String dist, int patternLength) {
-    final amp = dist == 'very close'
-        ? 255
-        : dist == 'close'
-        ? 180
-        : 100;
-    return List.generate(patternLength, (i) => i.isOdd ? amp : 0);
-  }
-
   double _pan(double cx, int imgW, int imgH, double? viewportAspect) {
     if (imgW == 0) return 0.0;
     final n = visibleXFraction(
@@ -1547,10 +1346,4 @@ class AlertManager {
         return 2.4;
     }
   }
-
-  List<int> patternFor(String dist, String pos) => _patternFor(dist, pos);
-  List<int> intensitiesFor(String dist, int patternLength) =>
-      _intensitiesFor(dist, patternLength);
-  Future<void> vibrateCane(List<int> pattern, {List<int>? intensities}) =>
-      _vibrateCane(pattern, intensities: intensities);
 }

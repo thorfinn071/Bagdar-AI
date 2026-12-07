@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../models/app_mode.dart';
-import '../../services/device_capability.dart';
+import '../services/device_capability.dart';
 
 class DebugHud extends StatelessWidget {
   final double fps;
@@ -8,7 +7,6 @@ class DebugHud extends StatelessWidget {
   final double intervalMs;
   final bool useGpu;
   final int threads;
-  final AppMode mode;
   final DepthTier? depthTier;
 
   const DebugHud({
@@ -18,7 +16,6 @@ class DebugHud extends StatelessWidget {
     required this.intervalMs,
     required this.useGpu,
     required this.threads,
-    required this.mode,
     this.depthTier,
   });
 
@@ -39,7 +36,6 @@ class DebugHud extends StatelessWidget {
             Text('Infer:    ${inferenceMs.toStringAsFixed(0)} ms'),
             Text('Interval: ${intervalMs.toStringAsFixed(0)} ms'),
             Text('Mode:     ${useGpu ? "GPU" : "CPU"} / $threads th'),
-            Text('AppMode:  ${mode.name}'),
             if (depthTier != null) Text('Depth:    ${depthTier!.name}'),
           ],
         ),

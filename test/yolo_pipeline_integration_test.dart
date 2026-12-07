@@ -9,7 +9,6 @@ import 'package:bagdar/camera/depth_pipeline_controller.dart';
 import 'package:bagdar/camera/yolo_detection.dart';
 import 'package:bagdar/camera/yuv420_frame.dart';
 import 'package:bagdar/core/performance/perception_scheduler.dart';
-import 'package:bagdar/models/app_mode.dart';
 import 'package:bagdar/models/constants.dart';
 import 'package:bagdar/models/depth_frame.dart';
 import 'package:bagdar/models/frame_packet.dart';
@@ -203,12 +202,11 @@ void main() {
           expect(person.x1, closeTo(detection.bounds.left, 1e-6));
           expect(person.y2, closeTo(detection.bounds.bottom, 1e-6));
         }
-        alerts.processFrame(
+        alerts.processObjectFrame(
           tracks: tracks,
           imgW: upright.width,
           imgH: upright.height,
           now: at,
-          mode: AppMode.street,
           isCalibrated: true,
           frameCount: i + 1,
           completeObservation: decoded.complete,
@@ -347,32 +345,29 @@ void main() {
   test('the retired path announcement preference has no effect', () async {
     SharedPreferences.setMockInitialValues({'pref_clear_path_announce': true});
     await Settings.instance.init();
-    for (final mode in AppMode.values) {
-      final tts = TtsService.forTesting();
-      final earcons = _Earcons();
-      final alerts = AlertManager(tts: tts, earcon: earcons);
-      void emptyFrame(int seconds, {bool complete = true}) {
-        alerts.processFrame(
-          tracks: [],
-          imgW: 320,
-          imgH: 480,
-          now: t0.add(Duration(seconds: seconds)),
-          mode: mode,
-          isCalibrated: false,
-          frameCount: seconds + 1,
-          completeObservation: complete,
-        );
-      }
-
-      emptyFrame(0);
-      emptyFrame(5);
-      emptyFrame(60, complete: false);
-      emptyFrame(61);
-      emptyFrame(66);
-      emptyFrame(115);
-      expect(earcons.played, isEmpty, reason: mode.name);
-      expect(tts.queueSnapshot, isEmpty, reason: mode.name);
+    final tts = TtsService.forTesting();
+    final earcons = _Earcons();
+    final alerts = AlertManager(tts: tts, earcon: earcons);
+    void emptyFrame(int seconds, {bool complete = true}) {
+      alerts.processObjectFrame(
+        tracks: [],
+        imgW: 320,
+        imgH: 480,
+        now: t0.add(Duration(seconds: seconds)),
+        isCalibrated: false,
+        frameCount: seconds + 1,
+        completeObservation: complete,
+      );
     }
+
+    emptyFrame(0);
+    emptyFrame(5);
+    emptyFrame(60, complete: false);
+    emptyFrame(61);
+    emptyFrame(66);
+    emptyFrame(115);
+    expect(earcons.played, isEmpty);
+    expect(tts.queueSnapshot, isEmpty);
   });
 
   const sourceBounds = Rect.fromLTRB(387, 13, 479, 146);

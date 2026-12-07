@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../models/app_mode.dart';
-import '../../models/strings.dart';
-import '../../theme/bagdar_theme.dart';
-import '../../theme/bagdar_tokens.dart';
-import '../../tracker/track.dart';
-import '../../utils/distance_utils.dart';
+import '../models/strings.dart';
+import '../theme/bagdar_theme.dart';
+import '../theme/bagdar_tokens.dart';
+import '../tracker/track.dart';
+import '../utils/distance_utils.dart';
 import 'a11y/semantic_status_badge.dart';
 
 class StatusPanel extends StatelessWidget {
@@ -13,7 +12,6 @@ class StatusPanel extends StatelessWidget {
   final ValueNotifier<List<Track>> tracksNotifier;
   final int imgW, imgH;
   final double? viewportAspect;
-  final AppMode mode;
 
   const StatusPanel({
     super.key,
@@ -22,7 +20,6 @@ class StatusPanel extends StatelessWidget {
     required this.imgW,
     required this.imgH,
     this.viewportAspect,
-    required this.mode,
   });
 
   @override
@@ -71,7 +68,6 @@ class StatusPanel extends StatelessWidget {
             }
 
             final approaching = tracks.any((t) => t.approaching);
-            final modeStr = mode.label;
 
             final level = _distLevel(top?.dist);
 
@@ -88,22 +84,14 @@ class StatusPanel extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            statusLine,
-                            style: BagdarTypography.caption.copyWith(
-                              color: BagdarOverlay.foreground,
-                              shadows: BagdarOverlay.textShadows,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: BagdarSpacing.s),
-                        _ModeChip(label: modeStr, colors: colors),
-                      ],
+                    Text(
+                      statusLine,
+                      style: BagdarTypography.caption.copyWith(
+                        color: BagdarOverlay.foreground,
+                        shadows: BagdarOverlay.textShadows,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: BagdarSpacing.s),
                     Text(
@@ -187,37 +175,5 @@ class StatusPanel extends StatelessWidget {
     if (d == 'very close') return BagdarStatusLevel.danger;
     if (d == 'close') return BagdarStatusLevel.caution;
     return BagdarStatusLevel.clear;
-  }
-}
-
-/// Compact signage chip showing the active mode in the panel header.
-class _ModeChip extends StatelessWidget {
-  final String label;
-  final BagdarColors colors;
-
-  const _ModeChip({required this.label, required this.colors});
-
-  @override
-  Widget build(BuildContext context) {
-    final signal = BagdarOverlay.signal(colors);
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: BagdarSpacing.s,
-        vertical: BagdarSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: BagdarOverlay.scrimStrong,
-        borderRadius: BorderRadius.circular(BagdarRadius.sharp),
-        border: Border.all(color: signal, width: BagdarBorders.thin),
-      ),
-      child: Text(
-        label.toUpperCase(),
-        style: BagdarTypography.label.copyWith(
-          color: signal,
-          fontSize: 13,
-          letterSpacing: 1.0,
-        ),
-      ),
-    );
   }
 }

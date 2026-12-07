@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'camera_screen.dart';
 import 'core/simulation_build.dart';
 import 'main.dart' show BagdarApp;
-import 'models/app_mode.dart';
 import 'services/settings_service.dart';
 import 'simulation/simulation_bundle.dart';
 import 'simulation/simulation_session.dart';
@@ -209,11 +208,8 @@ class _SimulationLauncherState extends State<SimulationLauncher> {
         timeout: Duration(
           microseconds: (sequence.frames.last['offsetUs'] as int) + 120000000,
         ),
-        builder: (_) => AiCameraScreen(
-          initialMode: AppMode.street,
-          simulation: session,
-          simulationAutoClose: autoClose,
-        ),
+        builder: (_) =>
+            AiCameraScreen(simulation: session, simulationAutoClose: autoClose),
       );
       routeCompleted = true;
     } catch (error) {

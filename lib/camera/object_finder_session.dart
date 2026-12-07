@@ -7,6 +7,7 @@ import '../models/constants.dart';
 import '../models/speech_job.dart';
 import '../models/strings.dart';
 import '../services/earcon_service.dart';
+import '../safety/alerts/alert_cues.dart';
 import '../services/haptic_service.dart';
 import '../services/object_memory_service.dart';
 import '../services/tts_service.dart';
@@ -282,7 +283,8 @@ class ObjectFinderSession {
 
   void _emitFound() {
     final name = _targetName ?? '';
-    earcon.play(Earcon.success);
+    earcon.play(Earcon.done);
+    HapticService.playCue(AlertCue.done);
     tts.say(
       S.get('obj_find_found').replaceAll('{name}', name),
       SpeechPriority.critical,

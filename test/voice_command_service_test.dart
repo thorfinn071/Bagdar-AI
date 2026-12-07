@@ -97,20 +97,25 @@ void main() {
       );
     });
 
-    test('mode commands recognised', () {
+    test('retired mode switches no longer have voice commands', () {
       final svc = VoiceCommandService();
-      expect(
-        _feed(svc, 'street mode', locale: 'en-US').cmd,
-        VoiceCommand.modeStreet,
-      );
-      expect(
-        _feed(svc, 'cane mode', locale: 'en-US').cmd,
-        VoiceCommand.modeCane,
-      );
-      expect(
-        _feed(svc, 'scan mode', locale: 'en-US').cmd,
-        VoiceCommand.modeScan,
-      );
+      for (final (locale, phrases) in [
+        ('en-US', ['street mode', 'cane mode', 'mode']),
+        (
+          'ru-RU',
+          ['режим улица', 'режим трость', 'режим сканирование', 'режим'],
+        ),
+        ('kk-KZ', ['көше режим', 'таяқ режим', 'сканерлеу режим', 'режим']),
+      ]) {
+        for (final phrase in phrases) {
+          expect(
+            _feed(svc, phrase, locale: locale).cmd,
+            VoiceCommand.unknown,
+            reason: '$locale: $phrase',
+          );
+        }
+      }
+      expect(_feed(svc, 'scan mode', locale: 'en-US').cmd, VoiceCommand.scanAll);
     });
 
     test('nav prefix extracts destination', () {

@@ -10,6 +10,7 @@ import '../core/core_feature_policy.dart';
 import '../models/language_pack.dart';
 import '../models/speech_job.dart';
 import '../models/strings.dart';
+import '../safety/alerts/alert_cues.dart';
 import '../services/haptic_service.dart';
 import '../services/language_pack_manager.dart';
 import '../services/settings_service.dart';
@@ -76,7 +77,7 @@ class _LanguagePacksScreenState extends State<LanguagePacksScreen> {
         SpeechPriority.info,
         pan: 0.0,
       );
-      HapticService.vibrate(const [0, 80, 60, 80]);
+      HapticService.playCue(AlertCue.done);
     };
     _pm.onDownloadError = (packId, error) {
       if (!_canInteract) return;
@@ -126,7 +127,7 @@ class _LanguagePacksScreenState extends State<LanguagePacksScreen> {
       SpeechPriority.info,
       pan: 0.0,
     );
-    HapticService.vibrate(const [0, 50]);
+    HapticService.playCue(AlertCue.done);
   }
 
   Future<void> _refreshManifest({bool announceSuccess = true}) async {

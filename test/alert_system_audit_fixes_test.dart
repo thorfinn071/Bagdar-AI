@@ -3,9 +3,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:bagdar/camera/alert_manager.dart';
 import 'package:bagdar/models/a11y_prefs.dart';
-import 'package:bagdar/models/app_mode.dart';
 import 'package:bagdar/models/constants.dart';
 import 'package:bagdar/models/speech_job.dart';
+import 'package:bagdar/safety/alerts/alert_cues.dart';
 import 'package:bagdar/services/earcon_service.dart';
 import 'package:bagdar/services/settings_service.dart';
 import 'package:bagdar/services/tts_service.dart';
@@ -210,12 +210,11 @@ void main() {
             ..reliableFrames = 5
             ..avgConf = 0.9;
 
-      mgr.processFrame(
+      mgr.processObjectFrame(
         tracks: [track],
         imgW: 640,
         imgH: 480,
         now: now,
-        mode: AppMode.street,
         isCalibrated: true,
         frameCount: 1,
       );
@@ -257,7 +256,7 @@ void main() {
 
         // Verify critical earcon was played
         expect(earcon.played.length, 1);
-        expect(earcon.played.first, Earcon.criticalAlert);
+        expect(earcon.played.first, Earcon.stop);
       },
     );
 
@@ -266,10 +265,10 @@ void main() {
       expect(job.skipHaptic, true);
     });
 
-    test('D11 - Earcon.criticalAlert exists and is defined', () {
-      expect(Earcon.values.contains(Earcon.criticalAlert), true);
-      expect(kHapticCriticalAlertPattern, [0, 150, 50, 150, 50, 150]);
-      expect(kHapticCriticalAlertIntensities, [0, 255, 0, 255, 0, 255]);
+    test('D11 - Earcon.stop exists and is defined', () {
+      expect(Earcon.values.contains(Earcon.stop), true);
+      expect(AlertCue.stop.haptic.pulseCount, 3);
+      expect(AlertCue.stop.haptic.critical, isTrue);
     });
 
     test('D12 - Earcon throttle is priority aware', () {

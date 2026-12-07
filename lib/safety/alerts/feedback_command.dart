@@ -11,11 +11,17 @@ enum FeedbackCommandSource {
   onDemand,
 }
 
-enum FeedbackEarcon { none, stop, degraded, confirmation }
+/// Sound that precedes a command's speech. See `AlertCue` for the meaning:
+/// [stop] is STOP, [caution] is CAUTION, [degraded] is PROBLEM and
+/// [confirmation] is DONE.
+enum FeedbackEarcon { none, stop, caution, degraded, confirmation }
 
+/// Vibration that accompanies a command, with the same `AlertCue` meanings
+/// as [FeedbackEarcon].
 enum FeedbackHapticPattern {
   none,
   immediateStop,
+  caution,
   sensingDegraded,
   confirmation,
 }

@@ -3,7 +3,6 @@
 
 import 'package:bagdar/camera/alert_manager.dart';
 import 'package:bagdar/core/core_health_coordinator.dart';
-import 'package:bagdar/models/app_mode.dart';
 import 'package:bagdar/models/speech_job.dart';
 import 'package:bagdar/safety/alerts/alert_arbiter.dart';
 import 'package:bagdar/safety/alerts/feedback_command.dart';
@@ -21,26 +20,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const int _w = 640;
 const int _h = 480;
-
-class _RecordingTts extends TtsService {
-  final List<({String text, SpeechPriority priority, int? trackId})> calls = [];
-  _RecordingTts() : super.forTesting();
-
-  @override
-  void say(
-    String text,
-    SpeechPriority priority, {
-    double pan = 0.0,
-    int? trackId,
-    String? actionId,
-    String? hazardId,
-    DateTime? expiresAt,
-    bool barge = false,
-    bool skipHaptic = false,
-  }) {
-    calls.add((text: text, priority: priority, trackId: trackId));
-  }
-}
 
 class _RecordingOutput implements FeedbackOutputPort {
   @override
@@ -89,7 +68,6 @@ Track _track(
   required String dist,
   double distM = -1,
   bool approaching = false,
-  DateTime? lastSpoken,
 }) {
   final t =
       Track(
@@ -109,7 +87,6 @@ Track _track(
         ..reliableFrames = 5
         ..avgConf = 0.9
         ..approaching = approaching;
-  if (lastSpoken != null) t.lastSpoken = lastSpoken;
   return t;
 }
 
@@ -121,95 +98,6 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await Settings.instance.init();
-  });
-
-  group('H-09 Cane ordering', () {
-    List<({String text, SpeechPriority priority, int? trackId})> cane(
-      List<Track> tracks,
-    ) {
-      final tts = _RecordingTts();
-      AlertManager(tts: tts, earcon: EarconService()).processFrame(
-        tracks: tracks,
-        imgW: _w,
-        imgH: _h,
-        now: _now,
-        mode: AppMode.cane,
-        isCalibrated: true,
-        frameCount: 1,
-      );
-      return tts.calls;
-    }
-
-    test(
-      'a small close object outranks a large far one that is not coming',
-      () {
-        // The truck's class weight and size give it the higher threat score.
-        final calls = cane([
-          _track(1, 'truck', 60, 40, 580, 380, dist: 'far'),
-          _track(2, 'person', 290, 200, 350, 320, dist: 'close'),
-        ]);
-        expect(calls.single.trackId, 2);
-      },
-    );
-
-    test('a very close person next to a large far truck still gets STOP', () {
-      final calls = cane([
-        _track(1, 'truck', 60, 40, 580, 380, dist: 'far'),
-        _track(2, 'person', 240, 100, 400, 460, dist: 'very close'),
-      ]);
-      expect(calls.single.trackId, 2);
-      expect(calls.single.priority, SpeechPriority.critical);
-    });
-
-    test(
-      'a second STOP-level object is not silenced by the first one pause',
-      () {
-        final calls = cane([
-          _track(
-            1,
-            'person',
-            240,
-            100,
-            400,
-            460,
-            dist: 'very close',
-            lastSpoken: _now.subtract(const Duration(milliseconds: 50)),
-          ),
-          _track(2, 'person', 20, 100, 160, 460, dist: 'very close'),
-        ]);
-        expect(calls.single.trackId, 2);
-        expect(calls.single.priority, SpeechPriority.critical);
-      },
-    );
-
-    test('a less urgent object does not speak right after a STOP', () {
-      final calls = cane([
-        _track(
-          1,
-          'person',
-          240,
-          100,
-          400,
-          460,
-          dist: 'very close',
-          lastSpoken: _now.subtract(const Duration(milliseconds: 50)),
-        ),
-        _track(2, 'person', 20, 200, 120, 400, dist: 'close'),
-      ]);
-      expect(calls, isEmpty);
-    });
-
-    test(
-      'among equally urgent objects the one blocking the way comes first',
-      () {
-        // The car at the side scores higher on class weight and size.
-        final calls = cane([
-          _track(1, 'car', 0, 100, 200, 400, dist: 'close'),
-          _track(2, 'person', 290, 200, 350, 320, dist: 'close'),
-        ]);
-        expect(calls.single.trackId, 2);
-      },
-    );
   });
 
   group('H-14 side of a critical STOP', () {
@@ -234,12 +122,11 @@ void main() {
     });
 
     Future<FeedbackCommand> streetStop(double x1, double x2) async {
-      manager.processFrame(
+      manager.processObjectFrame(
         tracks: [_track(1, 'person', x1, 100, x2, 460, dist: 'very close')],
         imgW: _w,
         imgH: _h,
         now: _now,
-        mode: AppMode.street,
         isCalibrated: true,
         frameCount: 1,
       );
@@ -249,20 +136,20 @@ void main() {
 
     test('an obstacle wholly on the left says STOP on the left', () async {
       final command = await streetStop(10, 180);
-      expect(command.speechKey, 'generic_obstacle_stop_left');
+      expect(command.speechKey, 'object_stop_left:alert_what_person');
       expect(command.pan, lessThan(0));
     });
 
     test('an obstacle wholly on the right says STOP on the right', () async {
       final command = await streetStop(460, 630);
-      expect(command.speechKey, 'generic_obstacle_stop_right');
+      expect(command.speechKey, 'object_stop_right:alert_what_person');
       expect(command.pan, greaterThan(0));
     });
 
     test('an obstacle reaching the middle third is ahead', () async {
       // Centre at 0.29 of the width, right edge inside the middle third.
       final command = await streetStop(100, 270);
-      expect(command.speechKey, 'generic_obstacle_stop');
+      expect(command.speechKey, 'object_stop_ahead:alert_what_person');
     });
 
     test(

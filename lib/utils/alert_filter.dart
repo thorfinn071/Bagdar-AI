@@ -34,6 +34,14 @@ class AlertCandidate {
   /// in which case a spoken STOP names no direction.
   final HazardSide? side;
 
+  /// Detector class to name aloud ("person", "car"). Set only when the
+  /// detection is confident enough to be named; otherwise the alert says
+  /// "obstacle".
+  final String? label;
+
+  /// The hazard is moving toward the user, so the phrase says "approaching".
+  final bool approaching;
+
   const AlertCandidate({
     required this.text,
     required this.priority,
@@ -44,6 +52,8 @@ class AlertCandidate {
     this.isGroupAlert = false,
     this.distanceM,
     this.side,
+    this.label,
+    this.approaching = false,
   });
 }
 
@@ -100,6 +110,7 @@ class AlertFilter {
                 category: AlertCategory.obstacleFar,
                 urgency: 0.6,
                 isGroupAlert: true,
+                label: entry.key,
               ),
             );
           }
@@ -304,6 +315,7 @@ class AlertFilter {
                 category: AlertCategory.obstacleFar,
                 urgency: 0.6,
                 isGroupAlert: true,
+                label: entry.key,
               ),
             );
           }

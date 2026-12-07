@@ -8,9 +8,7 @@ import '../core/simulation_build.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import '../core/core_health_coordinator.dart';
 import '../models/a11y_prefs.dart';
-import '../models/app_mode.dart';
 import '../models/speech_job.dart';
-import '../services/feature_usage_tracker.dart';
 import '../services/field_logger.dart';
 import '../services/settings_service.dart';
 import '../services/tts_service.dart';
@@ -50,6 +48,7 @@ import '../camera/object_finder_session.dart';
 import '../safety/runtime/spatial_safety_runtime.dart';
 import '../safety/runtime/confidence_authority_spatial_runtime.dart';
 import '../safety/runtime/safety_feedback_runtime.dart';
+import '../safety/alerts/alert_cues.dart';
 import '../safety/alerts/bagdar_feedback_output.dart';
 import '../safety/alerts/feedback_command.dart';
 import '../safety/alerts/feedback_dispatcher.dart';
@@ -133,7 +132,6 @@ class CameraViewModel extends ChangeNotifier {
 
   SonarService get sonar => SonarService.instance;
 
-  AppMode mode = AppMode.street;
   String statusLine = 'Запуск Bagdar...';
   bool isCameraReady = false;
   bool showDebugHud = false;
@@ -233,10 +231,8 @@ class CameraViewModel extends ChangeNotifier {
     if (transition == IndoorTransition.none) return;
     throttler.setIndoorMode(isIndoor);
     if (transition == IndoorTransition.enteredIndoor) {
-      earcon.play(Earcon.indoorEntered);
       tts.say(S.alert('indoor_mode_entered'), SpeechPriority.info, pan: 0.0);
     } else {
-      earcon.play(Earcon.indoorExited);
       tts.say(S.alert('indoor_mode_exited'), SpeechPriority.info, pan: 0.0);
     }
     notifyListeners();
@@ -289,38 +285,13 @@ class CameraViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setMode(AppMode newMode) {
-    final oldMode = mode;
-    mode = newMode;
-    unawaited(safetyFeedback.resetSession(now: DateTime.now()));
-    alertMgr.reset();
-    FeatureUsageTracker.instance.increment(FeatureUsageKeys.mode(newMode.name));
-    FieldLogger.instance.logModeSwitch(newMode.name, from: oldMode.name);
-    if (Settings.instance.modeAnnounce) {
-      tts.say(
-        '${S.get('mode_changed')} ${mode.label}',
-        SpeechPriority.warning,
-        pan: 0.0,
-      );
-    }
-    notifyListeners();
-  }
-
-  void cycleMode(int delta) {
-    const modes = AppMode.values;
-    int index = (modes.indexOf(mode) + delta) % modes.length;
-    if (index < 0) index = modes.length - 1;
-    setMode(modes[index]);
-    HapticService.vibrate([0, 100]);
-  }
-
   void togglePitchBlack() {
     isPitchBlack = !isPitchBlack;
     unawaited(Settings.instance.setPitchBlackUi(isPitchBlack));
     final msg = isPitchBlack ? S.get('curtain_on') : S.get('curtain_off');
 
     tts.say(msg, SpeechPriority.info, pan: 0.0);
-    HapticService.vibrate([0, 150]);
+    HapticService.playCue(AlertCue.done);
     notifyListeners();
   }
 
@@ -330,10 +301,10 @@ class CameraViewModel extends ChangeNotifier {
     final msg = guideDogMode
         ? S.alert('guide_dog_on')
         : S.alert('guide_dog_off');
-    earcon.play(Earcon.success);
+    earcon.playCue(AlertCue.done);
 
     tts.say(msg, SpeechPriority.info, pan: 0.0);
-    HapticService.vibrate([0, 150]);
+    HapticService.playCue(AlertCue.done);
     notifyListeners();
   }
 
@@ -357,7 +328,6 @@ class CameraViewModel extends ChangeNotifier {
   Future<void> initSimulation({
     required Stream<AccelerometerEvent> accelerometer,
     required Stream<GyroscopeEvent> gyroscope,
-    AppMode? initialMode,
   }) async {
     requireSimulationBuild();
     await Future.wait([
@@ -371,11 +341,10 @@ class CameraViewModel extends ChangeNotifier {
     alertMgr.attachSafetyFeedback(safetyFeedback);
     tracker.ttsService = tts;
     fallDetector.onMotionStateChanged = throttler.setMotionState;
-    if (initialMode != null) mode = initialMode;
     notifyListeners();
   }
 
-  Future<void> init({AppMode? initialMode}) async {
+  Future<void> init() async {
     const policy = CoreFeaturePolicy.current;
     debugBootServiceNames = CoreBootServices.namesFor(policy);
     final List<Future<void>> services = [
@@ -404,10 +373,10 @@ class CameraViewModel extends ChangeNotifier {
         alertMgr.handleExternalHazard(event);
       };
       trailReplay.onArrived = (trail) {
-        earcon.play(Earcon.success);
+        earcon.play(Earcon.done);
       };
       trailReplay.onLost = () {
-        earcon.play(Earcon.fail);
+        earcon.play(Earcon.problem);
       };
     }
 
@@ -466,7 +435,7 @@ class CameraViewModel extends ChangeNotifier {
         SpeechPriority.warning,
         pan: 0.0,
       );
-      earcon.play(Earcon.success);
+      earcon.play(Earcon.done);
     };
     waypoints.startProximityMonitor(intervalSec: 30);
 
@@ -490,8 +459,8 @@ class CameraViewModel extends ChangeNotifier {
 
     orientation.onRollChanged = (excessive) {
       if (!excessive) return;
-      earcon.play(Earcon.fail);
-      HapticService.vibrate([0, 100, 80, 100]);
+      earcon.playCue(AlertCue.problem);
+      HapticService.playCue(AlertCue.problem);
       Future.delayed(const Duration(seconds: 3), () {
         if (!orientation.isRollExcessive) return;
         final t = DateTime.now();
@@ -575,8 +544,6 @@ class CameraViewModel extends ChangeNotifier {
       }
       notifyListeners();
     };
-
-    if (initialMode != null) mode = initialMode;
 
     if (Settings.instance.isReady) {
       guideDogMode = Settings.instance.guideDogMode;

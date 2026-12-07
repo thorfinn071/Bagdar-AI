@@ -61,7 +61,6 @@ class SettingsService {
   static const _kNcnnBackoffLevel = 'ncnn_backoff_level';
   static const _kNcnnBackoffUntilMs = 'ncnn_backoff_until_ms';
   static const _kBatteryAnnounce = 'pref_battery_announce';
-  static const _kModeAnnounce = 'pref_mode_announce';
   static const _kAudioTourSeen = 'audio_tour_seen';
   static const _kSceneNarrationEnabled = 'scene_narration_enabled';
   static const _kPaymentSmsEnabled = 'payment_sms_enabled';
@@ -305,10 +304,6 @@ class SettingsService {
   bool get batteryAnnounce => _prefs?.getBool(_kBatteryAnnounce) ?? true;
   Future<void> setBatteryAnnounce(bool v) async =>
       _prefs!.setBool(_kBatteryAnnounce, v);
-
-  bool get modeAnnounce => _prefs?.getBool(_kModeAnnounce) ?? true;
-  Future<void> setModeAnnounce(bool v) async =>
-      _prefs!.setBool(_kModeAnnounce, v);
 
   bool get audioTourSeen => _prefs?.getBool(_kAudioTourSeen) ?? false;
   Future<void> setAudioTourSeen(bool v) async =>

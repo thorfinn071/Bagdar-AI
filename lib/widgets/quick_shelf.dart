@@ -5,9 +5,7 @@ import '../theme/bagdar_theme.dart';
 import '../theme/bagdar_tokens.dart';
 import 'a11y/bottom_shelf_tab.dart';
 
-/// Active task on the camera-as-home surface. Distinct from
-/// [AppMode] (street / cane / scan) — mode is *behavioural*,
-/// task is the user-selected action (read text, navigate, etc.).
+/// Active task on the camera screen.
 enum ShelfTask { camera, read, navigate }
 
 /// 3-tab bottom shelf shown at the foot of the camera screen for
@@ -15,7 +13,7 @@ enum ShelfTask { camera, read, navigate }
 /// pitch-black UI is active so blind users see a fully empty screen.
 ///
 /// The shelf is **not** bottom-navigation: there is only one screen
-/// and the tabs invoke modes/actions on that screen. Tabs are
+/// and the tabs invoke actions on that screen. Tabs are
 /// labelled with verbs ("Read", "Navigate") to make this clear.
 ///
 /// Composition:
