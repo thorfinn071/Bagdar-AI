@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/speech_job.dart';
 import '../../models/strings.dart';
+import '../../safety/alerts/alert_cues.dart';
 import '../../services/haptic_service.dart';
 import '../../services/tts_service.dart';
 import '../../theme/bagdar_theme.dart';
@@ -60,11 +61,13 @@ class StepperField extends StatelessWidget {
   void _adjust(double delta) {
     final next = (value + delta).clamp(min, max);
     final snapped = _snap(next);
+    // Cue vocabulary: DONE when the value changed, PROBLEM when it could not
+    // (already at the limit).
     if (snapped == value) {
-      HapticService.vibrate(const [0, 8, 30, 8]);
+      HapticService.playCue(AlertCue.problem);
       return;
     }
-    HapticService.vibrate(const [0, 12]);
+    HapticService.playCue(AlertCue.done);
     onChanged(snapped);
     final formatted = formatValue(snapped);
     (tts ?? TtsService.instance).say(

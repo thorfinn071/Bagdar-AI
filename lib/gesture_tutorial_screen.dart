@@ -88,7 +88,7 @@ class _GestureTutorialScreenState extends State<GestureTutorialScreen> {
       await _tts.setLanguage(AppStrings.ttsLang);
       if (!_canInteract) return;
       await _speakIntro();
-      await _speakPrompt(initial: true);
+      await _speakPrompt();
     });
     _initVoice();
   }
@@ -114,25 +114,24 @@ class _GestureTutorialScreenState extends State<GestureTutorialScreen> {
   Future<void> _speakIntro() async {
     if (!_canInteract) return;
     if (mounted && MediaQuery.of(context).accessibleNavigation) return;
-    _tts.say(S.get('tut_intro'), SpeechPriority.warning, pan: 0.0);
+    _tts.say(S.say('tut_intro'), SpeechPriority.warning, pan: 0.0);
     await _tts.awaitCurrentSpeech();
     await Future<void>.delayed(const Duration(milliseconds: 300));
   }
 
-  Future<void> _speakPrompt({bool initial = false}) async {
+  // No vibration here: the DONE cue of the step just finished already marks
+  // the change, and a second, different buzz would mean nothing.
+  Future<void> _speakPrompt() async {
     if (!_canInteract) return;
     if (_step == _TutStep.done) {
       if (mounted && !MediaQuery.of(context).accessibleNavigation) {
-        _tts.say(S.get('tut_finished'), SpeechPriority.warning, pan: 0.0);
+        _tts.say(S.say('tut_finished'), SpeechPriority.warning, pan: 0.0);
       }
       return;
     }
     _lastPromptAt = DateTime.now();
     if (mounted && !MediaQuery.of(context).accessibleNavigation) {
-      _tts.say(S.get(_stepKey), SpeechPriority.warning, pan: 0.0);
-    }
-    if (!initial) {
-      HapticService.vibrate(const [0, 40]);
+      _tts.say(S.say(_stepKey), SpeechPriority.warning, pan: 0.0);
     }
     _scheduleVoiceListen();
   }
@@ -171,7 +170,7 @@ class _GestureTutorialScreenState extends State<GestureTutorialScreen> {
   void _speakDetailedHelp() {
     if (!_canInteract) return;
     final detailKey = 'tut_detail_${_step.name}';
-    _tts.say(S.get(detailKey), SpeechPriority.warning, pan: 0.0);
+    _tts.say(S.say(detailKey), SpeechPriority.warning, pan: 0.0);
   }
 
   Future<void> _advance() async {
@@ -181,7 +180,7 @@ class _GestureTutorialScreenState extends State<GestureTutorialScreen> {
     _voiceListenTimer?.cancel();
     unawaited(_voice.stopListening());
     _earcon.play(Earcon.done);
-    _tts.say(S.get(_doneKey), SpeechPriority.warning, pan: 0.0);
+    _tts.say(S.say(_doneKey), SpeechPriority.warning, pan: 0.0);
     HapticService.playCue(AlertCue.done);
 
     final next = _TutStep.values[_step.index + 1];
@@ -214,7 +213,7 @@ class _GestureTutorialScreenState extends State<GestureTutorialScreen> {
     unawaited(_voice.stopListening());
     await Settings.instance.setTutorialSeen(true);
     if (!_canInteract) return;
-    _tts.say(S.get('tut_finished'), SpeechPriority.warning, pan: 0.0);
+    _tts.say(S.say('tut_finished'), SpeechPriority.warning, pan: 0.0);
     if (!mounted) return;
     if (widget.onFinished != null) {
       widget.onFinished!.call();
@@ -327,7 +326,7 @@ class _GestureTutorialScreenState extends State<GestureTutorialScreen> {
         now.difference(_lastPromptAt!) < const Duration(seconds: 3)) {
       if (_failCount >= 2) {
         _lastPromptAt = now;
-        _tts.say(S.get('tut_fail_hint'), SpeechPriority.warning, pan: 0.0);
+        _tts.say(S.say('tut_fail_hint'), SpeechPriority.warning, pan: 0.0);
         _failCount = 0;
       }
       return;

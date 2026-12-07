@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'a11y_prefs.dart';
 
 enum AppLanguage { ru, kk, en }
@@ -34,6 +36,20 @@ class AppStrings {
   static String alert(String key) =>
       _ui[alertLanguage]?[key] ?? _ui[AppLanguage.ru]?[key] ?? key;
 
+  /// Text Bagdar speaks aloud. It follows the spoken language, which is
+  /// Russian when the UI is Kazakh but no Kazakh voice is installed, so the
+  /// Russian voice never has to read Kazakh words.
+  static String say(String key) => alert(key);
+
+  /// [key] in [lang], falling back to Russian like [get].
+  static String inLanguage(AppLanguage lang, String key) =>
+      _ui[lang]?[key] ?? _ui[AppLanguage.ru]?[key] ?? key;
+
+  /// Whether [lang] has its own text for [key] (no Russian fallback).
+  @visibleForTesting
+  static bool hasKey(AppLanguage lang, String key) =>
+      _ui[lang]?.containsKey(key) ?? false;
+
   static String label(String yoloClass) =>
       _labels[current]?[yoloClass] ??
       _labels[AppLanguage.ru]?[yoloClass] ??
@@ -69,7 +85,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'nothing_here': 'Ничего нет',
     'left': 'слева',
     'right': 'справа',
-    'forward_loc': 'впереди',
     'closest': 'Ближайший объект в',
     'meters': 'метрах',
     'approx_meters': 'м',
@@ -85,7 +100,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'hazard_glass_door': 'Возможно стеклянная дверь впереди. Будьте осторожны.',
     'hazard_slippery': 'Осторожно, возможно скользко.',
     'hazard_warning': 'Возможное препятствие —',
-    'phone_tilted_sideways': 'Телефон наклонён.',
+    'phone_tilted_sideways': 'Держите телефон вертикально. Он наклонён вбок.',
 
     'deviate': 'Отклонитесь',
     'passage': 'Проход',
@@ -102,7 +117,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'status_no_obstacle': 'Анализ активен',
     'status_analysis_active': 'Анализ активен',
     'spatial_analysis_limited':
-        'Не могу надёжно оценить обстановку. Пользуйтесь тростью.',
+        'Пользуйтесь тростью. Не могу надёжно оценить обстановку.',
     'spatial_stop_sensing_unavailable': 'Стоп. Не могу оценить обстановку.',
     'core_health_sound_unavailable':
         'Звук недоступен. Предупреждения вибрацией остаются.',
@@ -252,9 +267,9 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'system_ready': 'Система готова',
     'core_feature_unavailable': 'Эта функция недоступна в текущей сборке.',
     'init_failed':
-        'Не удалось запустить систему. Остановитесь. Перезапустите приложение.',
+        'Остановитесь. Bagdar не запустился. Перезапустите приложение.',
     'camera_init_failed_critical':
-        'Ошибка камеры. Распознавание недоступно. Перезапустите приложение.',
+        'Перезапустите приложение. Камера не работает, Bagdar ничего не видит.',
 
     'calib_aim': 'Наведите камеру на человека для калибровки.',
     'calib_saved': 'Калибровка сохранена.',
@@ -368,7 +383,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'qr_import_aim_hint': 'Направьте камеру на QR-код.',
     'qr_import_torch': 'Вспышка',
     'qr_import_found': 'QR найден',
-    'qr_import_version': 'версия',
     'qr_import_lang': 'язык',
     'qr_import_speech_rate': 'скорость речи',
     'qr_import_tts_volume': 'громкость речи',
@@ -402,8 +416,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'obj_remember_failed': 'Не вижу объекта. Попробуйте ещё раз.',
     'obj_remember_capacity': 'Память заполнена. Сначала забудьте что-нибудь.',
     'obj_find_started': 'Ищу {name}.',
-    'obj_find_position': '{name}, {dist} метра, {dir}.',
-    'obj_find_position_no_dist': '{name}, {dir}.',
     'obj_find_lost': '{name} не вижу.',
     'obj_find_found': '{name} перед вами.',
     'obj_find_stopped': 'Поиск остановлен.',
@@ -421,7 +433,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'battery_low_depth_off':
         'Низкий заряд. Обнаружение глубины работает в экономном режиме. Будьте особенно внимательны.',
     'battery_low_critical':
-        'Критический заряд. Работаю в минимальном режиме. Будьте особенно внимательны.',
+        'Пользуйтесь тростью. Заряд критический, Bagdar работает в самом экономном режиме.',
     'battery_moderate': 'Заряд средний — экономлю энергию.',
     'battery_normal': 'Заряд в норме.',
     'thermal_warning_warm':
@@ -433,13 +445,11 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'thermal_ground_hazard_reduced':
         'Высокая температура. Обнаружение ям и ступеней временно снижено.',
     'thermal_warm_move_to_shade':
-        'Устройство нагревается. Зайдите в тень, если возможно. '
-        'При высокой температуре точность обнаружения снижается.',
-    'running_detected': 'Вы бежите. Пожалуйста, замедлитесь для безопасности.',
-    'battery_50_remaining': 'Заряд 50%. Работы осталось примерно на два часа.',
-    'battery_30_warning': 'Заряд 30%. Рекомендуем сократить прогулку.',
-    'battery_15_critical':
-        'Заряд 15%. Обнаружение ям снижено. Используйте трость или запросите помощь.',
+        'Если можете, зайдите в тень. Телефон нагрелся, поэтому Bagdar сканирует реже.',
+    'running_detected': 'Замедлитесь. Вы бежите.',
+    'battery_50_remaining': 'Заряд 50 процентов.',
+    'battery_30_warning': 'Заряд 30 процентов. Скоро зарядите телефон.',
+    'battery_15_critical': 'Заряд 15 процентов. Зарядите телефон сейчас.',
     'low_light_warning':
         'Слабое освещение. Точность обнаружения снижена. Будьте особенно осторожны.',
     'pitch_black_ui': 'Чёрный экран',
@@ -459,10 +469,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'yolo_unavailable':
         'Распознавание объектов недоступно. Обнаружение опасностей отключено.',
     'yolo_detector_not_responding': 'Детектор объектов не отвечает.',
-    'test_alert_warning': 'Тест: внимание слева',
-    'test_alert_critical': 'Тест: критично по центру',
     'lifecycle_background':
-        'Приложение свёрнуто. Верните его на экран, иначе сканирование не работает',
+        'Верните Bagdar на экран. Пока приложение свёрнуто, сканирование не работает.',
     'lifecycle_resumed': 'Приложение восстановлено.',
 
     'night_mode_on': 'Ночной режим включён.',
@@ -476,11 +484,11 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'weather_restored': 'Видимость восстановлена.',
     'indoor_mode_entered': 'Режим помещения.',
     'indoor_mode_exited': 'Режим улицы.',
-    'camera_partial_blocked': 'Камера частично перекрыта. Проверьте объектив.',
+    'camera_partial_blocked': 'Проверьте объектив. Камера частично перекрыта.',
     'group_ahead': 'Впереди группа: ',
     'camera_reinit': 'Камера перезапускается. Подождите.',
-    'camera_droplet': 'Возможно, капля на объективе. Протрите.',
-    'camera_smear': 'Объектив загрязнён. Протрите.',
+    'camera_droplet': 'Протрите объектив. Возможно, на нём капля.',
+    'camera_smear': 'Протрите объектив. Он загрязнён.',
 
     'waypoint_saved': 'Место сохранено',
     'waypoint_near': 'Вы рядом с',
@@ -513,8 +521,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'sos_error': 'Не удалось отправить SOS.',
     'sos_fall_detected': 'Обнаружено падение. Начат отсчёт SOS.',
     'sos_fall_classb_detected': 'Вы в порядке? Начат отсчёт SOS.',
-    'sos_fall_countdown': 'SOS через',
-    'sos_fall_seconds': 'секунд.',
+    'sos_fall_countdown': 'SOS через {count}.',
     'sos_fall_cancelled': 'Отправка SOS отменена.',
     'sos_fall_sent': 'SOS отправлен после падения.',
     'sos_user_fallen_again': 'Внимание: пользователь упал снова.',
@@ -523,7 +530,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'sos_fall_voice_confirm_prompt': 'Подтвердите: скажите "я в порядке".',
     'sos_fall_voice_cancel_rejected':
         'Отмена не подтверждена. Продолжаю отсчёт.',
-    'sos_fall_are_you_ok': 'Вы в порядке? Нажмите для подтверждения.',
+    'sos_fall_are_you_ok':
+        'Вы в порядке? Для отмены нажмите «Отменить SOS» и подтвердите.',
     'sos_cancel_confirm': 'Подтвердите отмену за три секунды.',
     'sos_action': 'SOS — нужна помощь',
     'sos_manual_title': 'Отправить SOS?',
@@ -566,14 +574,13 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Внимание, изображение с камеры не меняется. Перезапустите приложение.',
     'camera_stalled': 'Камера замолчала. Остановитесь, проверьте приложение.',
     'camera_resumed': 'Камера снова работает.',
-    'shake_warning':
-        'Сильно трясет камеру. Замедлитесь или держите телефон ровнее.',
+    'shake_warning': 'Держите телефон ровнее. Камеру сильно трясёт.',
     'nav_maybe_off_route': 'Возможно, вы отклоняетесь от маршрута.',
     'pitch_too_high': 'Наклоните телефон ниже для сканирования земли.',
     'pitch_too_low': 'Поднимите телефон чуть выше.',
     'pitch_misaligned_blind': 'Поднимите телефон — я не вижу дорогу.',
     'misalign_no_detections':
-        'Давно нет распознавания объектов. Поднимите телефон вертикально.',
+        'Держите телефон вертикально. Давно ничего не распознано.',
     'phone_abandoned': 'Bagdar лежит — проверьте телефон.',
     'winter_visibility_heartbeat': 'Плохая видимость — аккуратно.',
     'curtain_on': 'Экранная шторка включена. Экран скрыт.',
@@ -789,7 +796,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'vc_speed_down': 'Речь замедлена.',
     'vc_volume_up': 'Громкость увеличена.',
     'vc_volume_down': 'Громкость уменьшена.',
-    'vc_battery_status': 'Заряд {battery} процентов.',
+    'vc_battery_status': 'Заряд {count}.',
 
     'audio_tour':
         'Вы на главном экране. '
@@ -839,17 +846,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'hazard_overhead_minimal': 'Препятствие. Стоп.',
     'camera_blocked_minimal': 'Камера закрыта.',
 
-    'scene_see_count': 'Вижу {count} объектов.',
-    'scene_see_one': 'Вижу один объект.',
     'scene_see_none': 'Ничего не распознано.',
-    'scene_object_entry': '{label} {direction}',
-    'scene_object_dist': ', примерно {dist}',
-    'scene_object_approaching': ', приближается',
-    'scene_hazard_intro': 'На земле:',
-    'scene_traffic_light': 'Светофор {color}.',
-    'scene_color_red': 'красный',
-    'scene_color_yellow': 'жёлтый',
-    'scene_color_green': 'зелёный',
     'scene_ocr_read': 'Надпись: {text}.',
     'scene_left_only': 'Слева:',
     'scene_right_only': 'Справа:',
@@ -894,7 +891,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'shelf_read_started': 'Читаю что вижу. Держите телефон ровно.',
     'shelf_navigate_started': 'Куда вести? Скажите название места.',
     'ocr_aim_hint': 'Поднесите текст ближе и держите камеру ровно.',
-    'ocr_timeout': 'Не нашёл текст за восемь секунд. Попробуйте ещё раз.',
+    'ocr_timeout': 'Текст не найден. Попробуйте ещё раз.',
     'ocr_lines_count': 'Нашёл {n} строк. Читаю.',
     'processing_heartbeat': 'Анализирую... подождите.',
     'pitch_black_heartbeat': '',
@@ -1037,7 +1034,37 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'sos_setup_prompt_tts':
         'Пожалуйста, укажите телефон близкого человека для экстренной помощи SOS.',
     'camera_perm_recovery_tts':
-        'Доступ к камере заблокирован. Пожалуйста, разрешите доступ в настройках телефона. Дважды коснитесь для настроек, один раз для повтора.',
+        'Разрешите доступ к камере. Без неё Bagdar ничего не видит. На экране есть кнопки «Повторить запрос камеры» и «Системные настройки камеры».',
+    'battery_low_depth_degraded':
+        'Пользуйтесь тростью. Заряд низкий, поэтому Bagdar реже проверяет дорогу под ногами.',
+    'test_alert_prefix': 'Тест.',
+    'status_initializing': 'Запуск…',
+    'status_camera_starting': 'Запуск камеры…',
+    'status_start_failed': 'Не удалось запустить. Перезапустите приложение.',
+    'status_camera_error': 'Ошибка камеры.',
+    'language_name_ru': 'русский',
+    'language_name_kk': 'казахский',
+    'language_name_en': 'английский',
+    'inspection_short_notChecked': 'Результатов камеры пока нет.',
+    'inspection_short_unavailable': 'Результаты камеры недоступны.',
+    'inspection_short_stale': 'Данные камеры устарели.',
+    'inspection_short_adjustPhone': 'Поправьте положение телефона.',
+    'inspection_short_noObstacleReported':
+        'Препятствий не отмечено. Продолжайте пользоваться тростью.',
+    'inspection_short_possibleObstacle':
+        'Возможно препятствие в кадре. Расстояние неизвестно.',
+    'inspection_short_limited': 'Часть служб работает с ограничениями.',
+    'scene_hazard_step_down': 'ступенька вниз',
+    'scene_hazard_step_up': 'ступенька вверх',
+    'scene_hazard_pothole': 'яма',
+    'scene_hazard_curb': 'бордюр',
+    'scene_hazard_low_curb': 'низкая ступенька',
+    'scene_hazard_stairs_down': 'лестница вниз',
+    'scene_hazard_overhead': 'препятствие на уровне груди',
+    'scene_hazard_glass_door': 'возможно, стеклянная дверь',
+    'scene_hazard_slippery': 'возможно, скользкий участок',
+    'scene_hazard_unknown': 'препятствие',
+    'scene_hazard_near_feet': 'Что-то у ваших ног.',
   },
 
   AppLanguage.kk: {
@@ -1055,7 +1082,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'nothing_here': 'Ештеңе жоқ',
     'left': 'солда',
     'right': 'оңда',
-    'forward_loc': 'алда',
     'closest': 'Жақын нысан',
     'meters': 'метрде',
     'approx_meters': 'м',
@@ -1071,7 +1097,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'hazard_glass_door': 'Алда шыны есік болуы мүмкін. Сақ болыңыз.',
     'hazard_slippery': 'Абайлаңыз, тайғанақ болуы мүмкін.',
     'hazard_warning': 'Мүмкін кедергі —',
-    'phone_tilted_sideways': 'Телефон еңкейген.',
+    'phone_tilted_sideways': 'Телефонды тіктеп ұстаңыз. Ол бүйірге еңкейген.',
 
     'deviate': 'Ауытқыңыз',
     'passage': 'Өту',
@@ -1088,7 +1114,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'status_no_obstacle': 'Талдау белсенді',
     'status_analysis_active': 'Талдау белсенді',
     'spatial_analysis_limited':
-        'Айналаны дұрыс бағалай алмаймын. Таяғыңызды қолданыңыз.',
+        'Таяғыңызды қолданыңыз. Айналаны дұрыс бағалай алмаймын.',
     'spatial_stop_sensing_unavailable': 'Тоқтаңыз. Айналаны бағалай алмаймын.',
     'core_health_sound_unavailable':
         'Дыбыс қолжетімсіз. Діріл ескертулері жұмыс істейді.',
@@ -1238,9 +1264,9 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'system_ready': 'Жүйе дайын',
     'core_feature_unavailable': 'Бұл функция осы құрастырмада қолжетімсіз.',
     'init_failed':
-        'Жүйені іске қосу сәтсіз. Тоқтаңыз. Қосымшаны қайта іске қосыңыз.',
+        'Тоқтаңыз. Bagdar іске қосылмады. Қосымшаны қайта іске қосыңыз.',
     'camera_init_failed_critical':
-        'Камера қатесі. Тану қолжетімсіз. Қосымшаны қайта іске қосыңыз.',
+        'Қосымшаны қайта іске қосыңыз. Камера істемей тұр, Bagdar ештеңе көрмейді.',
 
     'calib_aim': 'Калибрлеу үшін камераны адамға бағыттаңыз.',
     'calib_saved': 'Калибрлеу сақталды.',
@@ -1355,7 +1381,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'qr_import_aim_hint': 'Камераны QR-кодқа бағыттаңыз.',
     'qr_import_torch': 'Жарық',
     'qr_import_found': 'QR табылды',
-    'qr_import_version': 'нұсқа',
     'qr_import_lang': 'тіл',
     'qr_import_speech_rate': 'сөйлеу жылдамдығы',
     'qr_import_tts_volume': 'сөйлеу дауысы',
@@ -1388,8 +1413,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'obj_remember_failed': 'Затты көрмеймін. Қайталап көріңіз.',
     'obj_remember_capacity': 'Жад толды. Алдымен бірдеңе ұмытыңыз.',
     'obj_find_started': '{name} іздеп жатырмын.',
-    'obj_find_position': '{name}, {dist} метр, {dir}.',
-    'obj_find_position_no_dist': '{name}, {dir}.',
     'obj_find_lost': '{name} көрінбейді.',
     'obj_find_found': '{name} алдыңызда.',
     'obj_find_stopped': 'Іздеу тоқтатылды.',
@@ -1408,7 +1431,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'battery_low_depth_off':
         'Заряд төмен. Тереңдік анықтау үнемдеу режимінде жұмыс істейді. Әсіресе мұқият болыңыз.',
     'battery_low_critical':
-        'Заряд өте төмен. Ең төменгі режимде жұмыс істеймін. Әсіресе мұқият болыңыз.',
+        'Таяғыңызды қолданыңыз. Заряд өте төмен, Bagdar ең үнемді режимде жұмыс істейді.',
     'battery_moderate': 'Заряд орташа — энергияны үнемдеймін.',
     'battery_normal': 'Заряд қалыпты.',
     'thermal_warning_warm':
@@ -1420,14 +1443,11 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'thermal_ground_hazard_reduced':
         'Жоғары температура. Шұңқырлар мен баспалдақтарды анықтау уақытша төмендетілді.',
     'thermal_warm_move_to_shade':
-        'Құрылғы қызып барады. Мүмкіндік болса, көлеңкеге өтіңіз. '
-        'Жоғары температурада анықтау дәлдігі төмендейді.',
-    'running_detected':
-        'Сіз жүгіріп жатырсыз. Қауіпсіздік үшін баяуырақ жүріңіз.',
-    'battery_50_remaining': 'Заряд 50%. Жұмыс уақыты шамамен екі сағат.',
-    'battery_30_warning': 'Заряд 30%. Серуенді қысқартуды ұсынамыз.',
-    'battery_15_critical':
-        'Заряд 15%. Шұңқырларды анықтау төмендетілді. Таяқ пайдаланыңыз немесе көмек сұраңыз.',
+        'Мүмкін болса, көлеңкеге өтіңіз. Телефон қызып кетті, сондықтан Bagdar сирек сканерлейді.',
+    'running_detected': 'Баяулаңыз. Сіз жүгіріп жатырсыз.',
+    'battery_50_remaining': 'Заряд 50 пайыз.',
+    'battery_30_warning': 'Заряд 30 пайыз. Телефонды жақын арада зарядтаңыз.',
+    'battery_15_critical': 'Заряд 15 пайыз. Телефонды қазір зарядтаңыз.',
     'low_light_warning':
         'Жарық аз. Анықтау дәлдігі төмендетілді. Аса абайлаңыз.',
     'pitch_black_ui': 'Қара экран',
@@ -1441,10 +1461,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Voice pack for your language is missing. Using English fallback.',
     'fall_detector_degraded':
         'Құлауды анықтау дәлдігі төмендетілді. Гироскоп қолжетімсіз.',
-    'test_alert_warning': 'Тест: назар аударыңыз, солда',
-    'test_alert_critical': 'Тест: критикалық, алда',
     'lifecycle_background':
-        'Қосымша жиналды. Сканерлеу жұмыс істемейді, экранға қайтарыңыз',
+        'Bagdar-ды экранға қайтарыңыз. Қосымша жиналып тұрғанда сканерлеу жұмыс істемейді.',
     'lifecycle_resumed': 'Қосымша қалпына келтірілді.',
 
     'night_mode_on': 'Түнгі режим қосылды.',
@@ -1458,11 +1476,11 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'weather_restored': 'Көріну қалпына келтірілді.',
     'indoor_mode_entered': 'Бөлме режимі.',
     'indoor_mode_exited': 'Көше режимі.',
-    'camera_partial_blocked': 'Камера ішінара жабық. Линзаны тексеріңіз.',
+    'camera_partial_blocked': 'Линзаны тексеріңіз. Камера ішінара жабық.',
     'group_ahead': 'Алда топ: ',
     'camera_reinit': 'Камера қайта қосылуда. Күтіңіз.',
-    'camera_droplet': 'Линзада тамшы болуы мүмкін. Сүртіңіз.',
-    'camera_smear': 'Линза ластанған. Сүртіңіз.',
+    'camera_droplet': 'Линзаны сүртіңіз. Онда тамшы болуы мүмкін.',
+    'camera_smear': 'Линзаны сүртіңіз. Ол ластанған.',
 
     'waypoint_saved': 'Орын сақталды',
     'waypoint_near': 'Сіз жақынсыз',
@@ -1481,8 +1499,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'sos_error': 'SOS жіберу мүмкін болмады.',
     'sos_fall_detected': 'Құлау анықталды. SOS кері санағы басталды.',
     'sos_fall_classb_detected': 'Сіз жақсысыз ба? SOS кері санағы басталды.',
-    'sos_fall_countdown': 'SOS',
-    'sos_fall_seconds': 'секундтан кейін.',
+    'sos_fall_countdown': 'SOS {count}тан кейін.',
     'sos_fall_cancelled': 'SOS жіберу болдырылмады.',
     'sos_fall_sent': 'Құлаудан кейін SOS жіберілді.',
     'sos_user_fallen_again': 'Назар аударыңыз: пайдаланушы қайта құлады.',
@@ -1491,7 +1508,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'sos_fall_voice_confirm_prompt': 'Растаңыз: "мен жақсымын" деп айтыңыз.',
     'sos_fall_voice_cancel_rejected':
         'Болдырмау расталмады. Кері санақ жалғасуда.',
-    'sos_fall_are_you_ok': 'Жайсыз ба? Растау үшін басыңыз.',
+    'sos_fall_are_you_ok':
+        'Жағдайыңыз жақсы ма? Болдырмау үшін «SOS-ты болдырмау» түймесін басып, растаңыз.',
     'sos_cancel_confirm': 'Үш секунд ішінде болдырмауды растаңыз.',
     'sos_action': 'SOS — көмек керек',
     'sos_manual_title': 'SOS жіберілсін бе?',
@@ -1535,14 +1553,13 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Назар аударыңыз, камера кескіні тұрып қалды. Қосымшаны қайта іске қосыңыз.',
     'camera_stalled': 'Камера тоқтады. Тоқтаңыз, қолданбаны тексеріңіз.',
     'camera_resumed': 'Камера қайта жұмыс істеп тұр.',
-    'shake_warning':
-        'Камера қатты дірілдейді. Бәсеңдеңіз немесе телефонды тегіс ұстаңыз.',
+    'shake_warning': 'Телефонды тұрақтырақ ұстаңыз. Камера қатты дірілдейді.',
     'nav_maybe_off_route': 'Маршруттан ауытқып жатқан шығарсыз.',
     'pitch_too_high': 'Жерді сканерлеу үшін телефонды төмен еңкейтіңіз.',
     'pitch_too_low': 'Телефонды сәл жоғары көтеріңіз.',
     'pitch_misaligned_blind': 'Телефонды көтеріңіз — мен жолды көрмеймін.',
     'misalign_no_detections':
-        'Ұзақ уақыт нысандар танылмай жатыр. Телефонды тіктеп ұстаңыз.',
+        'Телефонды тіктеп ұстаңыз. Ұзақ уақыт ештеңе танылмады.',
     'phone_abandoned': 'Bagdar жатыр — телефонды тексеріңіз.',
     'winter_visibility_heartbeat': 'Көріну нашар — абайлаңыз.',
     'curtain_on': 'Экран пердесі қосулы. Экран жасырын.',
@@ -1773,7 +1790,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'vc_speed_down': 'Сөйлеу баяулатылды.',
     'vc_volume_up': 'Дауыс көтерілді.',
     'vc_volume_down': 'Дауыс азайтылды.',
-    'vc_battery_status': 'Заряд {battery} пайыз.',
+    'vc_battery_status': 'Заряд {count}.',
 
     'audio_tour':
         'Сіз негізгі экрандасыз. '
@@ -1823,17 +1840,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'hazard_overhead_minimal': 'Кедергі. Тоқта.',
     'camera_blocked_minimal': 'Камера жабық.',
 
-    'scene_see_count': '{count} нысан көрінеді.',
-    'scene_see_one': 'Бір нысан көрінеді.',
     'scene_see_none': 'Ештеңе танылмады.',
-    'scene_object_entry': '{label} {direction}',
-    'scene_object_dist': ', шамамен {dist}',
-    'scene_object_approaching': ', жақындап келеді',
-    'scene_hazard_intro': 'Жерде:',
-    'scene_traffic_light': 'Бағдаршам {color}.',
-    'scene_color_red': 'қызыл',
-    'scene_color_yellow': 'сары',
-    'scene_color_green': 'жасыл',
     'scene_ocr_read': 'Жазу: {text}.',
     'scene_left_only': 'Солда:',
     'scene_right_only': 'Оңда:',
@@ -1878,7 +1885,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'shelf_read_started': 'Көрген нәрсемді оқимын. Телефонды тігінен ұстаңыз.',
     'shelf_navigate_started': 'Қайда барамыз? Орынның атын айтыңыз.',
     'ocr_aim_hint': 'Мәтінді жақынырақ ұстап, камераны тігінен ұстаңыз.',
-    'ocr_timeout': 'Сегіз секундта мәтін табылмады. Қайталап көріңіз.',
+    'ocr_timeout': 'Мәтін табылмады. Қайталап көріңіз.',
     'ocr_lines_count': '{n} жол табылды. Оқимын.',
     'processing_heartbeat': 'Талдап жатырмын... күтіңіз.',
     'pitch_black_heartbeat': '',
@@ -2026,9 +2033,41 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'sos_setup_prompt_tts':
         'Шұғыл SOS көмегі үшін жақын адамыңыздың телефон нөмірін көрсетіңіз.',
     'camera_perm_recovery_tts':
-        'Камераға рұқсат блокталған. Телефон баптауларында рұқсат беріңіз. Баптаулар үшін қос түртіңіз, қайталау үшін бір рет түртіңіз.',
+        'Камераға рұқсат беріңіз. Онсыз Bagdar ештеңе көрмейді. Экранда «Камера рұқсатын қайта сұрау» және «Камераның жүйе баптаулары» батырмалары бар.',
     'yolo_unavailable': 'Нысан тануы қолжетімсіз. Қауіп анықтау өшірілді.',
     'yolo_detector_not_responding': 'Нысан детекторы жауап бермейді.',
+    'battery_low_depth_degraded':
+        'Таяғыңызды қолданыңыз. Заряд төмен, сондықтан Bagdar жолды сирек тексереді.',
+    'fall_detector_unavailable':
+        'Құлау датчигі қолжетімсіз. Автоматты SOS өшірілді.',
+    'test_alert_prefix': 'Тест.',
+    'status_initializing': 'Іске қосылуда…',
+    'status_camera_starting': 'Камера іске қосылуда…',
+    'status_start_failed': 'Іске қосу сәтсіз. Қосымшаны қайта іске қосыңыз.',
+    'status_camera_error': 'Камера қатесі.',
+    'language_name_ru': 'орыс тілі',
+    'language_name_kk': 'қазақ тілі',
+    'language_name_en': 'ағылшын тілі',
+    'inspection_short_notChecked': 'Камера нәтижесі әлі жоқ.',
+    'inspection_short_unavailable': 'Камера нәтижесі қолжетімсіз.',
+    'inspection_short_stale': 'Камера деректері ескірді.',
+    'inspection_short_adjustPhone': 'Телефонның қалпын түзетіңіз.',
+    'inspection_short_noObstacleReported':
+        'Кедергі байқалмады. Таяғыңызды қолдана беріңіз.',
+    'inspection_short_possibleObstacle':
+        'Кадрда кедергі болуы мүмкін. Қашықтығы белгісіз.',
+    'inspection_short_limited': 'Кейбір қызметтер шектеулі жұмыс істейді.',
+    'scene_hazard_step_down': 'төмен баспалдақ',
+    'scene_hazard_step_up': 'жоғары баспалдақ',
+    'scene_hazard_pothole': 'шұңқыр',
+    'scene_hazard_curb': 'бордюр',
+    'scene_hazard_low_curb': 'төмен баспалдақ',
+    'scene_hazard_stairs_down': 'төмен түсетін баспалдақтар',
+    'scene_hazard_overhead': 'кеуде деңгейіндегі кедергі',
+    'scene_hazard_glass_door': 'шыны есік болуы мүмкін',
+    'scene_hazard_slippery': 'тайғанақ жер болуы мүмкін',
+    'scene_hazard_unknown': 'кедергі',
+    'scene_hazard_near_feet': 'Аяғыңыздың жанында бір нәрсе бар.',
   },
   AppLanguage.en: {
     'stop': 'Stop',
@@ -2045,7 +2084,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'nothing_here': 'Nothing here',
     'left': 'left',
     'right': 'right',
-    'forward_loc': 'forward',
     'closest': 'Closest object at',
     'meters': 'meters',
     'approx_meters': 'm',
@@ -2061,7 +2099,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'hazard_glass_door': 'Possible glass door ahead. Be careful.',
     'hazard_slippery': 'Careful, might be slippery.',
     'hazard_warning': 'Possible obstacle —',
-    'phone_tilted_sideways': 'Phone tilted.',
+    'phone_tilted_sideways': 'Hold the phone upright. It is tilted sideways.',
 
     'deviate': 'Deviate',
     'passage': 'Passage',
@@ -2078,7 +2116,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'status_no_obstacle': 'Analysis active',
     'status_analysis_active': 'Analysis active',
     'spatial_analysis_limited':
-        'I can’t reliably assess your surroundings. Use your cane.',
+        'Use your cane. I can’t reliably assess your surroundings.',
     'spatial_stop_sensing_unavailable':
         'Stop. I can’t assess your surroundings.',
     'core_health_sound_unavailable':
@@ -2227,9 +2265,9 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'system_ready': 'System ready',
     'core_feature_unavailable': 'This feature is not available in this build.',
     'init_failed':
-        'System start failed. Stop where you are. Please restart the app.',
+        'Stop where you are. Bagdar failed to start. Restart the app.',
     'camera_init_failed_critical':
-        'Camera error. Recognition unavailable. Please restart the app.',
+        'Restart the app. The camera failed and Bagdar cannot see.',
 
     'calib_aim': 'Point the camera at a person for calibration.',
     'calib_saved': 'Calibration saved.',
@@ -2343,7 +2381,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'qr_import_aim_hint': 'Aim the camera at the QR code.',
     'qr_import_torch': 'Torch',
     'qr_import_found': 'QR detected',
-    'qr_import_version': 'version',
     'qr_import_lang': 'language',
     'qr_import_speech_rate': 'speech rate',
     'qr_import_tts_volume': 'speech volume',
@@ -2375,8 +2412,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'obj_remember_failed': "I can't see the object. Try again.",
     'obj_remember_capacity': 'Memory is full. Forget something first.',
     'obj_find_started': 'Searching for {name}.',
-    'obj_find_position': '{name}, {dist} meters, {dir}.',
-    'obj_find_position_no_dist': '{name}, {dir}.',
     'obj_find_lost': "I don't see {name}.",
     'obj_find_found': '{name} in front of you.',
     'obj_find_stopped': 'Search stopped.',
@@ -2393,7 +2428,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'battery_low_depth_off':
         'Battery low. Depth detection in eco mode. Stay extra alert.',
     'battery_low_critical':
-        'Critical battery. Running in lowest mode. Stay extra alert.',
+        'Use your cane. Battery critical, Bagdar is in its lowest power mode.',
     'battery_moderate': 'Battery moderate — saving energy.',
     'battery_normal': 'Battery normal.',
     'thermal_warning_warm': 'Device warming up. Scan rate reduced.',
@@ -2404,14 +2439,11 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'thermal_ground_hazard_reduced':
         'High temperature. Pothole and step detection is temporarily reduced.',
     'thermal_warm_move_to_shade':
-        'Device warming up. Move to shade if possible. '
-        'Detection accuracy reduces at higher temperatures.',
-    'running_detected': 'You are running. Please slow down for safety.',
-    'battery_50_remaining':
-        'Battery at 50%. Approximately two hours of active detection remaining.',
-    'battery_30_warning': 'Battery at 30%. Consider shortening your walk.',
-    'battery_15_critical':
-        'Battery at 15%. Ground hazard detection is reduced. Please use a cane or seek assistance.',
+        'Move to shade if you can. The phone is warm, so Bagdar scans less often.',
+    'running_detected': 'Slow down. You are running.',
+    'battery_50_remaining': 'Battery 50 percent.',
+    'battery_30_warning': 'Battery 30 percent. Charge the phone soon.',
+    'battery_15_critical': 'Battery 15 percent. Charge the phone now.',
     'low_light_warning':
         'Low light detected. Detection accuracy is reduced. Please use additional caution.',
     'pitch_black_ui': 'Pitch Black',
@@ -2429,10 +2461,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'yolo_unavailable':
         'Object recognition unavailable. Hazard detection disabled.',
     'yolo_detector_not_responding': 'Object detector not responding.',
-    'test_alert_warning': 'Test: warning left',
-    'test_alert_critical': 'Test: critical center',
     'lifecycle_background':
-        'App hidden. Bring it to foreground, otherwise scanning stops',
+        'Bring Bagdar back to the screen. Scanning stops while it is hidden.',
     'lifecycle_resumed': 'App resumed.',
 
     'night_mode_on': 'Night mode on.',
@@ -2446,11 +2476,11 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'weather_restored': 'Visibility restored.',
     'indoor_mode_entered': 'Indoor mode.',
     'indoor_mode_exited': 'Outdoor mode.',
-    'camera_partial_blocked': 'Camera partially blocked. Check the lens.',
+    'camera_partial_blocked': 'Check the lens. The camera is partly blocked.',
     'group_ahead': 'Group ahead: ',
     'camera_reinit': 'Camera restarting. Please wait.',
-    'camera_droplet': 'Possible droplet on lens. Wipe clean.',
-    'camera_smear': 'Lens smeared. Wipe clean.',
+    'camera_droplet': 'Wipe the lens. There may be a drop of water on it.',
+    'camera_smear': 'Wipe the lens. It looks smeared.',
 
     'waypoint_saved': 'Location saved',
     'waypoint_near': 'You are near',
@@ -2481,8 +2511,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'sos_error': 'Failed to send SOS.',
     'sos_fall_detected': 'Fall detected. SOS countdown started.',
     'sos_fall_classb_detected': 'Are you OK? SOS countdown started.',
-    'sos_fall_countdown': 'SOS in',
-    'sos_fall_seconds': 'seconds.',
+    'sos_fall_countdown': 'SOS in {count}.',
     'sos_fall_cancelled': 'SOS cancelled.',
     'sos_fall_sent': 'SOS sent after fall.',
     'sos_user_fallen_again': 'Alert: user has fallen again.',
@@ -2491,7 +2520,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'sos_fall_voice_confirm_prompt': 'Confirm: say "I am fine".',
     'sos_fall_voice_cancel_rejected':
         'Cancel not confirmed. Countdown continues.',
-    'sos_fall_are_you_ok': 'Are you ok? Tap to confirm.',
+    'sos_fall_are_you_ok':
+        'Are you OK? To cancel, press Cancel SOS and confirm.',
     'sos_cancel_confirm': 'Confirm cancellation within three seconds.',
     'sos_action': 'SOS — I need help',
     'sos_manual_title': 'Send SOS?',
@@ -2533,7 +2563,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'camera_frozen': 'Warning, camera image is frozen. Restart app.',
     'camera_stalled': 'Camera stalled. Stop and check the app.',
     'camera_resumed': 'Camera functioning again.',
-    'shake_warning': 'Camera shaking heavily. Slow down or keep phone steady.',
+    'shake_warning': 'Hold the phone steadier. The camera is shaking.',
     'nav_maybe_off_route': 'You might be off route.',
     'pitch_too_high': 'Tilt phone downwards to scan the floor.',
     'pitch_too_low': 'Tilt phone slightly up.',
@@ -2748,7 +2778,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'vc_speed_down': 'Speech slower.',
     'vc_volume_up': 'Volume up.',
     'vc_volume_down': 'Volume down.',
-    'vc_battery_status': 'Battery {battery} percent.',
+    'vc_battery_status': 'Battery {count}.',
 
     'audio_tour':
         'You are on the main screen. '
@@ -2798,17 +2828,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'hazard_overhead_minimal': 'Obstacle. Stop.',
     'camera_blocked_minimal': 'Camera blocked.',
 
-    'scene_see_count': 'I see {count} objects.',
-    'scene_see_one': 'I see one object.',
     'scene_see_none': 'Nothing recognized.',
-    'scene_object_entry': '{label} {direction}',
-    'scene_object_dist': ', approximately {dist}',
-    'scene_object_approaching': ', approaching',
-    'scene_hazard_intro': 'On the ground:',
-    'scene_traffic_light': 'Traffic light {color}.',
-    'scene_color_red': 'red',
-    'scene_color_yellow': 'yellow',
-    'scene_color_green': 'green',
     'scene_ocr_read': 'Sign reads: {text}.',
     'scene_left_only': 'On the left:',
     'scene_right_only': 'On the right:',
@@ -2853,7 +2873,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'shelf_read_started': 'Reading what I see. Hold the phone steady.',
     'shelf_navigate_started': 'Where shall I take you? Say the place name.',
     'ocr_aim_hint': 'Hold the text closer and keep the camera steady.',
-    'ocr_timeout': 'Could not find text in eight seconds. Try again.',
+    'ocr_timeout': 'No text found. Try again.',
     'ocr_lines_count': 'Found {n} lines. Reading now.',
     'processing_heartbeat': 'Analyzing... please hold.',
     'pitch_black_heartbeat': '',
@@ -2993,7 +3013,39 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'sos_setup_prompt_tts':
         'Please set a contact number for emergency SOS help.',
     'camera_perm_recovery_tts':
-        'Camera permission is blocked. Please allow access in phone settings. Double tap for settings, single tap to retry.',
+        'Allow camera access. Bagdar cannot see without it. The screen has Retry camera permission and Camera system settings buttons.',
+    'battery_low_depth_degraded':
+        'Use your cane. Battery is low, so Bagdar checks the ground less often.',
+    'misalign_no_detections':
+        'Hold the phone upright. Nothing has been recognized for a while.',
+    'test_alert_prefix': 'Test.',
+    'status_initializing': 'Starting…',
+    'status_camera_starting': 'Starting camera…',
+    'status_start_failed': 'Start failed. Restart the app.',
+    'status_camera_error': 'Camera error.',
+    'language_name_ru': 'Russian',
+    'language_name_kk': 'Kazakh',
+    'language_name_en': 'English',
+    'inspection_short_notChecked': 'No camera results yet.',
+    'inspection_short_unavailable': 'Camera results are unavailable.',
+    'inspection_short_stale': 'Camera data is out of date.',
+    'inspection_short_adjustPhone': 'Adjust the phone position.',
+    'inspection_short_noObstacleReported':
+        'No obstacles reported. Keep using your cane.',
+    'inspection_short_possibleObstacle':
+        'Possible obstacle in view. Distance unknown.',
+    'inspection_short_limited': 'Some services are limited.',
+    'scene_hazard_step_down': 'step down',
+    'scene_hazard_step_up': 'step up',
+    'scene_hazard_pothole': 'pothole',
+    'scene_hazard_curb': 'curb',
+    'scene_hazard_low_curb': 'low curb',
+    'scene_hazard_stairs_down': 'stairs down',
+    'scene_hazard_overhead': 'obstacle at chest height',
+    'scene_hazard_glass_door': 'possible glass door',
+    'scene_hazard_slippery': 'possibly slippery ground',
+    'scene_hazard_unknown': 'obstacle',
+    'scene_hazard_near_feet': 'Something near your feet.',
   },
 };
 

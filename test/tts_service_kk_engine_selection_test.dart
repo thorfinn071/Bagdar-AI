@@ -5,6 +5,7 @@ import 'package:bagdar/core/core_feature_policy.dart';
 import 'package:bagdar/models/tts_engine.dart';
 import 'package:bagdar/services/native_tts_bridge.dart';
 import 'package:bagdar/services/settings_service.dart';
+import 'package:bagdar/models/strings.dart';
 import 'package:bagdar/services/tts_service.dart';
 
 void main() {
@@ -19,6 +20,8 @@ void main() {
   tearDown(() {
     NativeTtsBridge.debugResetInstance();
     Settings.instance.debugResetPolicy();
+    AppStrings.setLanguage(AppLanguage.ru);
+    AppStrings.setAlertLanguage(null);
   });
 
   /// Builds a `TtsService.forTesting()` and wires up the engine probe
@@ -130,6 +133,32 @@ void main() {
         expect(svc.activeKkEngine, KkTtsEngine.russianFallback);
       },
     );
+
+    test('the Russian fallback speaks Russian text, not Kazakh', () async {
+      AppStrings.setLanguage(AppLanguage.kk);
+      final fallback = configureService(
+        kkSystemTtsAvailable: false,
+        v2Enabled: false,
+      );
+      await fallback.debugResolveKkEngine();
+      expect(AppStrings.alertLanguage, AppLanguage.ru);
+      expect(
+        AppStrings.say('ocr_timeout'),
+        AppStrings.inLanguage(AppLanguage.ru, 'ocr_timeout'),
+      );
+      // The screen stays Kazakh.
+      expect(
+        AppStrings.get('ocr_timeout'),
+        AppStrings.inLanguage(AppLanguage.kk, 'ocr_timeout'),
+      );
+
+      final system = configureService(
+        kkSystemTtsAvailable: true,
+        v2Enabled: false,
+      );
+      await system.debugResolveKkEngine();
+      expect(AppStrings.alertLanguage, AppLanguage.kk);
+    });
 
     test(
       'system voice is still preferred even when the v2 flag is off',

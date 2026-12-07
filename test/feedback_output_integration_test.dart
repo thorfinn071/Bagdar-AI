@@ -5,6 +5,7 @@ import 'package:bagdar/camera/alert_manager.dart';
 import 'package:bagdar/camera/fall_countdown_controller.dart';
 import 'package:bagdar/core/core_health_coordinator.dart';
 import 'package:bagdar/models/speech_job.dart';
+import 'package:bagdar/camera/sos_ui_state.dart';
 import 'package:bagdar/models/strings.dart';
 import 'package:bagdar/safety/alerts/alert_arbiter.dart';
 import 'package:bagdar/safety/alerts/bagdar_feedback_output.dart';
@@ -474,8 +475,7 @@ void main() {
     controller.processTickForTesting();
     await tester.pump();
     final countdown = requests.single;
-    final countdownText =
-        '${S.get('sos_fall_countdown')} 10 ${S.get('sos_fall_seconds')}';
+    final countdownText = fallCountdownPhrase(10);
     expect(countdown['text'], countdownText);
     await event('start', countdown);
     await tester.pump();

@@ -41,8 +41,10 @@ class _SettingsQrExportScreenState extends State<SettingsQrExportScreen> {
     _payload = SettingsCodec.instance.exportToJson();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !(widget.canInteract?.call() ?? true)) return;
-      widget.tts.say(S.get('qr_export_ready'), SpeechPriority.info, pan: 0.0);
       HapticService.playCue(AlertCue.done);
+      // TalkBack reads the screen title and hint itself.
+      if (MediaQuery.maybeOf(context)?.accessibleNavigation ?? false) return;
+      widget.tts.say(S.say('qr_export_ready'), SpeechPriority.info, pan: 0.0);
     });
   }
 

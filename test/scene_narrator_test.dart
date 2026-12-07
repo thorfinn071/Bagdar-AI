@@ -1,204 +1,171 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bagdar/models/strings.dart';
 import 'package:bagdar/models/a11y_prefs.dart';
-import 'package:bagdar/utils/depth_hazard.dart';
-import 'package:bagdar/models/nav_models.dart';
-import 'package:bagdar/services/traffic_light_analyzer.dart';
+import 'package:bagdar/models/strings.dart';
 import 'package:bagdar/services/scene_narrator.dart';
+import 'package:bagdar/utils/alert_filter.dart' show HazardSide;
+import 'package:bagdar/utils/depth_hazard.dart';
+
+SceneObject _object(
+  String label, {
+  HazardSide side = HazardSide.ahead,
+  bool approaching = false,
+  double threat = 1,
+  double conf = 0.9,
+  int frames = 10,
+}) => SceneObject(
+  label: label,
+  side: side,
+  approaching: approaching,
+  threatScore: threat,
+  avgConf: conf,
+  reliableFrames: frames,
+);
+
+DepthHazard _hazard(DepthHazardType type, HazardZone zone) =>
+    DepthHazard(midasScore: 0.9, type: type, zone: zone, coverage: 0.3);
 
 void main() {
+  late SceneNarrator narrator;
+
   setUp(() {
     AppStrings.setLanguage(AppLanguage.en);
+    AppStrings.setAlertLanguage(null);
+    narrator = SceneNarrator();
+  });
+  tearDown(() => AppStrings.setLanguage(AppLanguage.ru));
+
+  String narrate(
+    List<SceneObject> objects, {
+    List<DepthHazard> hazards = const [],
+    Verbosity verbosity = Verbosity.normal,
+    SceneFilter filter = SceneFilter.all,
+  }) => narrator.narrate(
+    SceneSnapshot(
+      objects: objects,
+      hazards: hazards,
+      isIndoor: false,
+      filter: filter,
+    ),
+    verbosity,
+  );
+
+  test('an empty scene is "nothing recognized", never "clear"', () {
+    final text = narrate([]);
+    expect(text, 'Nothing recognized.');
+    expect(text.toLowerCase(), isNot(contains('clear')));
   });
 
-  group('SceneNarrator', () {
-    late SceneNarrator narrator;
+  test('objects use the alert words and sides, with no distance', () {
+    final text = narrate([
+      _object('person', side: HazardSide.left),
+      _object('car', side: HazardSide.right),
+    ]);
+    expect(text, contains('Person on the left.'));
+    expect(text, contains('Vehicle on the right.'));
+    expect(text, isNot(matches(RegExp(r'\d'))));
+    expect(text, isNot(contains("o'clock")));
+  });
 
-    setUp(() {
-      narrator = SceneNarrator();
-    });
+  test('approaching objects say so', () {
+    expect(
+      narrate([_object('person', approaching: true)]),
+      'Person approaching ahead.',
+    );
+  });
 
-    test('narrates empty scene', () {
-      const snapshot = SceneSnapshot(objects: [], hazards: [], isIndoor: false);
+  test('a confidently tracked everyday object keeps its name', () {
+    expect(narrate([_object('bench')]), 'Bench ahead.');
+  });
 
-      final result = narrator.narrate(snapshot, Verbosity.normal);
-      expect(result, 'Nothing recognized.');
-    });
+  test('a low-confidence or new detection is only an obstacle', () {
+    expect(narrate([_object('bench', conf: 0.4)]), 'Obstacle ahead.');
+    expect(
+      narrate([_object('person', side: HazardSide.left, frames: 1)]),
+      'Obstacle on the left.',
+    );
+    expect(
+      narrate([_object('dog', conf: 0.3, approaching: true)]),
+      'Something approaching ahead.',
+    );
+  });
 
-    test('narrates single object', () {
-      const snapshot = SceneSnapshot(
-        objects: [
-          SceneObject(
-            label: 'person',
-            direction: 'ahead',
-            distance: 'close',
-            distM: 2.5,
-            approaching: false,
-            threatScore: 1.0,
-          ),
-        ],
-        hazards: [],
-        isIndoor: false,
-      );
+  test('ground hazards come before objects', () {
+    final text = narrate(
+      [_object('person', threat: 3)],
+      hazards: [_hazard(DepthHazardType.stepDown, HazardZone.centerLeft)],
+    );
+    expect(text, 'Step down on the left. Person ahead.');
+  });
 
-      final result = narrator.narrate(snapshot, Verbosity.normal);
-      expect(result, contains('I see one object.'));
-      expect(result, contains('person ahead, approximately 2.5.'));
-    });
+  test('hazards at the feet have no side', () {
+    expect(
+      narrate(
+        [],
+        hazards: [_hazard(DepthHazardType.deadZone, HazardZone.center)],
+      ),
+      'Something near your feet.',
+    );
+  });
 
-    test('narrates multiple objects sorted by threat', () {
-      const snapshot = SceneSnapshot(
-        objects: [
-          SceneObject(
-            label: 'dog',
-            direction: 'at 9 o\'clock',
-            distance: 'far',
-            distM: 10.0,
-            approaching: false,
-            threatScore: 0.5,
-          ),
-          SceneObject(
-            label: 'car',
-            direction: 'ahead',
-            distance: 'close',
-            distM: 3.0,
-            approaching: true,
-            threatScore: 2.0,
-          ),
-        ],
-        hazards: [],
-        isIndoor: false,
-      );
+  test('alert sentences are not reused as hazard names', () {
+    final text = narrate(
+      [],
+      hazards: [_hazard(DepthHazardType.stairsDown, HazardZone.center)],
+    );
+    expect(text, 'Stairs down ahead.');
+    expect(text, isNot(contains('Stop')));
+  });
 
-      final result = narrator.narrate(snapshot, Verbosity.normal);
-      expect(result, contains('I see 2 objects.'));
+  test('verbosity limits how many objects are described, most urgent first', () {
+    final objects = [
+      for (final (i, label) in [
+        'bench',
+        'person',
+        'bicycle',
+        'dog',
+        'car',
+        'suitcase',
+      ].indexed)
+        _object(label, threat: i == 0 ? 0.1 : 6.0 - i),
+    ];
+    String text(Verbosity v) => narrate(objects, verbosity: v);
+    expect(text(Verbosity.minimal), 'Person ahead. Bicycle ahead.');
+    expect(text(Verbosity.normal), 'Person ahead. Bicycle ahead. Dog ahead.');
+    expect(
+      text(Verbosity.detailed),
+      'Person ahead. Bicycle ahead. Dog ahead. Vehicle ahead. Suitcase ahead.',
+    );
+  });
 
-      final carIdx = result.indexOf('car');
-      final dogIdx = result.indexOf('dog');
-      expect(carIdx < dogIdx, isTrue);
-      expect(result, contains('car ahead, approximately 3, approaching.'));
-    });
+  test('the same sentence is not repeated', () {
+    expect(
+      narrate([_object('suitcase', conf: 0.1), _object('bench', conf: 0.1)]),
+      'Obstacle ahead.',
+    );
+  });
 
-    test('respects max objects cap', () {
-      final objects = List.generate(
-        10,
-        (i) => const SceneObject(
-          label: 'person',
-          direction: 'ahead',
-          distance: 'far',
-          distM: 10.0,
-          approaching: false,
-          threatScore: 1.0,
-        ),
-      );
+  test('filters keep only their side', () {
+    final objects = [
+      _object('person', side: HazardSide.left),
+      _object('dog', side: HazardSide.right),
+    ];
+    expect(
+      narrate(objects, filter: SceneFilter.left),
+      'On the left: Person on the left.',
+    );
+    expect(
+      narrate(objects, filter: SceneFilter.forward),
+      'Nothing recognized.',
+    );
+  });
 
-      final snapshot = SceneSnapshot(
-        objects: objects,
-        hazards: [],
-        isIndoor: false,
-      );
-
-      final result = narrator.narrate(snapshot, Verbosity.normal);
-
-      final count = '\n'.allMatches(result).length;
-      expect(count, lessThanOrEqualTo(7));
-    });
-
-    test('narrates hazards', () {
-      const snapshot = SceneSnapshot(
-        objects: [],
-        hazards: [
-          DepthHazard(
-            midasScore: 0.8,
-            type: DepthHazardType.stepDown,
-            zone: HazardZone.center,
-            coverage: 0.5,
-          ),
-        ],
-        isIndoor: false,
-      );
-
-      final result = narrator.narrate(snapshot, Verbosity.normal);
-      expect(result, contains('On the ground:'));
-      expect(result, contains('Step down forward.'));
-    });
-
-    test('narrates traffic light', () {
-      const snapshot = SceneSnapshot(
-        objects: [],
-        hazards: [],
-        trafficLight: TrafficLightColor.red,
-        trafficLightKind: TrafficLightKind.vehicle,
-        isIndoor: false,
-      );
-
-      final result = narrator.narrate(snapshot, Verbosity.normal);
-      expect(result, contains('Traffic light red.'));
-    });
-
-    test('narrates OCR text', () {
-      const snapshot = SceneSnapshot(
-        objects: [],
-        hazards: [],
-        ocrText: 'Pharmacy',
-        isIndoor: false,
-      );
-
-      final result = narrator.narrate(snapshot, Verbosity.normal);
-      expect(result, contains('Sign reads: Pharmacy.'));
-    });
-
-    test('respects verbosity settings', () {
-      const snapshot = SceneSnapshot(
-        objects: [
-          SceneObject(
-            label: 'person',
-            direction: 'ahead',
-            distance: 'close',
-            distM: 2.5,
-            approaching: false,
-            threatScore: 1.0,
-          ),
-        ],
-        hazards: [],
-        isIndoor: false,
-      );
-
-      final minimal = narrator.narrate(snapshot, Verbosity.minimal);
-      expect(minimal, isNot(contains('approximately')));
-      expect(minimal, contains('person ahead.'));
-
-      final detailed = narrator.narrate(snapshot, Verbosity.detailed);
-      expect(detailed, contains('person ahead, approximately 2.5.'));
-    });
-
-    test('filters left objects correctly', () {
-      const snapshot = SceneSnapshot(
-        objects: [
-          SceneObject(
-            label: 'person',
-            direction: 'at 9 o\'clock',
-            distance: 'close',
-            threatScore: 1.0,
-            approaching: false,
-          ),
-          SceneObject(
-            label: 'car',
-            direction: 'at 3 o\'clock',
-            distance: 'close',
-            threatScore: 1.0,
-            approaching: false,
-          ),
-        ],
-        hazards: [],
-        isIndoor: false,
-        filter: SceneFilter.left,
-      );
-
-      final result = narrator.narrate(snapshot, Verbosity.normal);
-      expect(result, contains('On the left:'));
-      expect(result, contains('person'));
-      expect(result, isNot(contains('car')));
-    });
+  test('the description is in the spoken language', () {
+    AppStrings.setLanguage(AppLanguage.kk);
+    AppStrings.setAlertLanguage(AppLanguage.ru);
+    addTearDown(() => AppStrings.setAlertLanguage(null));
+    expect(
+      narrate([_object('person', side: HazardSide.left)]),
+      'Слева человек.',
+    );
   });
 }

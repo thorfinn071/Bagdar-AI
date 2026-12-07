@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
@@ -12,7 +11,6 @@ import '../services/haptic_service.dart';
 import '../services/object_memory_service.dart';
 import '../services/tts_service.dart';
 import '../tracker/track.dart';
-import '../utils/distance_utils.dart';
 
 enum _Side { left, center, right }
 
@@ -20,7 +18,6 @@ class _MatchCandidate {
   final double score;
   final _Side side;
   final double pan;
-  final String direction;
   final double? distM;
   final bool isCenterCrop;
 
@@ -28,7 +25,6 @@ class _MatchCandidate {
     required this.score,
     required this.side,
     required this.pan,
-    required this.direction,
     required this.distM,
     required this.isCenterCrop,
   });
@@ -51,10 +47,11 @@ class ObjectFinderSession {
   DateTime _lastTtsAt = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastHapticAt = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastSeenAt = DateTime.fromMillisecondsSinceEpoch(0);
-  DateTime _lastLostAt = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastFeedAt = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastHeartbeatAt = DateTime.fromMillisecondsSinceEpoch(0);
   int _steadyCloseFrames = 0;
+  bool _everSeen = false;
+  bool _lostAnnounced = false;
 
   List<Track> _lastTracks = const [];
   int _lastImgW = 0;
@@ -65,14 +62,14 @@ class ObjectFinderSession {
 
   bool start(String rawName) {
     if (memory.rememberActive) {
-      tts.say(S.get('obj_busy_remembering'), SpeechPriority.info, pan: 0.0);
+      tts.say(S.say('obj_busy_remembering'), SpeechPriority.info, pan: 0.0);
       return false;
     }
     final target = memory.get(rawName);
     if (target == null) {
       final normalized = ObjectMemoryService.normalizeName(rawName);
       tts.say(
-        S.get('obj_unknown_target').replaceAll('{name}', normalized),
+        S.say('obj_unknown_target').replaceAll('{name}', normalized),
         SpeechPriority.info,
         pan: 0.0,
       );
@@ -86,12 +83,13 @@ class ObjectFinderSession {
     _lastTtsAt = DateTime.fromMillisecondsSinceEpoch(0);
     _lastHapticAt = DateTime.fromMillisecondsSinceEpoch(0);
     _lastSeenAt = now;
-    _lastLostAt = DateTime.fromMillisecondsSinceEpoch(0);
     _lastHeartbeatAt = now;
     _steadyCloseFrames = 0;
+    _everSeen = false;
+    _lostAnnounced = false;
     if (!wasActive) {
       tts.say(
-        S.get('obj_find_started').replaceAll('{name}', target.name),
+        S.say('obj_find_started').replaceAll('{name}', target.name),
         SpeechPriority.info,
         pan: 0.0,
       );
@@ -105,7 +103,7 @@ class ObjectFinderSession {
     _targetName = null;
     _lastTracks = const [];
     if (announce) {
-      tts.say(S.get('obj_find_stopped'), SpeechPriority.info, pan: 0.0);
+      tts.say(S.say('obj_find_stopped'), SpeechPriority.info, pan: 0.0);
     }
   }
 
@@ -157,13 +155,12 @@ class ObjectFinderSession {
       final pan = imgW > 0
           ? (((t.cx / imgW) * 2.0 - 1.0).clamp(-1.0, 1.0)).toDouble()
           : 0.0;
-      final dir = clockDir(t.x1, t.x2, imgW.toDouble());
       final side = _sideForCx(t.cx, imgW);
       best = _MatchCandidate(
         score: s,
         side: side,
         pan: pan,
-        direction: dir,
+        // Used only to decide "found"; a distance is never spoken.
         distM: t.distM > 0 ? t.distM : null,
         isCenterCrop: false,
       );
@@ -194,7 +191,6 @@ class ObjectFinderSession {
             score: s,
             side: _Side.center,
             pan: 0.0,
-            direction: S.dir('forward'),
             distM: null,
             isCenterCrop: true,
           );
@@ -207,7 +203,8 @@ class ObjectFinderSession {
 
   void _onMatch(_MatchCandidate best, DateTime now) {
     _lastSeenAt = now;
-    _lastLostAt = DateTime.fromMillisecondsSinceEpoch(0);
+    _everSeen = true;
+    _lostAnnounced = false;
 
     final tau = memory.backend.matchThreshold;
     final foundScoreT = (tau + (1.0 - tau) * 0.55).clamp(tau, 0.99);
@@ -224,58 +221,63 @@ class ObjectFinderSession {
       _steadyCloseFrames = 0;
     }
 
-    if (now.difference(_lastHapticAt) >= kObjectFinderHapticCooldown) {
+    // TICK beacon: one meaning everywhere, faster = closer to the goal.
+    // Here the goal is the middle of the view.
+    final tickEvery = best.side == _Side.center
+        ? kObjectFinderHapticCooldown
+        : kObjectFinderHapticCooldown * 2;
+    if (now.difference(_lastHapticAt) >= tickEvery) {
       _lastHapticAt = now;
-      _emitHaptic(best.side, best.distM);
+      HapticService.playCue(AlertCue.tick);
     }
 
     if (now.difference(_lastTtsAt) >= kObjectFinderTtsCooldown) {
       _lastTtsAt = now;
-      final name = _targetName ?? '';
-      String msg;
-      if (best.distM != null) {
-        final distStr = best.distM! >= 10
-            ? best.distM!.toStringAsFixed(0)
-            : best.distM!.toStringAsFixed(1);
-        msg = S
-            .get('obj_find_position')
-            .replaceAll('{name}', name)
-            .replaceAll('{dist}', distStr)
-            .replaceAll('{dir}', best.direction);
-      } else {
-        msg = S
-            .get('obj_find_position_no_dist')
-            .replaceAll('{name}', name)
-            .replaceAll('{dir}', best.direction);
-      }
-      tts.say(msg, SpeechPriority.info, pan: best.pan);
+      final side = switch (best.side) {
+        _Side.left => 'left',
+        _Side.center => 'ahead',
+        _Side.right => 'right',
+      };
+      tts.say(
+        _withName(S.say('object_side_$side'), '{what}'),
+        SpeechPriority.info,
+        pan: best.pan,
+      );
     }
   }
 
+  /// Puts the user's name for the object into [template] at [slot],
+  /// capitalised when it starts the sentence.
+  String _withName(String template, String slot) {
+    var name = _targetName ?? '';
+    if (template.startsWith(slot) && name.isNotEmpty) {
+      name = name[0].toUpperCase() + name.substring(1);
+    }
+    return template.replaceAll(slot, name);
+  }
+
+  /// "Lost" once, when an object that was seen disappears; after that
+  /// only "still searching" every [kObjectFinderHeartbeatInterval].
   void _onNoMatch(DateTime now) {
     _steadyCloseFrames = 0;
     final sinceSeen = now.difference(_lastSeenAt).inMilliseconds;
     if (sinceSeen < kObjectFinderLostAnnounceMs) return;
-    final sinceLost = now.difference(_lastLostAt).inMilliseconds;
-    if (sinceLost < kObjectFinderLostAnnounceMs) return;
-    _lastLostAt = now;
-    final name = _targetName ?? '';
-    tts.say(
-      S.get('obj_find_lost').replaceAll('{name}', name),
-      SpeechPriority.info,
-      pan: 0.0,
-    );
-    _checkHeartbeat(now);
-  }
-
-  void _checkHeartbeat(DateTime now) {
+    if (_everSeen && !_lostAnnounced) {
+      _lostAnnounced = true;
+      _lastHeartbeatAt = now;
+      tts.say(
+        _withName(S.say('obj_find_lost'), '{name}'),
+        SpeechPriority.info,
+        pan: 0.0,
+      );
+      return;
+    }
     if (now.difference(_lastHeartbeatAt) < kObjectFinderHeartbeatInterval) {
       return;
     }
     _lastHeartbeatAt = now;
-    final name = _targetName ?? '';
     tts.say(
-      S.get('obj_find_searching').replaceAll('{name}', name),
+      _withName(S.say('obj_find_searching'), '{name}'),
       SpeechPriority.info,
       pan: 0.0,
     );
@@ -285,32 +287,16 @@ class ObjectFinderSession {
     final name = _targetName ?? '';
     earcon.play(Earcon.done);
     HapticService.playCue(AlertCue.done);
+    // Success is information, not a hazard: it must not cut off a STOP.
     tts.say(
-      S.get('obj_find_found').replaceAll('{name}', name),
-      SpeechPriority.critical,
+      S.say('obj_find_found').replaceAll('{name}', name),
+      SpeechPriority.info,
       pan: 0.0,
     );
     _targetEmbedding = null;
     _targetName = null;
     _lastTracks = const [];
     _steadyCloseFrames = 0;
-  }
-
-  Future<void> _emitHaptic(_Side side, double? distM) async {
-    final close = distM != null && distM <= 1.5;
-    final List<int> pattern;
-    switch (side) {
-      case _Side.left:
-        pattern = close ? kHapticCloseLeft : kHapticFarLeft;
-        break;
-      case _Side.right:
-        pattern = close ? kHapticCloseRight : kHapticFarRight;
-        break;
-      case _Side.center:
-        pattern = close ? kHapticCloseCenter : kHapticFarCenter;
-        break;
-    }
-    await HapticService.vibrate(pattern);
   }
 
   _Side _sideForCx(double cx, int imgW) {

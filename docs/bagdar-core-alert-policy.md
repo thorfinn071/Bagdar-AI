@@ -3,6 +3,9 @@
 Date: 2026-09-12  
 Owner: `AlertManager` + `AlertFilter`. Detectors must not call TTS.
 
+Everything Bagdar says apart from obstacle alerts (status, prompts, system
+messages, scene description, SOS) follows `bagdar-speech-policy.md`.
+
 ## Lanes (high to low)
 
 1. Emergency countdown / SOS instruction
@@ -41,7 +44,7 @@ problem.
 | PROBLEM | 1 × 450 ms | falling glide 660→392 Hz | Camera, speech or a command failed; app in background |
 | DONE | 1 × 50 ms | rising glide 660→990 Hz | Command done, system recovered |
 | TICK | 1 × 40 ms | soft click | Distance beacon; faster means closer |
-| SOS | 2 × 300 ms, full strength | none (speech says it) | SOS sent, fall countdown |
+| SOS | 2 × 300 ms, full strength | none (speech says it) | Fall detected, SOS sending and result |
 
 Rules:
 
@@ -59,6 +62,10 @@ Rules:
 - Silence does not mean the path is clear. Bagdar does not announce that
   an object has left.
 
+- Two sounds sit outside the six cues on purpose: the "still running"
+  heartbeat and the beep before the microphone opens. Both are described
+  in `bagdar-speech-policy.md`.
+
 Users can play each cue from Settings → Bagdar's signals.
 
 ## Spoken phrases
@@ -74,7 +81,10 @@ Source: `lib/camera/alert_phrases.dart`.
 - Minimal verbosity keeps only the action and side: "Stop, left."
 - Group alerts keep their count: "Group ahead: 5 people".
 - Phrases use the alert language, which can differ from the UI language
-  when the UI language has no voice installed.
+  when the UI language has no voice installed. With no Kazakh voice the
+  alert language is Russian, so the Russian voice reads Russian text.
+- The settings test alerts say "Test." and then exactly the phrase a real
+  side warning or STOP would say at the current verbosity.
 
 Engineering defaults that need field data: the naming thresholds, the
 cue timings, and whether 2 × 70 ms is felt through a winter coat. Kazakh

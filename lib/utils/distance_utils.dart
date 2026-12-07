@@ -4,6 +4,7 @@ import '../models/constants.dart';
 import '../models/strings.dart';
 import '../services/settings_service.dart';
 import '../../tracker/track.dart';
+import 'alert_filter.dart' show HazardSide;
 
 double _focalPerLongSide = kDefaultFocalPerLongSide;
 
@@ -150,6 +151,24 @@ double visibleXFraction(
   final visibleWidth = imgH * viewportAspect;
   final cropX = (imgW - visibleWidth) / 2.0;
   return (((cx - cropX) / visibleWidth).clamp(0.0, 0.9999)).toDouble();
+}
+
+/// Which third of the view a box occupies. A box touching the middle third
+/// is [HazardSide.ahead], so "left" or "right" is never said about
+/// something that also blocks the way forward. Obstacle alerts and the
+/// scene description both use this rule.
+HazardSide boxSide(
+  double x1,
+  double x2,
+  double imgW, {
+  double? imgH,
+  double? viewportAspect,
+}) {
+  double frac(double x) =>
+      visibleXFraction(x, imgW, imgH: imgH, viewportAspect: viewportAspect);
+  if (frac(x2) < 1 / 3) return HazardSide.left;
+  if (frac(x1) > 2 / 3) return HazardSide.right;
+  return HazardSide.ahead;
 }
 
 String posFromCx(

@@ -128,13 +128,14 @@ class FallCountdownController extends ChangeNotifier {
     SpeechPriority legacyPriority = SpeechPriority.critical,
     bool Function()? isRelevant,
   }) {
-    final text = seconds == null
-        ? null
-        : '${S.get(speechKey)} $seconds ${S.get('sos_fall_seconds')}';
+    final text = seconds == null ? null : fallCountdownPhrase(seconds);
+    // The emergency has its own cue. STOP would mean "obstacle, stop
+    // walking", and DONE pulses on every tick would mean "it worked".
+    if (alertCue) HapticService.playCue(AlertCue.sos);
     final submit = onSafetyFeedback;
     if (submit == null) {
       tts.say(
-        text ?? S.get(speechKey),
+        text ?? S.say(speechKey),
         legacyPriority,
         barge: barge,
         trackId: seconds == null ? null : _fallCountdownSpeechTrackId,
@@ -150,12 +151,8 @@ class FallCountdownController extends ChangeNotifier {
         sceneRevision: -1,
         speechKey: speechKey,
         localizedText: text,
-        earcon: alertCue ? FeedbackEarcon.stop : FeedbackEarcon.none,
-        hapticPattern: alertCue
-            ? FeedbackHapticPattern.immediateStop
-            : legacyPriority == SpeechPriority.critical
-            ? FeedbackHapticPattern.confirmation
-            : FeedbackHapticPattern.none,
+        earcon: FeedbackEarcon.none,
+        hapticPattern: FeedbackHapticPattern.none,
         priority: SafetyPriority.p0Emergency,
         source: FeedbackCommandSource.emergency,
         actionKind: alertCue ? SafetyActionKind.stopNow : null,
@@ -234,9 +231,6 @@ class FallCountdownController extends ChangeNotifier {
       barge: true,
       isRelevant: _duringCountdown(),
     );
-    if (onSafetyFeedback == null) {
-      HapticService.playCue(AlertCue.sos);
-    }
     _announce(
       'sos_fall_cancel_hint',
       urgency: 0.25,
@@ -496,11 +490,8 @@ class FallCountdownController extends ChangeNotifier {
     // E-2: composerOpened / dialerOpened mean the user still has to take
     // manual action — do NOT mark the SOS as sent or start the lockout.
     if (delivered && afterFall) onSosSent?.call();
-    // E-2: guide the user to complete the send / call manually.
-    if (result == SosResult.composerOpened ||
-        result == SosResult.dialerOpened) {
-      HapticService.playCue(AlertCue.sos);
-    }
+    // The result message carries the SOS cue; for composerOpened and
+    // dialerOpened it tells the user to finish the send or call.
     _announce(
       resultState.messageKey,
       replaceKey: replaceKey,

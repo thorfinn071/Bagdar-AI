@@ -70,6 +70,7 @@ class SettingsService {
   static const _kWinterModeManual = 'winter_mode_manual';
   static const _kThemeMode = 'theme_mode';
   static const _kSosContactPrompted = 'sos_contact_prompted';
+  static const _kVoicePrivacyNoticeHeard = 'voice_privacy_notice_heard';
 
   static const _kEnableKazakhStackV2 = 'enable_kazakh_stack_v2';
   static const _kPreferredRuVoice = 'preferred_ru_voice';
@@ -157,6 +158,10 @@ class SettingsService {
   bool get fieldLogging => _prefs!.getBool(_kFieldLogging) ?? false;
   bool get tutorialSeen => _prefs!.getBool(_kTutorialSeen) ?? false;
   bool get sosContactPrompted => _prefs!.getBool(_kSosContactPrompted) ?? false;
+
+  /// The voice-command privacy notice has been heard to the end once.
+  bool get voicePrivacyNoticeHeard =>
+      _prefs?.getBool(_kVoicePrivacyNoticeHeard) ?? false;
   bool get classicGestures => _prefs!.getBool(_kClassicGestures) ?? false;
   bool get ncnnDisabled => _prefs?.getBool(_kNcnnDisabled) ?? false;
 
@@ -245,6 +250,8 @@ class SettingsService {
 
   Future<void> setSosContactPrompted(bool v) async =>
       _prefs!.setBool(_kSosContactPrompted, v);
+  Future<void> setVoicePrivacyNoticeHeard(bool v) async =>
+      _prefs?.setBool(_kVoicePrivacyNoticeHeard, v);
 
   Future<void> setClassicGestures(bool v) async =>
       _prefs!.setBool(_kClassicGestures, v);

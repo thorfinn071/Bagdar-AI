@@ -350,17 +350,13 @@ class AlertManager {
     int imgW,
     int imgH,
     double? viewportAspect,
-  ) {
-    double frac(double x) => visibleXFraction(
-      x,
-      imgW.toDouble(),
-      imgH: imgH.toDouble(),
-      viewportAspect: viewportAspect,
-    );
-    if (frac(t.x2) < 1 / 3) return HazardSide.left;
-    if (frac(t.x1) > 2 / 3) return HazardSide.right;
-    return HazardSide.ahead;
-  }
+  ) => boxSide(
+    t.x1,
+    t.x2,
+    imgW.toDouble(),
+    imgH: imgH.toDouble(),
+    viewportAspect: viewportAspect,
+  );
 
   static String _sideForPan(double pan) => switch (pan) {
     < -0.25 => 'left',

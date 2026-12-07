@@ -109,7 +109,7 @@ class CameraLifecycleController {
 
     if (!_backgroundWarned) {
       _backgroundWarned = true;
-      tts.say(S.get('lifecycle_background'), SpeechPriority.critical, pan: 0.0);
+      tts.say(S.say('lifecycle_background'), SpeechPriority.warning, pan: 0.0);
       // Bagdar cannot see while in the background: PROBLEM, not STOP.
       HapticService.playCue(AlertCue.problem, urgent: true);
       onBackgroundVibrate?.call();
@@ -145,7 +145,7 @@ class CameraLifecycleController {
     // Safety audit 2026-06 fix C-5a: include running in paused warnings
     if (motion == MotionState.stationary || motion == null) return;
     _pausedRepeatCount++;
-    tts.say(S.get('lifecycle_background'), SpeechPriority.critical, pan: 0.0);
+    tts.say(S.say('lifecycle_background'), SpeechPriority.warning, pan: 0.0);
     // Repeats keep the PROBLEM rhythm at full strength. More pulses would
     // turn it into STOP.
     HapticService.playCue(AlertCue.problem, urgent: true);
@@ -171,7 +171,7 @@ class CameraLifecycleController {
     _cancelPausedWalkingTimers();
     if (_backgroundWarned) {
       _backgroundWarned = false;
-      tts.say(S.get('lifecycle_resumed'), SpeechPriority.info, pan: 0.0);
+      tts.say(S.say('lifecycle_resumed'), SpeechPriority.info, pan: 0.0);
     }
 
     _lazyDisposeTimer?.cancel();
@@ -235,7 +235,7 @@ class CameraLifecycleController {
       );
     } else if (ctrl == null || !ctrl.value.isInitialized) {
       _streamPaused = false;
-      tts.say(S.alert('camera_reinit'), SpeechPriority.warning, pan: 0.0);
+      tts.say(S.say('camera_reinit'), SpeechPriority.warning, pan: 0.0);
       _reinitHeartbeat?.cancel();
       // One PROBLEM cue, then the quiet heartbeat sound while the camera
       // restarts. A periodic vibration tick would read as the distance

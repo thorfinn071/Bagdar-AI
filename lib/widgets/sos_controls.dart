@@ -211,7 +211,7 @@ class _SosControlsState extends State<SosControls> {
     }
     final countdown = state.phase == SosUiPhase.countdown;
     final message = countdown
-        ? '${S.get('sos_fall_countdown')} ${state.secondsLeft} ${S.get('sos_fall_seconds')}'
+        ? fallCountdownPhrase(state.secondsLeft, language: AppStrings.current)
         : S.get(state.messageKey);
     return Semantics(
       container: true,

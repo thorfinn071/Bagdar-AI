@@ -8,6 +8,7 @@ import '../models/a11y_prefs.dart';
 import '../models/constants.dart';
 import '../models/language_pack.dart';
 import '../models/speech_job.dart';
+import '../models/spoken_numbers.dart';
 import '../models/strings.dart';
 import '../services/feature_usage_tracker.dart';
 import '../services/earcon_service.dart';
@@ -568,11 +569,7 @@ class VoiceCommandDispatcher {
 
   void _announceBatteryStatus() {
     final battery = vm.battery.batteryLevel;
-    vm.tts.say(
-      S.get('vc_battery_status').replaceFirst('{battery}', battery.toString()),
-      SpeechPriority.info,
-      pan: 0.0,
-    );
+    vm.tts.say(batteryStatusPhrase(battery), SpeechPriority.info, pan: 0.0);
   }
 
   void _setVerbosity(Verbosity v) {
