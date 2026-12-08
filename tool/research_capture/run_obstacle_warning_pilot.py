@@ -20,7 +20,8 @@ from evaluate_obstacle_warnings import (
 
 TOOLS = Path(__file__).resolve().parent
 REPO = TOOLS.parents[1]
-METHODS = ("base", "flat_causal", "flat_plus_confirmed_low", "flat_plus_continued_low")
+METHODS = ("camera_only", "base", "flat_causal", "flat_plus_confirmed_low", "flat_plus_continued_low")
+SPLITS = ("dev", "test")
 JOURNAL_STATES = {"alert": "warning", "no_alert": "available", "unavailable": "unavailable"}
 PREVIOUS = "h3-pilot-2026-11-23/all-archives"
 FLOOR = "source-quality-2026-11-24"
@@ -50,6 +51,8 @@ def check_frozen(lock, pilot_root):
 
 
 def planned_passes(annotations, captures):
+    if annotations.get("split") not in SPLITS:
+        raise ValueError(f"annotations must set split to one of {', '.join(SPLITS)} before recording")
     passes = annotations["passes"]
     if not passes:
         raise ValueError("annotations must contain at least one pass")
@@ -77,6 +80,16 @@ def planned_passes(annotations, captures):
     return archives
 
 
+def camera_support(rgb, method):
+    """Camera-only warning: the YOLO + MiDaS decision on the RGB frame, with no LiDAR input."""
+    decision = rgb[method]
+    if decision["state"] not in JOURNAL_STATES:
+        raise ValueError(f"unknown camera-only state: {decision['state']!r}")
+    support = {"branch": "rgb_midas", "decision": decision,
+               "boxes": rgb["detections"]} if decision["state"] == "alert" else None
+    return decision["state"], support
+
+
 def low_support(estimate):
     evidence = estimate["lowEvidence"]
     return {"branch": "low_depth", "location": evidence} if estimate["state"] == "OBSTACLE" and evidence else None
@@ -94,6 +107,9 @@ def write_pass(scene, archive, native, modules, journal):
         if index != depth["frame"] or abs(round(depth["captureS"] * 1e9) - time_ns) > 1000:
             raise ValueError(f"{scene}/{index}: RGB and depth replays disagree about frame or time")
         chosen, _ = quality.frame_decisions(frame, geometry.get(index))
+        camera_state, camera = camera_support(rgb, floor.RGB_METHOD)
+        if camera_state != frame["inputStates"]["rgb"]:
+            raise ValueError(f"{scene}/{index}: camera-only decision differs from the fused RGB input")
         rgbd = frame["rgbd"]
         base_support = {"branch": rgbd.get("evidenceSource"), "decision": rgbd,
                         "boxes": rgb["detections"]} if chosen["base"] == "alert" else None
@@ -102,8 +118,8 @@ def write_pass(scene, archive, native, modules, journal):
         added = low_support(depth["continuedWarning"]) if depth["lowContinuationUsed"] else None
         if depth["lowContinuationUsed"] and (confirmed is not None or added is None):
             raise ValueError(f"{scene}/{index}: invalid low-obstacle continuation")
-        evidence = (base_support, flat_support, confirmed or flat_support, confirmed or flat_support or added)
-        states = (chosen["base"], chosen["flat_causal"], chosen["flat_causal"], chosen["flat_causal"])
+        evidence = (camera, base_support, flat_support, confirmed or flat_support, confirmed or flat_support or added)
+        states = (camera_state, chosen["base"], chosen["flat_causal"], chosen["flat_causal"], chosen["flat_causal"])
         warnings = {}
         for method, state, item in zip(METHODS, states, evidence, strict=True):
             state = "warning" if item is not None else JOURNAL_STATES[state]
@@ -249,7 +265,7 @@ def run(args, output):
     if native["driverSha256"] != lock["repo_sha256"]["tool/research_capture/StrayLowObstacleBenchmark.java"]:
         raise ValueError("Java driver changed during LiDAR replay")
 
-    manifest = {"scope": annotations["scope"], "methods": list(METHODS), "passes": []}
+    manifest = {"scope": annotations["scope"], "split": annotations["split"], "methods": list(METHODS), "passes": []}
     support = {}
     journal_path = output / "journal.csv"
     with journal_path.open("w", encoding="utf-8", newline="") as stream:
@@ -260,7 +276,7 @@ def run(args, output):
                 raise ValueError(f"{scene}: archive identity changed between validation and replay")
             if annotations["passes"][scene]["end_ns"] > round(capture["captureDurationS"] * 1e9):
                 raise ValueError(f"{scene}: end of the annotated window exceeds the recorded capture time")
-            print(f"{scene}: computing RGB and LiDAR decisions for {capture['frameCount']} frames", flush=True)
+            print(f"{scene}: computing camera, RGB-D and LiDAR decisions for {capture['frameCount']} frames", flush=True)
             support[scene] = write_pass(scene, path, capture, modules, journal)
             manifest["passes"].append({"id": scene, "archive": path.name, "archive_sha256": digests[scene]})
 

@@ -1,9 +1,18 @@
 {
   "frozen_on": "2026-12-03",
   "scope": "offline pilot frozen before corridor_08 recordings",
-  "amended_on": "2026-12-05",
-  "amendment": "time-to-contact timeliness, pass groups and long free-walk controls added before any corridor_08 recording",
+  "amendments": [
+    {
+      "date": "2026-12-05",
+      "change": "time-to-contact timeliness, pass groups and long free-walk controls added before any corridor_08 recording"
+    },
+    {
+      "date": "2026-12-08",
+      "change": "camera_only arm (YOLO + MiDaS decision on the RGB frame, no LiDAR) added as the first method, and every annotation file must name its split (dev or test); LiDAR methods, models and parameters unchanged; made before any corridor_08 recording"
+    }
+  ],
   "methods": [
+    "camera_only",
     "base",
     "flat_causal",
     "flat_plus_confirmed_low",
@@ -58,7 +67,7 @@
     "tool/research_capture/replay_stray_approaches.py": "6befca2a34b0813482b17e1524f7364c1319d056673311ffb7ad82d26f18a8e3",
     "tool/research_capture/replay_stray_fusion.py": "485aba990c138891f21fd6afc6ccfd5a58b7d156aff55d2aea5ed3b36c52cfb2",
     "tool/research_capture/replay_stray_warnings.py": "a69f2da41eedd73cbbb25de01378b45a38c81d32d9c3ff9fdfdf16f415a7e66a",
-    "tool/research_capture/run_obstacle_warning_pilot.py": "88bf57b78f903045ea0a67083749c7bd5c6c790c338c609e0c2997a7ce45bb8d",
+    "tool/research_capture/run_obstacle_warning_pilot.py": "a52ab42c43a6bc1826b6dd85a7411664b968faabc278018fb3e32ce10c239cf1",
     "tool/research_capture/suggest_walk_window.py": "8ede081c1b1e84c12d694dc656d8cc25c7f5a200f72e75bb4b8a90bade1ba1d6",
     "tools/ncnn/parity_test.py": "4112d58226a2b31c804255b1f6ee026c62944a7190457a90b28970e4c836da11"
   },

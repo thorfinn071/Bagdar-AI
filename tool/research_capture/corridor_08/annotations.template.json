@@ -1,5 +1,6 @@
 {
   "scope": "corridor_08 independent offline pilot",
+  "split": "test",
   "passes": {
     "ahead_1": {
       "archive": "ahead_1.zip",
