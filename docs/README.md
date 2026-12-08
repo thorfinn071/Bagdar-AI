@@ -11,6 +11,7 @@ A passing replay or emulator run does not establish physical-device readiness.
 - [Contribution and verification conventions](../CONTRIBUTING.md)
 - [Research dataset provisioning and publication status](../tool/datasets/README.md)
 - [App replay: the app's own warnings on the dev walks](../tool/app_replay/README.md)
+- [Phone pitch: what the app advises and what was tested, 2026-12-08](app-pitch-range-2026-12-08.md)
 - [Core scope](bagdar-core-scope.md) and [Core verifier](../tool/verify_core.md)
 - [Дорожная карта Bagdar с LiDAR, ARKit и ARCore](bagdar-rgbd-roadmap-2026-11-10.md)
 - [Quality observer v2: frozen evaluation, 2026-10-28](quality-observer-v2-evaluation-2026-10-28.md)

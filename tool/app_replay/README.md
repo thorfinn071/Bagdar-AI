@@ -134,6 +134,19 @@ This is a software replay. Do not present it as a phone result. Known difference
 - Chroma is flat grey; the app's depth and YOLO paths only read luma.
 - Motion comes from the recorded walking speed, not the app's IMU classifier.
 - Speech is assumed to last 1.5 s.
+- Every walk was held at 61–89° pitch. Onboarding asks for 30–60°, which no walk covers. See
+  [the pitch note](../../docs/app-pitch-range-2026-12-08.md).
+
+## Pitch sweep
+
+```powershell
+flutter test --no-pub tool/app_replay/pitch_sweep_test.dart   # writes output/app-replay/pitch-sweep.json
+```
+
+This needs no inputs. For each phone pitch from 30° to 89°, it renders exact synthetic floor
+scenes for the app's crop and camera model. It records how far the depth view reaches, the floor
+analyser's zone, the low-obstacle lane, and whether 12 cm and 30 cm boxes are found. Real MiDaS
+output is not exact geometry, so the detector results are an upper bound.
 
 ## Tests
 
