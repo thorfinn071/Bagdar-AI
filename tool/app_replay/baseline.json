@@ -2,7 +2,7 @@
  "format": "bagdar-app-replay-baseline-v1",
  "about": "App replay of the dev walks; see tool/app_replay/README.md. Software replay, not a phone result.",
  "measured": {
-  "commit": "1b00c5719b30a67eacb1c7376735d83d28b085fe",
+  "commit": "a5600f9f6c63d645d1f73f6f2e6f8ffc7abbf902",
   "lib_changes": ""
  },
  "settings": {
@@ -229,9 +229,9 @@
     "empty_minutes": 1.69,
     "beside_warned": 0,
     "real_hazard_warned": 1,
-    "ahead_caught": 16,
-    "ahead_median_distance_m": 1.03,
-    "warned_at_1m_or_more": 9,
+    "ahead_caught": 18,
+    "ahead_median_distance_m": 1.2,
+    "warned_at_1m_or_more": 16,
     "warned_at_1.5m_or_more": 2,
     "early_warnings": 1
    },
@@ -244,12 +244,17 @@
      "role": "ahead",
      "warnings": [
       [
-       7002276,
+       5801887,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ],
+      [
+       7802536,
        "hazard_low_obstacle",
        "p0Emergency"
       ]
      ],
-     "first_warning_m": 0.93,
+     "first_warning_m": 1.09,
      "early": 0
     },
     "corridor_01/dev01_laptop25_right_01.zip": {
@@ -260,12 +265,12 @@
      "role": "ahead",
      "warnings": [
       [
-       5201670,
+       4801542,
        "hazard_low_obstacle",
        "p0Emergency"
       ]
      ],
-     "first_warning_m": 1.04,
+     "first_warning_m": 1.24,
      "early": 0
     },
     "corridor_02/11cm_box_ahead_camera_to_right.zip": {
@@ -278,24 +283,24 @@
      "role": "ahead",
      "warnings": [
       [
-       10803422,
+       9202919,
        "hazard_low_obstacle",
        "p0Emergency"
       ]
      ],
-     "first_warning_m": 0.93,
+     "first_warning_m": 1.36,
      "early": 0
     },
     "corridor_02/11cm_box_ahead_stop_2m_before.zip": {
      "role": "ahead",
      "warnings": [
       [
-       7602425,
+       7002234,
        "hazard_low_obstacle",
        "p0Emergency"
       ]
      ],
-     "first_warning_m": 0.93,
+     "first_warning_m": 1.23,
      "early": 0
     },
     "corridor_02/11cm_box_on_right.zip": {
@@ -322,12 +327,17 @@
      "role": "ahead",
      "warnings": [
       [
-       7402431,
+       6802235,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ],
+      [
+       8802889,
        "hazard_low_obstacle",
        "p0Emergency"
       ]
      ],
-     "first_warning_m": 0.96,
+     "first_warning_m": 1.15,
      "early": 0
     },
     "corridor_03/90turn_box_ahead_in_3m.zip": {
@@ -356,12 +366,17 @@
      "role": "ahead",
      "warnings": [
       [
-       10003248,
+       8602796,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ],
+      [
+       10603442,
        "hazard_low_obstacle",
        "p0Emergency"
       ]
      ],
-     "first_warning_m": 1.05,
+     "first_warning_m": 1.41,
      "early": 0
     },
     "corridor_03/box_on_right_slow_walk.zip": {
@@ -372,12 +387,12 @@
      "role": "ahead",
      "warnings": [
       [
-       7485734,
+       6085286,
        "hazard_low_obstacle",
        "p0Emergency"
       ]
      ],
-     "first_warning_m": 0.93,
+     "first_warning_m": 1.18,
      "early": 0
     },
     "corridor_04/90turn_no_box_ahead.zip": {
@@ -400,12 +415,12 @@
      "role": "ahead",
      "warnings": [
       [
-       8469440,
+       7869245,
        "hazard_low_obstacle",
        "p0Emergency"
       ]
      ],
-     "first_warning_m": 0.9,
+     "first_warning_m": 1.08,
      "early": 0
     },
     "corridor_05/90turn_empty_corridor.zip": {
@@ -414,8 +429,14 @@
     },
     "corridor_06/turn_chair.zip": {
      "role": "ahead",
-     "warnings": [],
-     "first_warning_m": null,
+     "warnings": [
+      [
+       7252383,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 0.91,
      "early": 0
     },
     "corridor_06/turn_empty.zip": {
@@ -426,29 +447,29 @@
      "role": "ahead",
      "warnings": [
       [
-       6602139,
+       6402074,
        "hazard_low_obstacle",
        "p0Emergency"
       ],
       [
-       8602783,
+       8402719,
        "hazard_low_obstacle",
        "p0Emergency"
       ]
      ],
-     "first_warning_m": 1.15,
+     "first_warning_m": 1.21,
      "early": 0
     },
     "corridor_07/ahead_2_12cm.zip": {
      "role": "ahead",
      "warnings": [
       [
-       6602134,
+       6202005,
        "hazard_low_obstacle",
        "p0Emergency"
       ]
      ],
-     "first_warning_m": 1.09,
+     "first_warning_m": 1.24,
      "early": 0
     },
     "corridor_07/empty_1.zip": {
@@ -519,20 +540,31 @@
     },
     "third-test/12_cm_box_ahead.zip": {
      "role": "ahead",
-     "warnings": [],
-     "first_warning_m": null,
+     "warnings": [
+      [
+       7919120,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 1.42,
      "early": 0
     },
     "third-test/20_cm_box.zip": {
      "role": "ahead",
      "warnings": [
       [
-       7002279,
+       6602149,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ],
+      [
+       8102635,
        "hazard_low_obstacle",
        "p0Emergency"
       ]
      ],
-     "first_warning_m": 1.79,
+     "first_warning_m": 2.0,
      "early": 0
     },
     "third-test/30_cm_box.zip": {
