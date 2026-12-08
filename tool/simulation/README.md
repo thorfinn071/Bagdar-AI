@@ -308,6 +308,24 @@ This is procedural variation with ideal IMU, not measured sensor calibration.
 python tool/simulation/package_replay.py output/simulation-lab/new-breadth-experiment
 ```
 
+## Camera faults on a recorded dev walk
+
+`build_fault_corpus.py` plays one dev walk from the app replay's exported inputs
+(`output/app-replay/inputs`) with the phone held still. It injects a covered lens, dim and dark
+light, and a 20 s frame stall between normal segments. `summarize_faults.py` lines up what the
+app admitted for output (`feedback_dispatch`) and each source state change
+(`observation_transition`) with the segments. It refuses a report for a different clip, and one
+where the app did not play the whole clip unless `--partial` is given. The faults are pixel and
+delivery effects on real frames, not recordings of real faults. Results and limits are in
+`docs/failure-behaviour-2026-12-08.md`.
+
+```powershell
+python -B tool/simulation/build_fault_corpus.py
+./tool/simulation/lab.ps1 -Action run -Corpus output/simulation-lab/fault-v1 -Sequence all -StartEmulator
+./tool/simulation/lab.ps1 -Action collect -Corpus output/simulation-lab/fault-v1
+python -B tool/simulation/summarize_faults.py output/simulation-lab/fault-v1
+```
+
 ## Software checks
 
 ```powershell
