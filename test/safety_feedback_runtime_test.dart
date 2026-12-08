@@ -153,7 +153,7 @@ SafetyFeedbackRuntime _runtimeFor(
 
 void main() {
   test(
-    'a camera warning with no output is spoken once after recovery',
+    'a lost-camera warning with no output is spoken after recovery, then every 15 s',
     () async {
       var elapsedUs = 0;
       DateTime clock() => DateTime.fromMicrosecondsSinceEpoch(elapsedUs);
@@ -206,9 +206,19 @@ void main() {
       expect(started, 1);
       output.complete('camera-$elapsedUs');
       await _settle();
-      elapsedUs = 64000000;
+      // The camera is still lost, so the app cannot warn about anything:
+      // InspectionObservationWarnings.repeatInterval, not before.
+      elapsedUs = 46000000;
       publish();
+      await _settle();
       expect(output.speechKeys, hasLength(1));
+      elapsedUs = 47000000;
+      publish();
+      await _settle();
+      expect(output.speechKeys, [
+        'observation_camera_unavailable',
+        'observation_camera_unavailable',
+      ]);
     },
   );
 

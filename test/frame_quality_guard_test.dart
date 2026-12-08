@@ -247,6 +247,39 @@ void main() {
       expect(guard.cameraBlockedWarned, isFalse);
       expect(guard.lowLuminosityFrames, 0);
     });
+
+    test('a long cover clears as fast as a short one once the lens is '
+        'uncovered', () {
+      final guard = FrameQualityGuard(
+        weatherGate: WeatherGate(),
+        initialTime: DateTime(2024),
+      );
+      final dark = _makeUniform(64, 64, 5);
+      final bright = _makeVaried(64, 64, 7);
+      var ms = 0;
+      void frame(Uint8List y) => guard.evaluate(
+        yPlane: y,
+        bytesPerRow: 64,
+        width: 64,
+        height: 64,
+        now: DateTime(2024).add(Duration(milliseconds: ms += 33)),
+      );
+
+      // One minute covered at 30 fps.
+      for (int i = 0; i < 1800; i++) {
+        frame(dark);
+      }
+      expect(guard.cameraBlockedWarned, isTrue);
+      expect(guard.lowLuminosityFrames, FrameQualityGuard.kLowLuminosityStreak);
+      final framesToDrain =
+          (FrameQualityGuard.kLowLuminosityStreak /
+                  FrameQualityGuard.kLowLuminosityLeakyDecay)
+              .ceil();
+      for (int i = 0; i < framesToDrain; i++) {
+        frame(bright);
+      }
+      expect(guard.cameraBlockedWarned, isFalse);
+    });
   });
 
   group('FrameQualityGuard droplet detection', () {

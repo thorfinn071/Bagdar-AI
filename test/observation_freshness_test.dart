@@ -456,44 +456,61 @@ void main() {
     publish();
   });
 
-  test('outage speech gets one retry after audio comes back', () {
-    final clock = _Timeline();
+  test('a one-off warning gets one retry after audio comes back', () {
+    final clock = _Timeline()
+      ..rgbFrame()
+      ..note(yolo)
+      ..note(depth);
     final notices = <String>[];
     late bool Function() current;
     late void Function() started;
-    void publish({required bool audio}) =>
-        clock.warnings.publish((key, isCurrent, onSpeechStarted) {
-          notices.add(key);
-          current = isCurrent;
-          started = onSpeechStarted;
-        }, speechAvailable: audio);
+    void publish({required bool audio}) {
+      clock
+        ..rgbFrame()
+        ..note(depth)
+        ..note(geometry);
+      clock.warnings.publish((key, isCurrent, onSpeechStarted) {
+        notices.add(key);
+        current = isCurrent;
+        started = onSpeechStarted;
+      }, speechAvailable: audio);
+    }
 
     clock.advanceMs(2500);
     publish(audio: false);
     clock.advanceMs(750);
     publish(audio: false);
-    expect(notices, ['observation_camera_unavailable']);
+    expect(notices, ['observation_objects_unavailable']);
     clock.advanceMs(32000);
     publish(audio: true);
-    expect(notices, List.filled(2, 'observation_camera_unavailable'));
+    expect(notices, List.filled(2, 'observation_objects_unavailable'));
     expect(current(), isTrue);
 
     clock.advanceMs(32000);
     publish(audio: false);
     publish(audio: true);
     expect(notices, hasLength(2));
-    clock.rgbFrame();
+    clock.note(yolo);
     expect(current(), isFalse);
     started();
   });
 
   test('audio recovery leaves a warning alone after speech started', () {
-    final clock = _Timeline();
+    final clock = _Timeline()
+      ..rgbFrame()
+      ..note(yolo)
+      ..note(depth);
     var notices = 0;
-    void publish(bool audio) => clock.warnings.publish((_, _, started) {
-      notices++;
-      started();
-    }, speechAvailable: audio);
+    void publish(bool audio) {
+      clock
+        ..rgbFrame()
+        ..note(depth)
+        ..note(geometry);
+      clock.warnings.publish((_, _, started) {
+        notices++;
+        started();
+      }, speechAvailable: audio);
+    }
 
     clock.advanceMs(2500);
     publish(true);
@@ -503,6 +520,105 @@ void main() {
     clock.advanceMs(32000);
     publish(true);
     expect(notices, 1);
+  });
+
+  group('while the app cannot warn at all', () {
+    /// Runs [ms] of 10 Hz callbacks, publishing every 500 ms, and returns
+    /// the (time ms, key) of every warning.
+    List<(int, String)> run(
+      _Timeline clock,
+      int ms, {
+      required void Function() perFrame,
+      bool audio = true,
+      List<(int, String)>? into,
+      void Function(bool Function() isCurrent)? onCurrent,
+    }) {
+      final notices = into ?? <(int, String)>[];
+      for (var t = 0; t < ms; t += 100) {
+        clock.advanceMs(100);
+        perFrame();
+        if (clock.nowUs ~/ 1000 % 500 == 0) {
+          clock.warnings.publish((key, isCurrent, _) {
+            notices.add((clock.nowUs ~/ 1000, key));
+            onCurrent?.call(isCurrent);
+          }, speechAvailable: audio);
+        }
+      }
+      return notices;
+    }
+
+    void darkFrame(_Timeline clock) {
+      clock.observations.callbackReceived(clock.nowUs);
+      clock.note(
+        rgb,
+        usable: false,
+        reason: InspectionObservationWarnings.darkImageReason,
+      );
+    }
+
+    test('a covered or dark lens says to check the lens every 15 s', () {
+      final clock = _Timeline()..rgbFrame();
+      bool Function()? current;
+      final notices = run(
+        clock,
+        40000,
+        perFrame: () => darkFrame(clock),
+        onCurrent: (c) => current = c,
+      );
+      expect(clock.status(rgb).readiness, unavailable);
+      expect(notices.map((n) => n.$2).toSet(), {'observation_camera_dark'});
+      expect(notices, hasLength(3));
+      expect(notices[1].$1 - notices[0].$1, 15000);
+      expect(notices[2].$1 - notices[1].$1, 15000);
+      expect(current!(), isTrue);
+      clock.rgbFrame();
+      expect(current!(), isFalse);
+      expect(clock.warnings.keyFor(rgb), isNull);
+    });
+
+    test('the repeat also plays when speech is unavailable', () {
+      final clock = _Timeline();
+      final notices = run(clock, 40000, perFrame: () {}, audio: false);
+      expect(notices.map((n) => n.$2).toSet(), {
+        'observation_camera_unavailable',
+      });
+      expect(notices, hasLength(3));
+    });
+
+    test('lost depth repeats; a one-off message does not', () {
+      final clock = _Timeline()
+        ..rgbFrame()
+        ..note(yolo)
+        ..note(depth);
+      final notices = run(clock, 40000, perFrame: clock.rgbFrame);
+      final depthTimes = [
+        for (final (t, key) in notices)
+          if (key == 'observation_depth_unavailable') t,
+      ];
+      expect(depthTimes, hasLength(3));
+      expect(depthTimes[1] - depthTimes[0], 15000);
+      expect(
+        notices.where((n) => n.$2 == 'observation_objects_unavailable'),
+        hasLength(1),
+      );
+    });
+
+    test('a lens covered again soon after is said within 15 s, not 30', () {
+      final clock = _Timeline()..rgbFrame();
+      final notices = run(clock, 5000, perFrame: () => darkFrame(clock));
+      expect(notices, hasLength(1));
+      void goodFrame() => clock
+        ..rgbFrame()
+        ..note(yolo)
+        ..note(depth)
+        ..note(geometry);
+      run(clock, 3000, perFrame: goodFrame, into: notices);
+      expect(notices, hasLength(1));
+      run(clock, 20000, perFrame: () => darkFrame(clock), into: notices);
+      expect(notices, hasLength(2));
+      expect(notices[1].$2, 'observation_camera_dark');
+      expect(notices[1].$1 - notices[0].$1, 15000);
+    });
   });
 
   test('18 background and rotate-away-and-back cannot reuse evidence', () {

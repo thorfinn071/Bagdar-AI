@@ -502,6 +502,16 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           'Dart owner active plus newest pending, not native internal queue',
       'nativeInferenceQueue': 'not_instrumented',
     };
+    // What the user would hear and feel: every command the arbiter admits.
+    _vm.safetyFeedback.onDispatch = (command) =>
+        session.record('feedback_dispatch', {
+          'speechKey': command.speechKey,
+          'priority': command.priority.name,
+          'source': command.source.name,
+          'ruleId': command.ruleId,
+          'earcon': command.earcon.name,
+          'haptic': command.hapticPattern.name,
+        });
     try {
       _vm.setStatus('Симуляция: проверка кадров и загрузка штатных моделей');
       await session.prepare();
@@ -2408,10 +2418,12 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _handleQualityEvents(qualityReport.events);
     _vm.tracker.weatherDegraded = qualityReport.weatherDegraded;
 
-    final qualityRejection = qualityReport.aePipelineFrozen
-        ? 'exposure_transition'
-        : _qualityGuard.cameraBlockedWarned
+    // A confirmed dark or covered camera is the more specific reason: a long
+    // dark period also keeps tripping the exposure-transition guard.
+    final qualityRejection = _qualityGuard.cameraBlockedWarned
         ? 'camera_blocked'
+        : qualityReport.aePipelineFrozen
+        ? 'exposure_transition'
         : _qualityGuard.cameraFrozenWarned
         ? 'camera_frozen'
         : null;
@@ -3492,14 +3504,18 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       );
       changed = true;
       if (previous?.state != state) {
-        _fieldLog.log('observation_transition', {
+        final transition = {
           'source': entry.key.name,
           'from': previous?.state.name,
           'to': state.name,
           'reason': status.reason,
           'cameraGeneration': _vm.cameraSession.generation,
+        };
+        _fieldLog.log('observation_transition', {
+          ...transition,
           'elapsedUs': _observations.nowUs(),
         });
+        widget.simulation?.record('observation_transition', transition);
         if (entry.key == ObservationSource.semantic &&
             state == ComponentState.unavailable) {
           _vm.tracker.clear();

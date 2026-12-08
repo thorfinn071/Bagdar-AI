@@ -158,6 +158,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Изображение с камеры не подходит для осмотра.',
     'observation_camera_limited':
         'По изображению с камеры трудно оценить обстановку.',
+    'observation_camera_dark':
+        'Проверьте объектив. Изображение с камеры слишком тёмное.',
     'observation_objects_unavailable': 'Сейчас не могу распознавать предметы.',
     'observation_objects_limited': 'Могу пропустить некоторые предметы.',
     'observation_depth_unavailable':
@@ -1163,6 +1165,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Камерадағы көрініс шолуға жарамай тұр.',
     'observation_camera_limited':
         'Камерадағы көрініс арқылы айналаны бағалау қиын.',
+    'observation_camera_dark':
+        'Линзаны тексеріңіз. Камерадағы көрініс тым қараңғы.',
     'observation_objects_unavailable': 'Қазір заттарды тани алмаймын.',
     'observation_objects_limited': 'Кей заттарды байқамай қалуым мүмкін.',
     'observation_depth_unavailable':
@@ -2173,6 +2177,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'observation_camera_image_unavailable': 'I can’t use the camera image.',
     'observation_camera_limited':
         'It’s hard to assess your surroundings from the camera image.',
+    'observation_camera_dark': 'Check the lens. The camera image is too dark.',
     'observation_objects_unavailable': 'I can’t recognize objects right now.',
     'observation_objects_limited': 'I may miss some objects.',
     'observation_depth_unavailable':
