@@ -30,8 +30,6 @@ import 'thermal_monitor.dart';
 ///   * The host emits an extra verbal heartbeat
 ///     ("плохая видимость — аккуратно") every 60 s while the weather gate is
 ///     reporting degraded conditions.
-///   * `FallCountdownController` scales its cancel window by
-///     [kCancelWindowScale] (= 0.7 — 30 % shorter window).
 class WinterModeService extends ChangeNotifier {
   static const String kSettingsKey = 'winter_mode_manual';
 
@@ -45,9 +43,6 @@ class WinterModeService extends ChangeNotifier {
   /// short enough to react when stepping outside, long enough to ignore a
   /// single transient sensor glitch.
   static const int kAutoEnableMinAge = 2;
-
-  /// 0.7 = 30 % reduction in fall SOS cancel window per the Winter Mode spec.
-  static const double kCancelWindowScale = 0.7;
 
   /// Cadence of the "плохая видимость — аккуратно" verbal heartbeat while
   /// the weather gate is degraded in Winter Mode.

@@ -9,12 +9,14 @@ class SosContactDialog extends StatefulWidget {
   final Future<String?> Function() pickNumber;
   final Future<bool> Function(String) saveNumber;
   final bool Function()? canInteract;
+  final Future<bool> Function()? allowCountdownNotifications;
   const SosContactDialog({
     super.key,
     required this.initialNumber,
     required this.pickNumber,
     required this.saveNumber,
     this.canInteract,
+    this.allowCountdownNotifications,
   });
 
   @override
@@ -26,6 +28,8 @@ class _SosContactDialogState extends State<SosContactDialog> {
   final _focus = FocusNode();
   bool _busy = false;
   String? _error;
+  late bool _offerNotificationPermission =
+      widget.allowCountdownNotifications != null;
   bool get _canInteract => mounted && (widget.canInteract?.call() ?? true);
 
   @override
@@ -119,6 +123,26 @@ class _SosContactDialogState extends State<SosContactDialog> {
             icon: const Icon(Icons.contact_phone),
             label: Text(AppStrings.get('sos_contact_pick')),
           ),
+          if (_offerNotificationPermission)
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(48, 56)),
+              onPressed: _busy
+                  ? null
+                  : () async {
+                      if (!_canInteract) return;
+                      setState(() => _busy = true);
+                      try {
+                        final allowed =
+                            await widget.allowCountdownNotifications!();
+                        if (mounted && allowed) {
+                          _offerNotificationPermission = false;
+                        }
+                      } finally {
+                        if (mounted) setState(() => _busy = false);
+                      }
+                    },
+              child: Text(AppStrings.get('sos_allow_lock_controls')),
+            ),
           if (_error != null) ...[
             const SizedBox(height: 12),
             Semantics(liveRegion: true, child: Text(_error!)),

@@ -6,159 +6,184 @@ import 'package:sensors_plus/sensors_plus.dart';
 
 import '../models/constants.dart';
 
-/// V1.2: `running` distinguishes sustained fast movement (high accel, low
-/// gyro jitter) from `unstable` (high accel AND high gyro — e.g. bus ride).
-/// The detection interval is halved when running to compensate for the shorter
-/// time-to-collision at 3 m/s vs 1.5 m/s.
+/// Running is sustained acceleration with low rotational jitter. High
+/// acceleration and high rotation are treated as unstable motion.
 enum MotionState { stationary, walking, running, unstable }
 
 enum FallClass { tumble, collapse }
 
 class FallDetector {
+  FallDetector({DateTime Function()? clock}) : _now = clock ?? DateTime.now;
+
+  final DateTime Function() _now;
   StreamSubscription<AccelerometerEvent>? _sub;
   StreamSubscription<GyroscopeEvent>? _gyroSub;
-  bool _ready = false;
-  bool _gyroAvailable = false;
-  DateTime? _lastGyroEventAt;
+  Timer? _watchdog;
+  DateTime? _startedAt;
+  DateTime? _lastAccelAt;
+  DateTime? _lastGyroAt;
+  bool? _accelAvailable;
+  // Allow time for the first gyro sample before using the degraded profile.
+  bool _expectGyro = false;
 
   void Function(FallClass fallClass)? onFallDetected;
   void Function()? onSecondFallDuringLockout;
   void Function(MotionState state)? onMotionStateChanged;
-
-  /// Fired once when the gyroscope becomes unavailable (init failure, stream
-  /// error, or staleness watchdog). Host should announce a degraded-accuracy
-  /// TTS warning. Not fired again until gyro recovers and fails anew.
-  void Function()? onGyroUnavailable;
+  void Function(bool available)? onAccelerometerAvailabilityChanged;
+  VoidCallback? onGyroAvailable;
+  VoidCallback? onGyroUnavailable;
   void Function(String stage, {double? accel, double? gyro, int? stillFrames})?
   onStageChange;
 
-  DateTime _lastImpactAt = DateTime.fromMillisecondsSinceEpoch(0);
-  DateTime _lastFreeFallAt = DateTime.fromMillisecondsSinceEpoch(0);
-  DateTime _lastFreeFallLogAt = DateTime.fromMillisecondsSinceEpoch(0);
-  bool _impactDetected = false;
-  int _stillFrames = 0;
+  static const _samplePeriod = Duration(milliseconds: 50);
+  static const _maximumSampleGap = Duration(milliseconds: 250);
+  static const _maximumSampleDelay = Duration(milliseconds: 500);
+  static const _sensorTimeout = Duration(seconds: 2);
+  static const _gravity = 9.81;
+  static const _freeFallThreshold = 3.5;
+  static const _impactThreshold = 30.0;
+  static const _stillThreshold = 3.5;
+  static const _stillGyroMaxRadPerSec = 0.50;
+  static const _fallGyroImpactRadPerSec = 2.50;
+  static const _phoneDropGyroMaxRadPerSec = 1.00;
+  static const _freeFallWindow = Duration(milliseconds: 500);
+  static const _impactWindow = Duration(seconds: 5);
+  static const _tumbleStill = Duration(seconds: 2);
+  static const _degradedTumbleStill = Duration(seconds: 3);
+  static const _collapseImpactThreshold = 19.62;
+  static const _collapseSustain = Duration(milliseconds: 200);
+  static const _collapseStill = Duration(seconds: 5);
+  static const _collapseWindow = Duration(seconds: 10);
+  static const _cooldownAfterDetection = Duration(seconds: 20);
+  static const _cooldownAfterCancel = Duration(seconds: 5);
+  static const _postCancelGraceWindow = Duration(seconds: 60);
+  static const _sosLockoutWindow = Duration(seconds: 20);
+
   MotionState _motionState = MotionState.stationary;
   double _accelMotionScore = 0;
   double _gyroMotionScore = 0;
   double _lastAccelDeviation = 0;
   double _lastGyroMagnitude = 0;
 
-  double _postImpactGyroPeak = 0;
-  bool _wasStationaryAtImpact = false;
+  DateTime? _freeFallAt;
+  DateTime? _lastFreeFallLogAt;
+  DateTime? _impactAt;
+  DateTime? _tumbleStillSince;
+  DateTime? _tumbleAccelStillSince;
+  double _rotationPeak = 0;
+  bool _stationaryBeforeImpact = false;
+  bool _freeFallBeforeImpact = false;
 
-  DateTime? _classBAboveStartedAt;
-  bool _classBSustainQualified = false;
-  DateTime? _classBPostImpactStartedAt;
-  int _classBStillFrames = 0;
-  bool _classBWasWalking = false;
+  DateTime? _collapseAboveSince;
+  DateTime? _collapseImpactAt;
+  DateTime? _collapseStillSince;
+  bool _collapseWasMoving = false;
+  bool _collapseSustained = false;
 
-  static const double _freeFallThreshold = 3.5;
-  static const double _impactThreshold = 30.0;
-  static const double _stillThreshold = 3.5;
-  static const int _stillFramesRequired = 40;
-
-  /// Compensates for the loss of the rotational-confirmation signal: without
-  /// gyro we demand 50 % more still frames before declaring a tumble, to keep
-  /// the false-positive rate roughly comparable.
-  static const int _stillFramesRequiredDegraded = 60;
-  static const Duration _freeFallWindow = Duration(milliseconds: 500);
-  static const Duration _impactWindow = Duration(seconds: 5);
-  static const Duration _cooldownAfterDetection = Duration(seconds: 20);
-  static const Duration _cooldownAfterCancel = Duration(seconds: 5);
-
-  /// If no gyroscope event arrives within this window while the accelerometer
-  /// is alive, the gyro stream is considered hung and Class A switches to the
-  /// degraded (accel-only) profile.
-  static const Duration _gyroStalenessTimeout = Duration(seconds: 2);
-
-  static const double _stillGyroMaxRadPerSec = 0.50;
-
-  static const double _fallGyroImpactRadPerSec = 2.50;
-
-  static const double _phoneDropGyroMaxRadPerSec = 1.00;
-
-  static const double _classBImpactThreshold = 19.62;
-  static const Duration _classBSustainMin = Duration(milliseconds: 200);
-  static const int _classBStillFramesRequired = 100;
-  static const Duration _classBPostImpactTimeout = Duration(seconds: 10);
-
-  static const Duration _postCancelGraceWindow = Duration(seconds: 60);
-  static const Duration _sosLockoutWindow = Duration(seconds: 20);
-
-  DateTime _lastDetectionAt = DateTime.fromMillisecondsSinceEpoch(0);
-  DateTime? _postCancelGraceUntil;
+  DateTime? _lastDetectionAt;
+  DateTime? _lastCancelAt;
   DateTime? _sosLockoutEndAt;
 
   Future<void> init({
     Stream<AccelerometerEvent>? accelerometer,
     Stream<GyroscopeEvent>? gyroscope,
   }) async {
-    _ready = false;
+    dispose();
+    _startedAt = _now();
+    _expectGyro = true;
+    _accelAvailable = null;
     try {
       _sub =
           (accelerometer ??
-                  accelerometerEventStream(
-                    samplingPeriod: const Duration(milliseconds: 50),
-                  ))
+                  accelerometerEventStream(samplingPeriod: _samplePeriod))
               .listen(
                 _onAccel,
-                onError: (e) {
-                  debugPrint('FallDetector: accelerometer error $e');
+                onError: (Object error) {
+                  debugPrint('FallDetector: accelerometer error $error');
+                  _markAccelUnavailable();
                 },
               );
-      _ready = true;
-    } catch (e) {
-      debugPrint('FallDetector: accelerometer init failed: $e');
+    } catch (error) {
+      debugPrint('FallDetector: accelerometer init failed: $error');
+      _markAccelUnavailable();
     }
 
     try {
       _gyroSub =
-          (gyroscope ??
-                  gyroscopeEventStream(
-                    samplingPeriod: const Duration(milliseconds: 50),
-                  ))
+          (gyroscope ?? gyroscopeEventStream(samplingPeriod: _samplePeriod))
               .listen(
                 _onGyro,
-                onError: (e) {
-                  debugPrint('FallDetector: gyroscope error $e');
+                onError: (Object error) {
+                  debugPrint('FallDetector: gyroscope error $error');
                   _markGyroUnavailable();
                 },
               );
-      _gyroAvailable = true;
-      _lastGyroEventAt = DateTime.now();
-    } catch (e) {
-      debugPrint('FallDetector: gyroscope init failed: $e');
+    } catch (error) {
+      debugPrint('FallDetector: gyroscope init failed: $error');
       _markGyroUnavailable();
     }
 
-    if (_ready) {
-      debugPrint('FallDetector: initialized (gyroAvailable=$_gyroAvailable)');
+    _watchdog = Timer.periodic(_maximumSampleGap, (_) => _checkSensorHealth());
+  }
+
+  bool get isReady =>
+      _accelAvailable == true &&
+      _now().difference(_lastAccelAt!) <= _sensorTimeout;
+
+  bool get isGyroAvailable => _expectGyro && _lastGyroAt != null;
+  MotionState get motionState => _motionState;
+
+  void _checkSensorHealth() {
+    final now = _now();
+    final lastAccel = _lastAccelAt ?? _startedAt;
+    if (lastAccel != null && now.difference(lastAccel) > _sensorTimeout) {
+      _markAccelUnavailable();
+    }
+    final lastGyro = _lastGyroAt ?? _startedAt;
+    if (_expectGyro &&
+        lastGyro != null &&
+        now.difference(lastGyro) > _sensorTimeout) {
+      _markGyroUnavailable();
     }
   }
 
-  bool get isReady => _ready;
+  void _markAccelUnavailable() {
+    if (_accelAvailable == false) return;
+    _accelAvailable = false;
+    reset();
+    _resetMotion();
+    onAccelerometerAvailabilityChanged?.call(false);
+  }
 
-  /// Whether the gyroscope stream is currently producing usable events.
-  /// When false, Class A fall detection runs in a degraded accel-only profile
-  /// (no rotational confirmation, raised still-frame requirement).
-  bool get isGyroAvailable => _gyroAvailable;
-
-  /// Marks the gyroscope as unavailable and fires [onGyroUnavailable] exactly
-  /// once per true→false transition. Idempotent: no-op if already unavailable.
   void _markGyroUnavailable() {
-    if (!_gyroAvailable) return;
-    _gyroAvailable = false;
-    debugPrint(
-      'FallDetector: gyroscope unavailable — switching to degraded Class A profile',
-    );
+    if (!_expectGyro) return;
+    _expectGyro = false;
+    _lastGyroMagnitude = 0;
+    _gyroMotionScore = 0;
+    _tumbleStillSince = null;
+    _collapseStillSince = null;
+    _rotationPeak = 0;
     onGyroUnavailable?.call();
   }
 
-  MotionState get motionState => _motionState;
+  bool _validSample(DateTime sample, DateTime? previous) {
+    final age = _now().difference(sample);
+    return age >= -_maximumSampleGap &&
+        age <= _maximumSampleDelay &&
+        (previous == null || sample.isAfter(previous));
+  }
+
+  bool _hasPairedGyro(DateTime at) {
+    final sample = _lastGyroAt;
+    return sample != null && at.difference(sample).abs() <= _maximumSampleGap;
+  }
 
   @visibleForTesting
-  bool isInPostCancelGraceAt(DateTime t) =>
-      _postCancelGraceUntil != null && t.isBefore(_postCancelGraceUntil!);
+  bool isInPostCancelGraceAt(DateTime t) {
+    final lastCancel = _lastCancelAt;
+    return lastCancel != null &&
+        t.isBefore(lastCancel.add(_postCancelGraceWindow));
+  }
 
   @visibleForTesting
   bool isInSosLockoutAt(DateTime t) =>
@@ -176,53 +201,50 @@ class FallDetector {
   @visibleForTesting
   void onGyroForTesting(GyroscopeEvent event) => _onGyro(event);
 
-  /// Forces the gyro-availability state for testing. When [available] is true,
-  /// [lastEventAt] defaults to now; pass an old timestamp to simulate a hung
-  /// stream and exercise the staleness watchdog.
   @visibleForTesting
   void setGyroAvailableForTesting(bool available, {DateTime? lastEventAt}) {
-    _gyroAvailable = available;
-    _lastGyroEventAt = available ? (lastEventAt ?? DateTime.now()) : null;
+    _expectGyro = available;
+    _lastGyroAt = available ? (lastEventAt ?? _now()) : null;
   }
 
-  @visibleForTesting
-  void markGyroUnavailableForTesting() => _markGyroUnavailable();
-
   void _onAccel(AccelerometerEvent event) {
+    final at = event.timestamp;
+    if (!_validSample(at, _lastAccelAt)) return;
     final magnitude = math.sqrt(
       event.x * event.x + event.y * event.y + event.z * event.z,
     );
+    if (!magnitude.isFinite) return;
 
-    final accelWithoutGravity = (magnitude - 9.81).abs();
-    _lastAccelDeviation = accelWithoutGravity;
+    _checkSensorHealth();
+    final previous = _lastAccelAt;
+    if (previous != null && at.difference(previous) > _maximumSampleGap) {
+      reset();
+      _resetMotion();
+    }
+    _lastAccelAt = at;
+    if (_accelAvailable != true) {
+      _accelAvailable = true;
+      onAccelerometerAvailabilityChanged?.call(true);
+    }
+    final beforeImpact = _motionState;
+    final deviation = (magnitude - _gravity).abs();
+    _lastAccelDeviation = deviation;
     _updateMotionState();
 
-    final now = DateTime.now();
-
-    // Staleness watchdog: if the gyro stream has not produced an event within
-    // the timeout while the accelerometer is alive, treat gyro as dead and
-    // switch Class A to the degraded accel-only profile.
-    if (_gyroAvailable &&
-        _lastGyroEventAt != null &&
-        now.difference(_lastGyroEventAt!) > _gyroStalenessTimeout) {
-      _markGyroUnavailable();
-    }
-
-    final inPostCancelGrace =
-        _postCancelGraceUntil != null && now.isBefore(_postCancelGraceUntil!);
-    final inSosLockout =
-        _sosLockoutEndAt != null && now.isBefore(_sosLockoutEndAt!);
-    final cooldownActive =
-        now.difference(_lastDetectionAt) < _cooldownAfterDetection;
-    if (!inPostCancelGrace && !inSosLockout && cooldownActive) return;
-    if (_sosLockoutEndAt != null && !now.isBefore(_sosLockoutEndAt!)) {
-      _sosLockoutEndAt = null;
+    final lastDetection = _lastDetectionAt;
+    if (lastDetection != null &&
+        !isInPostCancelGraceAt(at) &&
+        !isInSosLockoutAt(at) &&
+        at.difference(lastDetection) < _cooldownAfterDetection) {
+      return;
     }
 
     if (magnitude < _freeFallThreshold) {
-      _lastFreeFallAt = now;
-      if (now.difference(_lastFreeFallLogAt) > const Duration(seconds: 1)) {
-        _lastFreeFallLogAt = now;
+      _freeFallAt = at;
+      final logged = _lastFreeFallLogAt;
+      if (logged == null ||
+          at.difference(logged) > const Duration(seconds: 1)) {
+        _lastFreeFallLogAt = at;
         onStageChange?.call(
           'freefall',
           accel: magnitude,
@@ -231,332 +253,271 @@ class FallDetector {
       }
     }
 
-    _processClassB(now, accelWithoutGravity);
+    _processCollapse(at, deviation, beforeImpact);
+    _processTumble(at, deviation, beforeImpact);
+  }
 
-    if (!_impactDetected) {
-      if (accelWithoutGravity > _impactThreshold) {
-        final wasRecentFreeFall =
-            now.difference(_lastFreeFallAt) < _freeFallWindow;
+  bool _quiet(DateTime at, double deviation) =>
+      deviation < _stillThreshold &&
+      (!_expectGyro ||
+          (_hasPairedGyro(at) && _lastGyroMagnitude < _stillGyroMaxRadPerSec));
 
-        _impactDetected = true;
-        _lastImpactAt = now;
-        _stillFrames = 0;
-        _wasStationaryAtImpact = _motionState == MotionState.stationary;
+  bool _withinCancelCooldown(DateTime at) {
+    final cancelledAt = _lastCancelAt;
+    return cancelledAt != null &&
+        at.isBefore(cancelledAt.add(_cooldownAfterCancel));
+  }
 
-        _postImpactGyroPeak = _lastGyroMagnitude;
-        debugPrint(
-          'FallDetector: impact detected (${magnitude.toStringAsFixed(1)} m/s², FF=$wasRecentFreeFall, gyro=${_lastGyroMagnitude.toStringAsFixed(2)})',
-        );
-        onStageChange?.call(
-          'impact',
-          accel: accelWithoutGravity,
-          gyro: _lastGyroMagnitude,
-        );
-      }
-      return;
-    }
-
-    if (now.difference(_lastImpactAt) > _impactWindow) {
-      _impactDetected = false;
-      _stillFrames = 0;
+  void _processTumble(DateTime at, double deviation, MotionState beforeImpact) {
+    final impact = _impactAt;
+    if (impact != null && at.difference(impact) > _impactWindow) {
       onStageChange?.call(
         'aborted_timeout',
-        accel: accelWithoutGravity,
-        gyro: _postImpactGyroPeak,
-        stillFrames: _stillFrames,
+        accel: deviation,
+        gyro: _rotationPeak,
       );
-      _postImpactGyroPeak = 0;
+      _resetTumble();
+    }
+    if (_impactAt == null) {
+      if (deviation <= _impactThreshold) return;
+      final freeFall = _freeFallAt;
+      final freshFreeFall =
+          freeFall != null &&
+          freeFall.isBefore(at) &&
+          at.difference(freeFall) < _freeFallWindow;
+      if (_withinCancelCooldown(at) && !freshFreeFall) return;
+      _freeFallBeforeImpact = freshFreeFall;
+      _stationaryBeforeImpact = beforeImpact == MotionState.stationary;
+      _impactAt = at;
+      _tumbleStillSince = null;
+      _tumbleAccelStillSince = null;
+      _rotationPeak = _expectGyro && _hasPairedGyro(at)
+          ? _lastGyroMagnitude
+          : 0;
+      onStageChange?.call('impact', accel: deviation, gyro: _rotationPeak);
       return;
     }
 
-    final accelStill = accelWithoutGravity < _stillThreshold;
-    final gyroStill = _lastGyroMagnitude < _stillGyroMaxRadPerSec;
-    // Degraded profile (no gyro): stillness is accel-only.
-    final stillNow = _gyroAvailable ? (accelStill && gyroStill) : accelStill;
-    if (stillNow) {
-      _stillFrames++;
-    } else if (accelWithoutGravity > _impactThreshold * 0.5) {
-      _stillFrames = 0;
-    } else if (_gyroAvailable && !gyroStill) {
-      _stillFrames = 0;
-    }
+    _tumbleAccelStillSince = deviation < _stillThreshold
+        ? _tumbleAccelStillSince ?? at
+        : null;
+    _tumbleStillSince = _quiet(at, deviation) ? _tumbleStillSince ?? at : null;
+    final since = _expectGyro ? _tumbleStillSince : _tumbleAccelStillSince;
+    if (since == null) return;
+    final stillFor = at.difference(since);
+    if (stillFor < (_expectGyro ? _tumbleStill : _degradedTumbleStill)) return;
 
-    final stillFramesRequired = _gyroAvailable
-        ? _stillFramesRequired
-        : _stillFramesRequiredDegraded;
-    if (_stillFrames >= stillFramesRequired) {
-      final hadRotationalImpact =
-          _postImpactGyroPeak >= _fallGyroImpactRadPerSec;
-      final peak = _postImpactGyroPeak;
-      final hadRecentFreeFall =
-          _lastImpactAt.difference(_lastFreeFallAt).abs() < _freeFallWindow;
-
-      final isPhoneDrop =
-          peak < _phoneDropGyroMaxRadPerSec && !hadRecentFreeFall;
-
+    final peak = _rotationPeak;
+    final hadFreeFall = _freeFallBeforeImpact;
+    final wasStationary = _stationaryBeforeImpact;
+    _resetTumble();
+    onStageChange?.call(
+      'stillness_reached',
+      accel: deviation,
+      gyro: peak,
+      stillFrames: stillFor.inMilliseconds ~/ _samplePeriod.inMilliseconds,
+    );
+    if (_expectGyro && peak < _fallGyroImpactRadPerSec) {
       onStageChange?.call(
-        'stillness_reached',
-        accel: accelWithoutGravity,
+        peak < _phoneDropGyroMaxRadPerSec && !hadFreeFall
+            ? 'aborted_phone_drop'
+            : 'aborted_no_rotation',
+        accel: deviation,
         gyro: peak,
-        stillFrames: _stillFrames,
       );
-      _impactDetected = false;
-      _stillFrames = 0;
-      _postImpactGyroPeak = 0;
-
-      // Phone-drop and rotational-impact checks rely on gyro data and are
-      // skipped in the degraded profile — without gyro they would always
-      // abort (peak stays 0), making Class A completely dead.
-      if (_gyroAvailable && isPhoneDrop) {
-        debugPrint(
-          'FallDetector: stillness reached but classified as phone drop '
-          '(peak=${peak.toStringAsFixed(2)}, freeFall=$hadRecentFreeFall) — ignoring.',
-        );
-        onStageChange?.call(
-          'aborted_phone_drop',
-          accel: accelWithoutGravity,
-          gyro: peak,
-        );
-        return;
-      }
-      if (_gyroAvailable && !hadRotationalImpact) {
-        debugPrint(
-          'FallDetector: stillness reached but no rotational impact '
-          '(peak=${peak.toStringAsFixed(2)}) — ignoring.',
-        );
-        onStageChange?.call(
-          'aborted_no_rotation',
-          accel: accelWithoutGravity,
-          gyro: peak,
-        );
-        return;
-      }
-      if (_wasStationaryAtImpact && !hadRecentFreeFall) {
-        debugPrint(
-          'FallDetector: user was stationary and no freefall — '
-          'likely placed down, ignoring.',
-        );
-        onStageChange?.call(
-          'aborted_stationary_no_freefall',
-          accel: accelWithoutGravity,
-          gyro: peak,
-        );
-        return;
-      }
-      if (_sosLockoutEndAt != null && now.isBefore(_sosLockoutEndAt!)) {
-        debugPrint(
-          'FallDetector: Class A SECOND FALL DURING LOCKOUT — queueing follow-up',
-        );
-        onStageChange?.call(
-          'confirmed_during_lockout',
-          accel: accelWithoutGravity,
-          gyro: peak,
-        );
-        _resetClassB();
-        onSecondFallDuringLockout?.call();
-        return;
-      }
-      _lastDetectionAt = now;
-      debugPrint('FallDetector: FALL CONFIRMED — triggering callback');
-      onStageChange?.call('confirmed', accel: accelWithoutGravity, gyro: peak);
-      _resetClassB();
-      onFallDetected?.call(FallClass.tumble);
+      return;
     }
+    if (wasStationary && !hadFreeFall) {
+      onStageChange?.call(
+        'aborted_stationary_no_freefall',
+        accel: deviation,
+        gyro: peak,
+      );
+      return;
+    }
+    _confirm(FallClass.tumble, at, deviation, peak);
   }
 
-  void _processClassB(DateTime now, double accelWithoutGravity) {
-    if (accelWithoutGravity > _classBImpactThreshold) {
-      _classBAboveStartedAt ??= now;
-      if (!_classBSustainQualified &&
-          now.difference(_classBAboveStartedAt!) >= _classBSustainMin) {
-        _classBSustainQualified = true;
-        _classBWasWalking =
-            _motionState == MotionState.walking ||
-            _motionState == MotionState.running;
+  void _processCollapse(
+    DateTime at,
+    double deviation,
+    MotionState beforeImpact,
+  ) {
+    final impact = _collapseImpactAt;
+    if (impact != null && at.difference(impact) > _collapseWindow) {
+      onStageChange?.call(
+        'class_b_aborted_timeout',
+        accel: deviation,
+        gyro: _lastGyroMagnitude,
+      );
+      _resetCollapse();
+    }
+    if (deviation > _collapseImpactThreshold && _collapseImpactAt == null) {
+      if (_collapseAboveSince == null) {
+        _collapseAboveSince = at;
+        _collapseWasMoving =
+            !_withinCancelCooldown(at) &&
+            (beforeImpact == MotionState.walking ||
+                beforeImpact == MotionState.running);
+      }
+      if (!_collapseSustained &&
+          at.difference(_collapseAboveSince!) >= _collapseSustain) {
+        _collapseSustained = true;
         onStageChange?.call(
           'class_b_sustain',
-          accel: accelWithoutGravity,
+          accel: deviation,
           gyro: _lastGyroMagnitude,
         );
       }
-      _classBStillFrames = 0;
       return;
     }
 
-    _classBAboveStartedAt = null;
-    if (!_classBSustainQualified) return;
-
-    if (_classBPostImpactStartedAt == null) {
-      _classBPostImpactStartedAt = now;
-      _classBStillFrames = 0;
-    }
-
-    if (now.difference(_classBPostImpactStartedAt!) >
-        _classBPostImpactTimeout) {
-      onStageChange?.call(
-        'class_b_aborted_timeout',
-        accel: accelWithoutGravity,
-        gyro: _lastGyroMagnitude,
-        stillFrames: _classBStillFrames,
-      );
-      _resetClassB();
+    _collapseAboveSince = null;
+    if (!_collapseSustained) return;
+    _collapseImpactAt ??= at;
+    if (!_quiet(at, deviation)) {
+      _collapseStillSince = null;
       return;
     }
-
-    final accelStill = accelWithoutGravity < _stillThreshold;
-    final gyroStill = _lastGyroMagnitude < _stillGyroMaxRadPerSec;
-    if (accelStill && gyroStill) {
-      _classBStillFrames++;
-    } else {
-      _classBStillFrames = 0;
-    }
-
-    if (_classBStillFrames < _classBStillFramesRequired) return;
-
-    if (!_classBWasWalking) {
+    final since = _collapseStillSince ??= at;
+    if (at.difference(since) < _collapseStill) return;
+    if (!_collapseWasMoving) {
       onStageChange?.call(
         'class_b_aborted_not_walking',
-        accel: accelWithoutGravity,
+        accel: deviation,
         gyro: _lastGyroMagnitude,
-        stillFrames: _classBStillFrames,
       );
-      _resetClassB();
+      _resetCollapse();
       return;
     }
-
-    if (_sosLockoutEndAt != null && now.isBefore(_sosLockoutEndAt!)) {
-      debugPrint(
-        'FallDetector: Class B SECOND FALL DURING LOCKOUT — queueing follow-up',
-      );
-      onStageChange?.call(
-        'class_b_confirmed_during_lockout',
-        accel: accelWithoutGravity,
-        gyro: _lastGyroMagnitude,
-        stillFrames: _classBStillFrames,
-      );
-      _resetClassB();
-      onSecondFallDuringLockout?.call();
-      return;
-    }
-    _lastDetectionAt = now;
-    debugPrint('FallDetector: CLASS B (slow collapse) CONFIRMED');
-    onStageChange?.call(
-      'class_b_confirmed',
-      accel: accelWithoutGravity,
-      gyro: _lastGyroMagnitude,
-      stillFrames: _classBStillFrames,
-    );
-    _resetClassB();
-    onFallDetected?.call(FallClass.collapse);
+    _confirm(FallClass.collapse, at, deviation, _lastGyroMagnitude);
   }
 
-  void _resetClassB() {
-    _classBAboveStartedAt = null;
-    _classBSustainQualified = false;
-    _classBPostImpactStartedAt = null;
-    _classBStillFrames = 0;
-    _classBWasWalking = false;
+  void _confirm(FallClass fall, DateTime at, double accel, double gyro) {
+    final secondFall = isInSosLockoutAt(at);
+    final prefix = fall == FallClass.collapse ? 'class_b_' : '';
+    final stage = secondFall ? 'confirmed_during_lockout' : 'confirmed';
+    reset();
+    onStageChange?.call('$prefix$stage', accel: accel, gyro: gyro);
+    if (secondFall) {
+      onSecondFallDuringLockout?.call();
+    } else {
+      _lastDetectionAt = at;
+      onFallDetected?.call(fall);
+    }
   }
 
   void _onGyro(GyroscopeEvent event) {
-    _lastGyroEventAt = DateTime.now();
-    // Recovery: if gyro events resume after a staleness/error gap, exit the
-    // degraded profile so full rotational confirmation is restored.
-    if (!_gyroAvailable) {
-      _gyroAvailable = true;
-      debugPrint(
-        'FallDetector: gyroscope recovered — exiting degraded Class A profile',
-      );
-    }
-
-    _lastGyroMagnitude = math.sqrt(
+    final at = event.timestamp;
+    if (!_validSample(at, _lastGyroAt)) return;
+    final magnitude = math.sqrt(
       event.x * event.x + event.y * event.y + event.z * event.z,
     );
-
-    if (_impactDetected && _lastGyroMagnitude > _postImpactGyroPeak) {
-      _postImpactGyroPeak = _lastGyroMagnitude;
+    if (!magnitude.isFinite) return;
+    final wasAvailable = isGyroAvailable;
+    _lastGyroAt = at;
+    _expectGyro = true;
+    _lastGyroMagnitude = magnitude;
+    if (!wasAvailable) {
+      _tumbleStillSince = null;
+      _collapseStillSince = null;
+      onGyroAvailable?.call();
     }
 
-    if ((_lastGyroMagnitude - _gyroMotionScore).abs() > 0.1) {
+    final impact = _impactAt;
+    if (impact != null && !at.isBefore(impact) && magnitude > _rotationPeak) {
+      _rotationPeak = magnitude;
+    }
+    if (isReady && (magnitude - _gyroMotionScore).abs() > 0.1) {
       _updateMotionState();
     }
   }
 
   void _updateMotionState() {
-    final accelScore = (_lastAccelDeviation / 9.81).clamp(0.0, 2.0);
+    final accelScore = (_lastAccelDeviation / _gravity).clamp(0.0, 2.0);
     final gyroScore = (_lastGyroMagnitude / 1.2).clamp(0.0, 2.0);
-
     _accelMotionScore = (_accelMotionScore * 0.88) + (accelScore * 0.12);
     _gyroMotionScore = (_gyroMotionScore * 0.88) + (gyroScore * 0.12);
-
     final combined = (_accelMotionScore * 0.65) + (_gyroMotionScore * 0.35);
 
-    final MotionState nextState;
+    final MotionState next;
     if (combined < 0.12) {
-      nextState = MotionState.stationary;
+      next = MotionState.stationary;
     } else if (combined < 0.45) {
-      nextState = MotionState.walking;
+      next = MotionState.walking;
     } else if (_accelMotionScore > kRunningAccelScoreThreshold &&
         _gyroMotionScore < kRunningGyroScoreMax) {
-      // High body-motion accel with low rotational jitter = running.
-      // High gyro alongside high accel = being jostled (bus/unstable).
-      nextState = MotionState.running;
+      next = MotionState.running;
     } else {
-      nextState = MotionState.unstable;
+      next = MotionState.unstable;
     }
+    _setMotion(next);
+  }
 
-    if (nextState == _motionState) return;
+  void _setMotion(MotionState state) {
+    if (state == _motionState) return;
+    _motionState = state;
+    onMotionStateChanged?.call(state);
+    debugPrint('FallDetector: motion → $state');
+  }
 
-    _motionState = nextState;
-    onMotionStateChanged?.call(_motionState);
-    debugPrint('FallDetector: motion → $_motionState');
+  void _resetMotion() {
+    _lastAccelDeviation = 0;
+    _accelMotionScore = 0;
+    _gyroMotionScore = 0;
+    _setMotion(MotionState.stationary);
+  }
+
+  void _resetTumble() {
+    _impactAt = null;
+    _tumbleStillSince = null;
+    _tumbleAccelStillSince = null;
+    _rotationPeak = 0;
+    _stationaryBeforeImpact = false;
+    _freeFallBeforeImpact = false;
+  }
+
+  void _resetCollapse() {
+    _collapseAboveSince = null;
+    _collapseImpactAt = null;
+    _collapseStillSince = null;
+    _collapseWasMoving = false;
+    _collapseSustained = false;
   }
 
   void reset() {
-    _impactDetected = false;
-    _stillFrames = 0;
-    _postImpactGyroPeak = 0;
-    _wasStationaryAtImpact = false;
-    _resetClassB();
+    _freeFallAt = null;
+    _resetTumble();
+    _resetCollapse();
   }
 
   void notifyCancelled() {
-    final now = DateTime.now();
-    _lastDetectionAt = now.subtract(
-      _cooldownAfterDetection - _cooldownAfterCancel,
-    );
-    _postCancelGraceUntil = now.add(_postCancelGraceWindow);
+    _lastCancelAt = _now();
     _sosLockoutEndAt = null;
-    _impactDetected = false;
-    _stillFrames = 0;
-    _postImpactGyroPeak = 0;
-    _wasStationaryAtImpact = false;
-    _resetClassB();
+    reset();
   }
 
-  /// Marks that the SOS for the just-confirmed fall has been delivered.
-  /// Opens a [_sosLockoutWindow] during which any second confirmed fall is
-  /// routed to [onSecondFallDuringLockout] instead of [onFallDetected],
-  /// so the host can queue a follow-up SMS without re-triggering the
-  /// countdown UI / a duplicate primary SOS.
   void notifyFallSosSent() {
-    final now = DateTime.now();
+    final now = _now();
     _sosLockoutEndAt = now.add(_sosLockoutWindow);
     _lastDetectionAt = now;
-    _impactDetected = false;
-    _stillFrames = 0;
-    _postImpactGyroPeak = 0;
-    _wasStationaryAtImpact = false;
-    _resetClassB();
+    reset();
   }
 
   void dispose() {
-    _sub?.cancel();
+    _watchdog?.cancel();
+    _watchdog = null;
+    unawaited(_sub?.cancel());
     _sub = null;
-    _gyroSub?.cancel();
+    unawaited(_gyroSub?.cancel());
     _gyroSub = null;
-    _ready = false;
-    _gyroAvailable = false;
-    _lastGyroEventAt = null;
+    _expectGyro = false;
+    _accelAvailable = null;
+    _lastAccelAt = null;
+    _lastGyroAt = null;
+    _lastGyroMagnitude = 0;
+    _startedAt = null;
+    reset();
+    _resetMotion();
   }
 }

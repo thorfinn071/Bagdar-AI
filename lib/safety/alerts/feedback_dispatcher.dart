@@ -72,6 +72,8 @@ class FeedbackDispatcher {
     DateTime Function()? clock,
     bool Function()? isCurrent,
     void Function()? onSpeechStarted,
+    bool includeSpeech = true,
+    bool includeCues = true,
   }) async {
     DateTime currentTime() => clock?.call() ?? now;
     bool stillCurrent() => isCurrent?.call() ?? true;
@@ -130,6 +132,8 @@ class FeedbackDispatcher {
                   now: requestedAt,
                   device: output.hapticCapabilities,
                   riskIncreased: riskIncreased,
+                  urgentProblem:
+                      command.source == FeedbackCommandSource.emergency,
                 )
                 .cue
           : null;
@@ -216,17 +220,17 @@ class FeedbackDispatcher {
       return accepted;
     }
 
-    if (output.ttsAvailable) {
+    if (includeSpeech && output.ttsAvailable) {
       try {
         speech = output.speak(command);
       } catch (_) {
         // The other output channels can still deliver this command.
       }
     }
-    final earcon = deliverEarcon();
+    final earcon = includeCues ? deliverEarcon() : Future.value(false);
     final needsHapticFallback =
-        command.hapticPattern == FeedbackHapticPattern.none;
-    final haptic = needsHapticFallback
+        includeCues && command.hapticPattern == FeedbackHapticPattern.none;
+    final haptic = !includeCues || needsHapticFallback
         ? null
         : deliverHaptic(command.hapticPattern);
     final playback = speech;
@@ -247,7 +251,8 @@ class FeedbackDispatcher {
     }
 
     final speechReplyAt = currentTime();
-    if (canDeliverAt(speechReplyAt) &&
+    if (includeSpeech &&
+        canDeliverAt(speechReplyAt) &&
         (!speechDelivered ||
             healthCoordinator.component(CoreComponent.alertAudio) == null)) {
       healthCoordinator.note(
@@ -264,7 +269,7 @@ class FeedbackDispatcher {
     }
     if (haptic != null) {
       hapticDelivered = await haptic;
-    } else if (!speechDelivered) {
+    } else if (needsHapticFallback && !speechDelivered) {
       hapticDelivered = await deliverHaptic(fallbackHapticFor(command));
     }
     earconDelivered = await earcon;
@@ -289,6 +294,9 @@ class FeedbackDispatcher {
   /// vibration of its own. It keeps the command's meaning: a hazard is a
   /// CAUTION, not a system PROBLEM.
   static FeedbackHapticPattern fallbackHapticFor(FeedbackCommand command) {
+    if (command.source == FeedbackCommandSource.emergency) {
+      return FeedbackHapticPattern.sos;
+    }
     if (command.priority == SafetyPriority.p0Emergency) {
       return FeedbackHapticPattern.immediateStop;
     }

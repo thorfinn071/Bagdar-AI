@@ -8,8 +8,8 @@ import '../models/speech_job.dart';
 import '../models/strings.dart';
 import '../safety/alerts/feedback_command.dart';
 import '../safety/planning/safety_action.dart';
-import '../services/fall_detector.dart' show FallClass, MotionState;
-import '../services/field_logger.dart';
+import '../services/fall_detector.dart' show FallClass;
+import '../services/fall_countdown_notification.dart';
 import '../safety/alerts/alert_cues.dart';
 import '../services/haptic_service.dart';
 import '../services/sos_service.dart';
@@ -38,22 +38,11 @@ class FallCountdownController extends ChangeNotifier {
   final VoidCallback? onSosSent;
   final FallSafetyFeedback? onSafetyFeedback;
 
-  /// Optional probe for Winter Mode. When it returns true at the moment
-  /// [start] is called, the countdown window is scaled by
-  /// [WinterModeService.kCancelWindowScale] (= 0.7, 30 % shorter) per the
-  /// Winter Mode spec. Two-phrase confirmation for voice cancel is already
-  /// always mandatory (C1), so the only additional tightening is the timer.
-  final bool Function()? winterModeProvider;
-
-  /// Optional motion-state probe for the dazed-user SOS path (audit 4.2).
-  /// When provided, the controller reads the current [MotionState] at the
-  /// 5-second dazed check to decide whether to cancel (user moving) or
-  /// escalate to early SOS (user stationary and unresponsive).
-  final MotionState Function()? motionStateProvider;
+  final FallCountdownNotification? notification;
+  final DateTime Function() _now;
 
   static const Duration kInitialDuration = Duration(seconds: 15);
   static const Duration kCollapseDuration = Duration(seconds: 30);
-  static const double kWinterCancelWindowScale = 0.7;
 
   static const Duration kVoiceConfirmWindow = Duration(seconds: 4);
   static const Duration kCorroborationWindow = Duration(seconds: 3);
@@ -70,22 +59,26 @@ class FallCountdownController extends ChangeNotifier {
   final double Function()? deliberateTapThresholdProvider;
 
   Timer? _timer;
+  late DateTime _deadline;
   int _secondsLeft = 0;
-  Duration _currentDuration = kInitialDuration;
+  bool _foreground = true;
   bool _active = false;
   int _countdownGeneration = 0;
+  int? _notificationIncident;
+  int _notificationAction = 0;
+  bool _extendedForConfirmation = false;
   int? _lastAnnouncedSecond;
   int _sosAttempt = 0;
   bool _cancelListenerActive = false;
   int _voiceGeneration = 0;
   bool _voicePreparing = false;
   bool _voiceAllowed = true;
+  Future<bool>? _voiceRelease;
   bool _disposed = false;
   SosUiState _deliveryState = const SosUiState.idle();
+  bool _followUpProblem = false;
 
-  bool _voiceConfirmPending = false;
-  bool _dazedCheckPending = false;
-  Timer? _voiceConfirmTimeout;
+  DateTime? _voiceConfirmUntil;
   DateTime? _lastTouchAt;
   DateTime? _lastDeliberateTapAt;
   DateTime? _lastCancelTapAt;
@@ -101,10 +94,12 @@ class FallCountdownController extends ChangeNotifier {
     this.onCancelled,
     this.onSosSent,
     this.onSafetyFeedback,
-    this.winterModeProvider,
-    this.motionStateProvider,
+    this.notification,
     this.deliberateTapThresholdProvider,
-  });
+    DateTime Function()? clock,
+  }) : _now = clock ?? DateTime.now {
+    notification?.listen(_onNotificationAction);
+  }
 
   int get secondsLeft => _secondsLeft;
   bool get active => _active;
@@ -122,16 +117,13 @@ class FallCountdownController extends ChangeNotifier {
     String speechKey, {
     String? replaceKey,
     int? seconds,
-    bool alertCue = false,
+    AlertCue? cue,
     bool barge = false,
     double urgency = 1,
     SpeechPriority legacyPriority = SpeechPriority.critical,
     bool Function()? isRelevant,
   }) {
     final text = seconds == null ? null : fallCountdownPhrase(seconds);
-    // The emergency has its own cue. STOP would mean "obstacle, stop
-    // walking", and DONE pulses on every tick would mean "it worked".
-    if (alertCue) HapticService.playCue(AlertCue.sos);
     final submit = onSafetyFeedback;
     if (submit == null) {
       tts.say(
@@ -139,11 +131,15 @@ class FallCountdownController extends ChangeNotifier {
         legacyPriority,
         barge: barge,
         trackId: seconds == null ? null : _fallCountdownSpeechTrackId,
+        skipHaptic: true,
       );
+      if (cue != null) {
+        unawaited(HapticService.playCue(cue, urgent: cue == AlertCue.problem));
+      }
       return;
     }
 
-    final now = DateTime.now();
+    final now = _now();
     final identity = 'emergency:${replaceKey ?? speechKey}';
     submit(
       FeedbackCommand(
@@ -152,10 +148,15 @@ class FallCountdownController extends ChangeNotifier {
         speechKey: speechKey,
         localizedText: text,
         earcon: FeedbackEarcon.none,
-        hapticPattern: FeedbackHapticPattern.none,
+        hapticPattern: switch (cue) {
+          AlertCue.sos => FeedbackHapticPattern.sos,
+          AlertCue.problem => FeedbackHapticPattern.sensingDegraded,
+          AlertCue.done => FeedbackHapticPattern.confirmation,
+          _ => FeedbackHapticPattern.none,
+        },
         priority: SafetyPriority.p0Emergency,
         source: FeedbackCommandSource.emergency,
-        actionKind: alertCue ? SafetyActionKind.stopNow : null,
+        actionKind: null,
         direction: null,
         urgency: urgency,
         canInterrupt: legacyPriority == SpeechPriority.critical,
@@ -174,30 +175,27 @@ class FallCountdownController extends ChangeNotifier {
           _secondsLeft,
           cancelConfirmationPending: _lastCancelTapAt != null,
         )
-      : _deliveryState;
+      : _deliveryState.withFollowUpProblem(_followUpProblem);
 
   void dismissStatus() {
-    if (_active || _deliveryState.phase == SosUiPhase.sending || _disposed) return;
+    if (_active || _deliveryState.phase == SosUiPhase.sending || _disposed) {
+      return;
+    }
+    _followUpProblem = false;
     _deliveryState = const SosUiState.idle();
     notifyListeners();
   }
-
-  @visibleForTesting
-  bool get dazedCheckPendingForTesting => _dazedCheckPending;
 
   /// Sets up the countdown state without starting the real [Timer] or any
   /// platform channels (voice listener, accel stream). Use in unit tests to
   /// drive [processTickForTesting] manually.
   @visibleForTesting
-  void initForTesting({
-    required int secondsLeft,
-    Duration duration = kInitialDuration,
-  }) {
+  void initForTesting({required int secondsLeft}) {
     _active = true;
     _countdownGeneration++;
     _lastAnnouncedSecond = null;
     _deliveryState = const SosUiState.idle();
-    _currentDuration = duration;
+    _deadline = _now().add(Duration(seconds: secondsLeft));
     _secondsLeft = secondsLeft;
   }
 
@@ -212,14 +210,15 @@ class FallCountdownController extends ChangeNotifier {
     _lastCancelTapAt = null;
     _cancelConfirmTimer?.cancel();
     _cancelConfirmTimer = null;
-    final baseDuration = fallClass == FallClass.collapse
+    final duration = fallClass == FallClass.collapse
         ? kCollapseDuration
         : kInitialDuration;
-    final winterActive = winterModeProvider?.call() ?? false;
-    _currentDuration = winterActive
-        ? _scaleDuration(baseDuration, kWinterCancelWindowScale)
-        : baseDuration;
-    _secondsLeft = _currentDuration.inSeconds;
+    _deadline = _now().add(duration);
+    _secondsLeft = duration.inSeconds;
+    _extendedForConfirmation = false;
+    _lastTouchAt = null;
+    _notificationIncident = DateTime.now().microsecondsSinceEpoch;
+    _notificationAction = 0;
 
     final detectedKey = fallClass == FallClass.collapse
         ? 'sos_fall_classb_detected'
@@ -227,7 +226,7 @@ class FallCountdownController extends ChangeNotifier {
     _announce(
       detectedKey,
       replaceKey: 'fall_detected',
-      alertCue: true,
+      cue: AlertCue.sos,
       barge: true,
       isRelevant: _duringCountdown(),
     );
@@ -240,43 +239,38 @@ class FallCountdownController extends ChangeNotifier {
 
     _startFallCancelListener();
     _startCorroborationSensor();
+    _publishNotification();
 
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (t) => _tick(t));
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _processTick());
     notifyListeners();
   }
 
   void cancel() {
     if (!_active || _disposed) return;
-    _dazedCheckPending = false;
-    _timer?.cancel();
-    _active = false;
+    _finishCountdown();
     _deliveryState = const SosUiState.cancelled();
     final generation = _countdownGeneration;
-    _secondsLeft = 0;
-    _stopFallCancelListener();
-    _stopCorroborationSensor();
-    _resetVoiceConfirm();
-    _lastCancelTapAt = null;
-    _cancelConfirmTimer?.cancel();
-    _cancelConfirmTimer = null;
     _announce(
       'sos_fall_cancelled',
+      cue: AlertCue.done,
       isRelevant: () =>
           !_disposed &&
           _countdownGeneration == generation &&
           _deliveryState.phase == SosUiPhase.cancelled,
     );
-    HapticService.playCue(AlertCue.done);
     onCancelled?.call();
     notifyListeners();
   }
 
   void notifyTouch() {
-    if (_disposed) return;
-    final now = DateTime.now();
+    if (_disposed || !_active) return;
+    final now = _now();
+    if (!now.isBefore(_deadline)) {
+      sendNow();
+      return;
+    }
     _lastTouchAt = now;
-    if (!_active) return;
     if (_lastCancelTapAt != null &&
         now.difference(_lastCancelTapAt!) <= kCancelConfirmWindow) {
       // Second deliberate tap within the confirmation window — cancel.
@@ -289,6 +283,9 @@ class FallCountdownController extends ChangeNotifier {
     // First tap — arm the confirmation window instead of cancelling
     // immediately, so a single accidental tap cannot abort a real SOS.
     _lastCancelTapAt = now;
+    _reserveConfirmation(now.add(kCancelConfirmWindow));
+    _notificationAction++;
+    _publishNotification();
     _announce(
       'sos_cancel_confirm',
       barge: true,
@@ -298,26 +295,37 @@ class FallCountdownController extends ChangeNotifier {
     _cancelConfirmTimer = Timer(kCancelConfirmWindow, () {
       _lastCancelTapAt = null;
       _cancelConfirmTimer = null;
-      if (!_disposed) notifyListeners();
+      _notificationAction++;
+      _publishNotification();
+      _processTick();
+      if (_active && !_disposed) notifyListeners();
     });
     notifyListeners();
   }
 
   void requestVoiceCancel() {
-    if (!_active) return;
-    final now = DateTime.now();
-    if (!_voiceConfirmPending) {
-      _voiceConfirmPending = true;
+    if (!_active || !_foreground) return;
+    final now = _now();
+    if (!now.isBefore(_deadline)) {
+      sendNow();
+      return;
+    }
+    final until = _voiceConfirmUntil;
+    if (until == null || !now.isBefore(until)) {
+      final confirmUntil = now.add(kVoiceConfirmWindow);
+      _voiceConfirmUntil = confirmUntil;
+      _reserveConfirmation(confirmUntil);
+      _publishNotification();
       _announce(
         'sos_fall_voice_confirm_prompt',
         barge: true,
-        isRelevant: _duringCountdown(() => _voiceConfirmPending),
+        isRelevant: _duringCountdown(
+          () =>
+              _voiceConfirmUntil == confirmUntil &&
+              _now().isBefore(confirmUntil),
+        ),
       );
-      _voiceConfirmTimeout?.cancel();
-      _voiceConfirmTimeout = Timer(kVoiceConfirmWindow, () {
-        _voiceConfirmTimeout = null;
-        _voiceConfirmPending = false;
-      });
+      notifyListeners();
       return;
     }
     final touchOk =
@@ -332,40 +340,41 @@ class FallCountdownController extends ChangeNotifier {
         barge: true,
         isRelevant: _duringCountdown(),
       );
-      _resetVoiceConfirm();
+      _voiceConfirmUntil = null;
       return;
     }
-    _resetVoiceConfirm();
     cancel();
   }
 
-  void _resetVoiceConfirm() {
-    _voiceConfirmPending = false;
-    _voiceConfirmTimeout?.cancel();
-    _voiceConfirmTimeout = null;
+  void _reserveConfirmation(DateTime end) {
+    if (_extendedForConfirmation || !end.isAfter(_deadline)) return;
+    _extendedForConfirmation = true;
+    _deadline = end;
+    _secondsLeft = _remainingSeconds(_now());
   }
 
-  void _tick(Timer t) => _processTick();
+  int _remainingSeconds(DateTime now) =>
+      (_deadline.difference(now).inMicroseconds /
+              Duration.microsecondsPerSecond)
+          .ceil();
 
   @visibleForTesting
-  void processTickForTesting() => _processTick();
+  void processTickForTesting() {
+    if (!_active) return;
+    _deadline = _deadline.subtract(const Duration(seconds: 1));
+    _processTick();
+  }
 
   void _processTick() {
     if (!_active || _disposed) return;
-    _secondsLeft--;
+    final previous = _secondsLeft;
+    _secondsLeft = _remainingSeconds(_now());
     if (_secondsLeft <= 0) {
       sendNow();
       return;
     }
 
-    if (_secondsLeft == 12 && _currentDuration.inSeconds >= 13) {
-      _triggerDazedCheck();
-    }
-
-    if (_dazedCheckPending && _secondsLeft == 7) {
-      _evaluateDazedCheck();
-      return;
-    }
+    if (_secondsLeft == previous) return;
 
     if (_secondsLeft == 10 || _secondsLeft == 5 || _secondsLeft <= 3) {
       final seconds = _secondsLeft;
@@ -375,59 +384,83 @@ class FallCountdownController extends ChangeNotifier {
         seconds: seconds,
         urgency: 0.8,
         barge: true,
+        cue: _secondsLeft == 5 ? AlertCue.sos : null,
         isRelevant: _duringCountdown(() => _lastAnnouncedSecond == seconds),
       );
       if (_secondsLeft == 10 || _secondsLeft == 5) {
         _restartFallCancelListener();
       }
-      if (_secondsLeft == 5) {
-        HapticService.playCue(AlertCue.sos);
-      }
     }
     notifyListeners();
   }
 
-  void _triggerDazedCheck() {
-    _dazedCheckPending = true;
-    HapticService.playCue(AlertCue.sos);
-    _announce(
-      'sos_fall_are_you_ok',
-      barge: true,
-      isRelevant: _duringCountdown(() => _dazedCheckPending),
-    );
-    _restartFallCancelListener();
+  void setForeground(bool value) {
+    if (_disposed || _foreground == value) return;
+    _foreground = value;
+    if (!_active) return;
+    if (!value) {
+      _voiceConfirmUntil = null;
+      _lastDeliberateTapAt = null;
+      _stopCorroborationSensor();
+      _stopFallCancelListener();
+    }
+    _processTick();
+    if (value && _active) {
+      _startCorroborationSensor();
+      _startFallCancelListener();
+    }
   }
 
-  void _evaluateDazedCheck() {
-    if (!_dazedCheckPending) return;
-    _dazedCheckPending = false;
+  void _publishNotification() {
+    final incident = _notificationIncident;
+    if (!_active || incident == null) return;
+    final pending = _lastCancelTapAt != null;
+    notification?.show(
+      incident: incident,
+      actionVersion: _notificationAction,
+      remaining: _deadline.difference(_now()),
+      confirmationRemaining: _lastCancelTapAt
+          ?.add(kCancelConfirmWindow)
+          .difference(_now()),
+      title: S.get('sos_fall_detected'),
+      body: S.get(
+        pending ? 'sos_cancel_pending_hint' : 'sos_cancel_action_hint',
+      ),
+      actionLabel: S.get(
+        pending ? 'sos_confirm_cancel_action' : 'sos_cancel_action',
+      ),
+    );
+  }
 
-    final motion = motionStateProvider?.call();
-    if (motion != null && motion != MotionState.stationary) {
-      FieldLogger.instance.log('fall_dazed_path', {
-        'outcome': 'mobile_cancel',
-        'secondsLeft': _secondsLeft,
-      });
-      cancel();
-    } else {
-      FieldLogger.instance.log('fall_dazed_path', {
-        'outcome': 'stationary_early_sos',
-        'secondsLeft': _secondsLeft,
-      });
-      sendNow();
+  void _onNotificationAction(int incident, int actionVersion) {
+    if (!_active ||
+        incident != _notificationIncident ||
+        actionVersion != _notificationAction) {
+      return;
     }
+    notifyTouch();
+  }
+
+  void _finishCountdown() {
+    _timer?.cancel();
+    _active = false;
+    _secondsLeft = 0;
+    _stopFallCancelListener();
+    _stopCorroborationSensor();
+    _voiceConfirmUntil = null;
+    _lastCancelTapAt = null;
+    _cancelConfirmTimer?.cancel();
+    _cancelConfirmTimer = null;
+    final incident = _notificationIncident;
+    if (incident != null) notification?.clear(incident);
+    _notificationIncident = null;
   }
 
   /// Escalate an existing countdown, including an explicit manual SOS request.
   /// All expiry paths enter the same single in-flight attempt.
   void sendNow() {
     if (!_active || _disposed) return;
-    _timer?.cancel();
-    _active = false;
-    _dazedCheckPending = false;
-    _stopFallCancelListener();
-    _stopCorroborationSensor();
-    _resetVoiceConfirm();
+    _finishCountdown();
     unawaited(_sendFallSos());
   }
 
@@ -438,14 +471,7 @@ class FallCountdownController extends ChangeNotifier {
       return Future.value();
     }
     final afterFall = _active;
-    if (_active) {
-      _timer?.cancel();
-      _active = false;
-      _dazedCheckPending = false;
-      _stopFallCancelListener();
-      _stopCorroborationSensor();
-      _resetVoiceConfirm();
-    }
+    if (_active) _finishCountdown();
     return _sendFallSos(afterFall: afterFall);
   }
 
@@ -461,15 +487,11 @@ class FallCountdownController extends ChangeNotifier {
         !_disposed &&
         _sosAttempt == attempt &&
         _deliveryState.phase == SosUiPhase.sending;
-    final hasContact = (sos.contactNumber ?? '').isNotEmpty;
-    if (!hasContact) {
-      _announce('sos_112_fallback', isRelevant: isSending);
-    }
     final replaceKey = afterFall ? 'fall_sos_delivery' : 'manual_sos_delivery';
     _announce(
       'sos_sending',
       replaceKey: replaceKey,
-      alertCue: true,
+      cue: AlertCue.sos,
       isRelevant: isSending,
     );
     SosResult result;
@@ -479,33 +501,98 @@ class FallCountdownController extends ChangeNotifier {
       result = SosResult.error;
     }
     if (_disposed) return null;
+    if (result.smsAccepted && afterFall) {
+      sos.rememberFallSosRecipient();
+      onSosSent?.call();
+    }
+    _showResult(result, replaceKey: replaceKey, afterFall: afterFall);
+    return result;
+  }
+
+  Future<void> openDialer() => _openExternal(sos.openEmergencyDialer);
+  Future<void> openSmsDraft() => _openExternal(sos.openSmsDraft);
+
+  Future<void> _openExternal(Future<SosResult> Function() open) async {
+    if (_disposed || _active || _deliveryState.phase == SosUiPhase.sending) {
+      return;
+    }
+    ++_sosAttempt;
+    _deliveryState = const SosUiState.sending();
+    notifyListeners();
+    SosResult result;
+    try {
+      result = await open();
+    } catch (_) {
+      result = SosResult.error;
+    }
+    if (!_disposed) _showResult(result, replaceKey: 'manual_sos_delivery');
+  }
+
+  void repeatStatus() {
+    final state = uiState;
+    if (_disposed || state.phase != SosUiPhase.result) return;
+    final attempt = _sosAttempt;
+    _announce(
+      state.messageKey,
+      replaceKey: 'sos_repeat',
+      isRelevant: () =>
+          !_disposed &&
+          !_active &&
+          _sosAttempt == attempt &&
+          uiState.messageKey == state.messageKey,
+    );
+    if (state.followUpProblem && state.result != null) {
+      _announce(
+        'sos_follow_up_unconfirmed',
+        urgency: 0.5,
+        isRelevant: () => !_disposed && _followUpProblem,
+      );
+    }
+  }
+
+  void reportFollowUp(SosResult result) {
+    if (_disposed || result.smsAccepted) return;
+    _followUpProblem = true;
+    _announce(
+      'sos_follow_up_unconfirmed',
+      cue: AlertCue.problem,
+      urgency: 0.5,
+      legacyPriority: SpeechPriority.warning,
+      isRelevant: () => !_disposed && _followUpProblem,
+    );
+    notifyListeners();
+  }
+
+  void _showResult(
+    SosResult result, {
+    required String replaceKey,
+    bool afterFall = false,
+  }) {
+    final attempt = _sosAttempt;
     final resultState = SosUiState.result(result, afterFall: afterFall);
     _deliveryState = resultState;
     notifyListeners();
 
-    final delivered =
-        result == SosResult.sent ||
-        result == SosResult.sentFallback ||
-        result == SosResult.sentWithoutLocation;
-    // E-2: composerOpened / dialerOpened mean the user still has to take
-    // manual action — do NOT mark the SOS as sent or start the lockout.
-    if (delivered && afterFall) onSosSent?.call();
-    // The result message carries the SOS cue; for composerOpened and
-    // dialerOpened it tells the user to finish the send or call.
     _announce(
       resultState.messageKey,
       replaceKey: replaceKey,
-      alertCue: true,
+      cue: result.smsAccepted
+          ? AlertCue.sos
+          : switch (result) {
+              // The user still has to finish the send or the call.
+              SosResult.composerOpened ||
+              SosResult.dialerOpened => AlertCue.sos,
+              _ => AlertCue.problem,
+            },
       isRelevant: () =>
           !_disposed &&
           _sosAttempt == attempt &&
           identical(_deliveryState, resultState),
     );
-    return result;
   }
 
   void _startFallCancelListener() {
-    if (_cancelListenerActive) return;
+    if (_cancelListenerActive || !_foreground) return;
     _cancelListenerActive = true;
     _voiceAllowed = false;
     _voicePreparing = true;
@@ -513,14 +600,16 @@ class FallCountdownController extends ChangeNotifier {
     unawaited(() async {
       var allowed = false;
       try {
-        allowed = await (prepareVoiceInput?.call() ?? Future.value(true));
+        allowed =
+            await (_voiceRelease ?? Future.value(true)) &&
+            await (prepareVoiceInput?.call() ?? Future.value(true));
       } catch (_) {}
       if (generation != _voiceGeneration || !_active || _disposed) return;
       _voicePreparing = false;
       _voiceAllowed = allowed;
       if (!allowed) return;
       await voice.startContinuousListening(
-        sessionDuration: _currentDuration,
+        sessionDuration: _deadline.difference(_now()),
         listenFor: const Duration(seconds: 30),
         pauseFor: const Duration(seconds: 5),
       );
@@ -542,14 +631,24 @@ class FallCountdownController extends ChangeNotifier {
   }
 
   void _stopFallCancelListener() {
+    final wasActive = _cancelListenerActive;
     ++_voiceGeneration;
     _voicePreparing = false;
     _voiceAllowed = false;
     _cancelListenerActive = false;
-    unawaited(voice.stopListening());
+    if (wasActive) {
+      final release = voice.releaseMicrophone();
+      _voiceRelease = release;
+      unawaited(
+        release.whenComplete(() {
+          if (identical(_voiceRelease, release)) _voiceRelease = null;
+        }),
+      );
+    }
   }
 
   void _startCorroborationSensor() {
+    if (!_foreground) return;
     _userAccelSub?.cancel();
     _userAccelAboveStartedAt = null;
     _lastDeliberateTapAt = null;
@@ -570,43 +669,37 @@ class FallCountdownController extends ChangeNotifier {
 
   void _onUserAccel(UserAccelerometerEvent e) {
     final mag = math.sqrt(e.x * e.x + e.y * e.y + e.z * e.z);
-    final now = DateTime.now();
+    final now = _now();
+    final sampleAt = e.timestamp;
+    final age = now.difference(sampleAt);
+    if (!_active ||
+        !_foreground ||
+        !mag.isFinite ||
+        age.isNegative ||
+        age > const Duration(milliseconds: 250)) {
+      return;
+    }
 
     final threshold =
         deliberateTapThresholdProvider?.call() ?? kDeliberateTapThresholdMps2;
     if (mag > threshold) {
-      _userAccelAboveStartedAt ??= now;
+      _userAccelAboveStartedAt ??= sampleAt;
       return;
     }
     final aboveStart = _userAccelAboveStartedAt;
     if (aboveStart == null) return;
-    final duration = now.difference(aboveStart);
+    final duration = sampleAt.difference(aboveStart);
     _userAccelAboveStartedAt = null;
-    if (duration <= kDeliberateTapMaxDuration) {
-      _lastDeliberateTapAt = now;
+    if (!duration.isNegative && duration <= kDeliberateTapMaxDuration) {
+      _lastDeliberateTapAt = sampleAt;
     }
-  }
-
-  /// Ceil-rounded second scaling so a 15 s window at 0.7 becomes 11 s
-  /// (10.5 rounded up), not 10 s — the ceiling errs on the side of leaving
-  /// the user slightly more time rather than slightly less.
-  @visibleForTesting
-  static Duration scaleDurationForTesting(Duration base, double scale) =>
-      _scaleDuration(base, scale);
-
-  static Duration _scaleDuration(Duration base, double scale) {
-    final scaled = (base.inMilliseconds * scale).ceil();
-    final seconds = (scaled / 1000).ceil();
-    return Duration(seconds: seconds.clamp(1, 1 << 30));
   }
 
   @override
   void dispose() {
     _disposed = true;
-    _timer?.cancel();
-    _voiceConfirmTimeout?.cancel();
-    _cancelConfirmTimer?.cancel();
-    _userAccelSub?.cancel();
+    if (_active) _finishCountdown();
+    notification?.dispose();
     super.dispose();
   }
 }

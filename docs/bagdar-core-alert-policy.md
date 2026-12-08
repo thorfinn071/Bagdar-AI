@@ -44,7 +44,7 @@ problem.
 | PROBLEM | 1 × 450 ms | falling glide 660→392 Hz | Camera, speech or a command failed; app in background |
 | DONE | 1 × 50 ms | rising glide 660→990 Hz | Command done, system recovered |
 | TICK | 1 × 40 ms | soft click | Distance beacon; faster means closer |
-| SOS | 2 × 300 ms, full strength | none (speech says it) | Fall detected, SOS sending and result |
+| SOS | 2 × 300 ms, full strength | none (speech says it) | Fall detected, SOS sending and sent |
 
 Rules:
 

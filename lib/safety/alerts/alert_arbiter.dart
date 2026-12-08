@@ -79,7 +79,26 @@ class AlertArbiter {
 
   /// Drops session-owned commands and cooldown identities. Spatial actions
   /// from an old camera generation must never be promoted after restart.
-  void reset() {
+  void reset({bool preserveEmergency = false}) {
+    if (preserveEmergency) {
+      _pending.removeWhere(
+        (command) => command.source != FeedbackCommandSource.emergency,
+      );
+      _lastAcceptedByKey.removeWhere(
+        (_, command) => command.source != FeedbackCommandSource.emergency,
+      );
+      _lastAcceptedAt.removeWhere(
+        (key, _) => !_lastAcceptedByKey.containsKey(key),
+      );
+      if (_lastCritical?.source != FeedbackCommandSource.emergency) {
+        _lastCritical = null;
+      }
+      if (_active?.source == FeedbackCommandSource.emergency) return;
+      _active = _pending.isEmpty ? null : _pending.removeAt(0);
+      _acceptedOutputActionId = null;
+      _startedSpeechActionId = null;
+      return;
+    }
     _active = null;
     _acceptedOutputActionId = null;
     _startedSpeechActionId = null;

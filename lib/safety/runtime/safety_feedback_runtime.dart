@@ -56,6 +56,9 @@ class SafetyFeedbackRuntime {
 
   final List<FeedbackDeliveryTrace> _traces = <FeedbackDeliveryTrace>[];
   int _deliveryGeneration = 0;
+  int _cameraFeedbackGeneration = 0;
+  DateTime? _lastStopCueDuringSos;
+  final Map<String, DateTime> _stopCuesDuringSos = {};
   String? _dispatchingActionId;
   Future<void>? _interruption;
   void Function(FeedbackCommand)? onDispatch;
@@ -137,12 +140,20 @@ class SafetyFeedbackRuntime {
     return event;
   }
 
-  Future<void> resetSession({required DateTime now}) async {
+  Future<void> resetSession({
+    required DateTime now,
+    bool preserveEmergency = false,
+  }) async {
     final hadActiveDelivery =
         _dispatchingActionId != null || arbiter.bufferedCount > 0;
-    _deliveryGeneration++;
-    _dispatchingActionId = null;
-    arbiter.reset();
+    _cameraFeedbackGeneration++;
+    _lastStopCueDuringSos = null;
+    _stopCuesDuringSos.clear();
+    if (!preserveEmergency) {
+      _deliveryGeneration++;
+      _dispatchingActionId = null;
+    }
+    arbiter.reset(preserveEmergency: preserveEmergency);
     final synthetic = FeedbackCommand(
       actionId: 'feedback-reset-${now.microsecondsSinceEpoch}',
       sceneRevision: -1,
@@ -162,6 +173,17 @@ class SafetyFeedbackRuntime {
       hazardIds: const <String>[],
     );
     _record(now, FeedbackDeliveryEventType.reset, synthetic, 'session_reset');
+    if (preserveEmergency) {
+      _synchronizeDelivery(
+        const AlertArbiterEvent(
+          type: AlertArbiterEventType.dropped,
+          command: null,
+          reason: 'camera_session_reset',
+        ),
+      );
+      await _interruption;
+      return;
+    }
     await (hadActiveDelivery ? _interruptOutput() : _interruption);
   }
 
@@ -170,6 +192,17 @@ class SafetyFeedbackRuntime {
   // of a pending command or a dropped incoming submission.
   void _synchronizeDelivery(AlertArbiterEvent event) {
     final command = arbiter.active;
+    final incoming = event.command;
+    if (command?.source == FeedbackCommandSource.emergency &&
+        incoming != null &&
+        incoming.source != FeedbackCommandSource.emergency &&
+        incoming.actionKind == SafetyActionKind.stopNow &&
+        incoming.priority == SafetyPriority.p0Emergency &&
+        (event.type == AlertArbiterEventType.queued ||
+            event.type == AlertArbiterEventType.replaced ||
+            event.reason == 'bounded_queue_drop_incoming')) {
+      _playStopCueDuringSos(incoming);
+    }
     final previous = _dispatchingActionId;
     if (previous == command?.actionId) return;
     final generation = ++_deliveryGeneration;
@@ -188,6 +221,40 @@ class SafetyFeedbackRuntime {
         _dispatch(command, generation: generation, reason: event.reason),
       );
     }
+  }
+
+  void _playStopCueDuringSos(FeedbackCommand command) {
+    final now = _clock();
+    final last = _lastStopCueDuringSos;
+    if (command.isExpiredAt(now) ||
+        (last != null &&
+            now.difference(last) < const Duration(milliseconds: 350))) {
+      return;
+    }
+    _lastStopCueDuringSos = now;
+    _stopCuesDuringSos.removeWhere((_, expiry) => expiry.isBefore(now));
+    _stopCuesDuringSos[command.actionId] = command.expiresAt;
+    final generation = _cameraFeedbackGeneration;
+    unawaited(() async {
+      final result = await dispatcher.dispatch(
+        command,
+        output: output,
+        now: now,
+        clock: _clock,
+        isCurrent: () => generation == _cameraFeedbackGeneration,
+        includeSpeech: false,
+      );
+      if (generation != _cameraFeedbackGeneration) return;
+      if (result.dropped) _stopCuesDuringSos.remove(command.actionId);
+      _record(
+        _clock(),
+        result.dropped
+            ? FeedbackDeliveryEventType.failed
+            : FeedbackDeliveryEventType.delivered,
+        command,
+        'stop_cue_during_sos',
+      );
+    }());
   }
 
   Future<void> _interruptOutput() {
@@ -242,6 +309,7 @@ class SafetyFeedbackRuntime {
         now: _clock(),
         clock: _clock,
         isCurrent: () => _owns(command, generation),
+        includeCues: !_stopCuesDuringSos.containsKey(command.actionId),
         onSpeechStarted: () {
           arbiter.noteSpeechStarted(command.actionId);
           command.onSpeechStarted?.call();

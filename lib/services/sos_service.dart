@@ -9,22 +9,16 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../models/constants.dart';
 import '../core/simulation_build.dart';
-import '../../models/strings.dart';
+import '../models/strings.dart';
 
 enum SosResult {
   sent,
-
-  sentFallback,
-
   sentWithoutLocation,
   sendUnconfirmed,
-
   noContact,
-
-  noLocation,
-
+  smsPermissionRequired,
   launchFailed,
-
+  dialerUnavailable,
   error,
 
   /// The SMS app opened a draft for the user to send.
@@ -33,10 +27,20 @@ enum SosResult {
   /// Phone dialer was opened via [tel:] URI but the call has NOT been placed
   /// yet — the user must tap the green call button manually. Do NOT treat
   /// this as a successful delivery and do NOT start the detector lockout.
-  dialerOpened,
+  dialerOpened;
+
+  bool get smsAccepted => this == sent || this == sentWithoutLocation;
 }
 
-enum _NativeSmsStatus { accepted, rejected, unconfirmed }
+enum SosReadiness { ready, noContact, smsPermissionRequired }
+
+enum _NativeSmsStatus {
+  accepted,
+  retryable,
+  rejected,
+  permissionRequired,
+  unconfirmed,
+}
 
 class SosService {
   static const String _prefsKey = 'vg_sos_contact';
@@ -61,15 +65,19 @@ class SosService {
 
   String? _contactNumber;
   Position? _cachedPosition;
-  DateTime? _cachedPositionAt;
   int? _stepsAtCachedPosition;
   double? _headingAtCachedPosition;
   String? _plannedDestination;
   Map<String, String>? _lastNetworkContext;
   DateTime? _lastNetworkContextAt;
+  Future<void>? _initialization;
 
   Timer? _followUpTimer;
   int _pendingFollowUpCount = 0;
+  int _followUpGeneration = 0;
+  String? _lastAcceptedContact;
+  String? _fallFollowUpContact;
+  Future<void>? _smsQueue;
 
   static const Duration kFollowUpDelay = Duration(seconds: 5);
   static const Duration kNetworkContextMaxAge = Duration(minutes: 10);
@@ -86,11 +94,12 @@ class SosService {
   bool get _isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  Future<void> init() async {
+  Future<void> init() => _initialization ??= _loadContact();
+
+  Future<void> _loadContact() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       _contactNumber = prefs.getString(_prefsKey);
-      debugPrint('SosService: contact=${_contactNumber ?? "not set"}');
     } catch (e) {
       debugPrint('SosService: init error: $e');
     }
@@ -98,7 +107,6 @@ class SosService {
 
   void updateCachedPosition(Position pos) {
     _cachedPosition = pos;
-    _cachedPositionAt = DateTime.now();
     _stepsAtCachedPosition = stepProvider?.call();
     _headingAtCachedPosition = headingProvider?.call();
   }
@@ -145,109 +153,144 @@ class SosService {
     final cleaned = phoneNumber.trim();
     final digits = cleaned.replaceAll(RegExp(r'\D'), '');
     if (digits.length < 7) {
-      debugPrint('SosService: invalid phone number "$phoneNumber"');
       return false;
     }
+    await init();
     final prefs = await SharedPreferences.getInstance();
     if (!await prefs.setString(_prefsKey, cleaned)) return false;
     _contactNumber = cleaned;
-    debugPrint('SosService: contact set to $cleaned');
     return true;
+  }
+
+  Future<bool> _hasSmsPermission() async {
+    if (!_isAndroid || simulationBuild) return false;
+    try {
+      return await Permission.sms.isGranted;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<SosReadiness> checkReadiness({bool requestPermission = false}) async {
+    await init();
+    if ((_contactNumber ?? '').isEmpty) return SosReadiness.noContact;
+    if (await _hasSmsPermission()) return SosReadiness.ready;
+    if (requestPermission && _isAndroid && !simulationBuild) {
+      try {
+        final permission = await Permission.sms.request();
+        if (permission.isGranted) return SosReadiness.ready;
+        if (permission.isPermanentlyDenied) await openAppSettings();
+      } catch (_) {}
+    }
+    return SosReadiness.smsPermissionRequired;
   }
 
   Future<SosResult> sendSos({int retries = kSosRetries}) async {
     if (simulationBuild) return SosResult.launchFailed;
-    final attemptTargets = <String>[];
+    await init();
     final contact = _contactNumber;
-    final hasUserContact = contact != null && contact.isNotEmpty;
-    if (hasUserContact) attemptTargets.add(contact);
-    attemptTargets.add(emergencyFallbackNumber);
+    if (contact == null || contact.isEmpty) return SosResult.noContact;
+    return _serializeSms(() async {
+      final result = await _sendToContact(contact, retries: retries);
+      if (result.smsAccepted) _lastAcceptedContact = contact;
+      return result;
+    });
+  }
 
-    final position = await _resolvePosition();
-    if (position == null) {
-      await refreshNetworkContext();
+  Future<SosResult> openEmergencyDialer() async {
+    if (simulationBuild) return SosResult.dialerUnavailable;
+    return await _launch(buildTelUri(emergencyFallbackNumber))
+        ? SosResult.dialerOpened
+        : SosResult.dialerUnavailable;
+  }
+
+  Future<SosResult> openSmsDraft() async {
+    if (simulationBuild) return SosResult.launchFailed;
+    await init();
+    final contact = _contactNumber;
+    if (contact == null || contact.isEmpty) return SosResult.noContact;
+    final fix = await _preparePosition();
+    final draft = _messageFor(_freshPosition(fix) ? fix : null);
+    return await _launch(buildSmsUri(contact, draft))
+        ? SosResult.composerOpened
+        : SosResult.launchFailed;
+  }
+
+  Future<bool> _launch(Uri uri) async {
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
     }
+  }
+
+  Future<SosResult> _serializeSms(Future<SosResult> Function() send) {
+    final queued = _smsQueue;
+    final result = queued == null
+        ? Future<SosResult>.sync(send)
+        : queued.then((_) => send());
+    final finished = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    _smsQueue = finished;
+    unawaited(
+      finished.whenComplete(() {
+        if (identical(_smsQueue, finished)) _smsQueue = null;
+      }),
+    );
+    return result;
+  }
+
+  Future<SosResult> _sendToContact(
+    String contact, {
+    required int retries,
+    String? preamble,
+    bool Function()? isCurrent,
+  }) async {
+    if (!await _hasSmsPermission()) return SosResult.smsPermissionRequired;
+    final fix = await _preparePosition();
+    for (var attempt = 0; ; attempt++) {
+      if (isCurrent?.call() == false) return SosResult.error;
+      final position = _freshPosition(fix) ? fix : null;
+      final body = _messageFor(position, preamble: preamble);
+      switch (await _sendSmsDirect(contact, body)) {
+        case _NativeSmsStatus.accepted:
+          return position == null
+              ? SosResult.sentWithoutLocation
+              : SosResult.sent;
+        case _NativeSmsStatus.unconfirmed:
+          return SosResult.sendUnconfirmed;
+        case _NativeSmsStatus.rejected:
+          return SosResult.error;
+        case _NativeSmsStatus.permissionRequired:
+          return SosResult.smsPermissionRequired;
+        case _NativeSmsStatus.retryable:
+          if (attempt >= retries) return SosResult.error;
+          await Future<void>.delayed(kSosRetryDelay);
+      }
+    }
+  }
+
+  Future<Position?> _preparePosition() async {
+    final position = await _resolvePosition();
+    if (position == null) await refreshNetworkContext();
+    return position;
+  }
+
+  String _messageFor(Position? position, {String? preamble}) {
     final fallback = _buildFallbackContext(positionMissing: position == null);
-    final message = buildMessageText(
+    return buildMessageText(
       latitude: position?.latitude,
       longitude: position?.longitude,
       positionTimestamp: position?.timestamp,
       accuracyMeters: position?.accuracy,
+      preamble: preamble,
       plannedDestination: fallback.plannedDestination,
       networkContext: fallback.networkContext,
       stepsFromLastFix: fallback.stepsFromLastFix,
       headingFromLastFix: fallback.headingFromLastFix,
     );
-
-    SosResult last = SosResult.error;
-    for (var attempt = 0; attempt <= retries; attempt++) {
-      for (var i = 0; i < attemptTargets.length; i++) {
-        final target = attemptTargets[i];
-        final isFallback = i > 0 || !hasUserContact;
-        last = await _tryDeliver(target, message, isFallback: isFallback);
-        // The recipient and message are already in the open draft.
-        if (last == SosResult.composerOpened ||
-            last == SosResult.sendUnconfirmed) {
-          return last;
-        }
-        if (last == SosResult.sent || last == SosResult.sentFallback) {
-          final gpsMissing = position == null;
-          if (gpsMissing) return SosResult.sentWithoutLocation;
-          return last;
-        }
-      }
-      if (attempt < retries) {
-        await Future.delayed(kSosRetryDelay);
-      }
-    }
-    final callTarget = hasUserContact ? contact : emergencyFallbackNumber;
-    try {
-      final launched = await launchUrl(
-        buildTelUri(callTarget),
-        mode: LaunchMode.externalApplication,
-      );
-      if (launched) {
-        // E-2: launchUrl(tel:) opens the dialer (ACTION_DIAL) — no call
-        // is placed until the user taps the green button. Return
-        // dialerOpened so callers can guide the user without treating
-        // this as a successful delivery.
-        return SosResult.dialerOpened;
-      }
-    } catch (_) {}
-    return last;
-  }
-
-  Future<SosResult> _tryDeliver(
-    String target,
-    String message, {
-    required bool isFallback,
-  }) async {
-    if (simulationBuild) return SosResult.launchFailed;
-    try {
-      switch (await _sendSmsDirect(target, message)) {
-        case _NativeSmsStatus.accepted:
-          return isFallback ? SosResult.sentFallback : SosResult.sent;
-        case _NativeSmsStatus.unconfirmed:
-          // Some parts may already be in flight. Let the user verify the
-          // attempt before starting another send.
-          return SosResult.sendUnconfirmed;
-        case _NativeSmsStatus.rejected:
-          break;
-      }
-      final launched = await launchUrl(
-        buildSmsUri(target, message),
-        mode: LaunchMode.externalApplication,
-      );
-      if (!launched) {
-        debugPrint('SosService: launchUrl failed for $target');
-        return SosResult.launchFailed;
-      }
-      debugPrint('SosService: SMS draft opened for manual sending');
-      return SosResult.composerOpened;
-    } catch (e) {
-      debugPrint('SosService: delivery error to $target: $e');
-      return SosResult.error;
-    }
   }
 
   static String buildMessageText({
@@ -397,21 +440,6 @@ class SosService {
     String contact,
     String message,
   ) async {
-    if (!_isAndroid) return _NativeSmsStatus.rejected;
-
-    try {
-      final currentStatus = await Permission.sms.status;
-      final granted =
-          currentStatus.isGranted || (await Permission.sms.request()).isGranted;
-      if (!granted) {
-        debugPrint('SosService: SMS permission denied');
-        return _NativeSmsStatus.rejected;
-      }
-    } catch (e) {
-      debugPrint('SosService: SMS permission unavailable: $e');
-      return _NativeSmsStatus.rejected;
-    }
-
     try {
       final reply = await _smsChannel
           .invokeMethod<Object>('sendSms', {
@@ -421,6 +449,7 @@ class SosService {
           .timeout(const Duration(seconds: 12));
       return switch (reply) {
         'accepted' || true => _NativeSmsStatus.accepted,
+        'retryable' => _NativeSmsStatus.retryable,
         'rejected' || false => _NativeSmsStatus.rejected,
         _ => _NativeSmsStatus.unconfirmed,
       };
@@ -429,9 +458,8 @@ class SosService {
     } on PlatformException catch (e) {
       debugPrint('SosService: native sendSms failed: ${e.code} ${e.message}');
       return switch (e.code) {
-        'SMS_PERMISSION_DENIED' ||
-        'INVALID_ARGUMENT' ||
-        'SMS_FAILED' => _NativeSmsStatus.rejected,
+        'SMS_PERMISSION_DENIED' => _NativeSmsStatus.permissionRequired,
+        'INVALID_ARGUMENT' || 'SMS_FAILED' => _NativeSmsStatus.rejected,
         _ => _NativeSmsStatus.unconfirmed,
       };
     } catch (e) {
@@ -444,16 +472,47 @@ class SosService {
   /// it lands after the primary SOS. Each call increments the queued-fall
   /// counter; a single SMS goes out summarising the count. Used by the H7
   /// second-fall-during-SOS-lockout flow in `FallDetector`.
-  void queueFollowUpFall() {
+  void queueFollowUpFall({void Function(SosResult)? onResult}) {
     if (simulationBuild) return;
     _pendingFollowUpCount++;
     if (_followUpTimer?.isActive == true) return;
-    _followUpTimer = Timer(kFollowUpDelay, _flushFollowUp);
+    final generation = _followUpGeneration;
+    final contact = _fallFollowUpContact;
+    _followUpTimer = Timer(kFollowUpDelay, () async {
+      final count = _pendingFollowUpCount;
+      _pendingFollowUpCount = 0;
+      _followUpTimer = null;
+      bool isCurrent() => generation == _followUpGeneration;
+      final base = S.get('sos_user_fallen_again');
+      var result = SosResult.noContact;
+      if (contact != null) {
+        try {
+          result = await _serializeSms(() async {
+            if (!isCurrent()) return SosResult.error;
+            return _sendToContact(
+              contact,
+              retries: kSosRetries,
+              preamble: count == 1 ? base : '$base (×$count)',
+              isCurrent: isCurrent,
+            );
+          });
+        } catch (_) {
+          result = SosResult.error;
+        }
+      }
+      if (isCurrent()) onResult?.call(result);
+    });
+  }
+
+  void rememberFallSosRecipient() {
+    _fallFollowUpContact = _lastAcceptedContact;
   }
 
   /// Cancels any queued follow-up SMS. Called by the host on cleanup or when
   /// the user explicitly silences SOS handling.
   void cancelQueuedFollowUp() {
+    _followUpGeneration++;
+    _fallFollowUpContact = null;
     _followUpTimer?.cancel();
     _followUpTimer = null;
     _pendingFollowUpCount = 0;
@@ -462,82 +521,40 @@ class SosService {
   bool get hasQueuedFollowUp => (_followUpTimer?.isActive ?? false);
   int get pendingFollowUpCount => _pendingFollowUpCount;
 
-  Future<void> _flushFollowUp() async {
-    final count = _pendingFollowUpCount;
-    _pendingFollowUpCount = 0;
-    _followUpTimer = null;
-    if (count == 0) return;
-    final position = await _resolvePosition();
-    if (position == null) {
-      await refreshNetworkContext();
+  bool _freshPosition(Position? position) {
+    if (position == null ||
+        !position.latitude.isFinite ||
+        !position.longitude.isFinite ||
+        position.latitude.abs() > 90 ||
+        position.longitude.abs() > 180) {
+      return false;
     }
-    final fallback = _buildFallbackContext(positionMissing: position == null);
-    final base = S.get('sos_user_fallen_again');
-    final preamble = count == 1 ? base : '$base (×$count)';
-    final message = buildMessageText(
-      latitude: position?.latitude,
-      longitude: position?.longitude,
-      positionTimestamp: position?.timestamp,
-      accuracyMeters: position?.accuracy,
-      preamble: preamble,
-      plannedDestination: fallback.plannedDestination,
-      networkContext: fallback.networkContext,
-      stepsFromLastFix: fallback.stepsFromLastFix,
-      headingFromLastFix: fallback.headingFromLastFix,
-    );
-    final contact = _contactNumber;
-    final hasUserContact = contact != null && contact.isNotEmpty;
-    final target = hasUserContact ? contact : emergencyFallbackNumber;
-    // S-2: Apply retry logic matching the primary SOS flow so that
-    // follow-up fall notifications are not silently lost.
-    for (var attempt = 0; attempt <= kSosRetries; attempt++) {
-      try {
-        final result = await _tryDeliver(
-          target,
-          message,
-          isFallback: !hasUserContact,
-        );
-        if (result == SosResult.sent ||
-            result == SosResult.sentFallback ||
-            result == SosResult.composerOpened ||
-            result == SosResult.sendUnconfirmed) {
-          return;
-        }
-      } catch (e) {
-        debugPrint('SosService: follow-up SMS attempt $attempt error: $e');
-      }
-      if (attempt < kSosRetries) {
-        await Future.delayed(kSosRetryDelay);
-      }
-    }
-    debugPrint('SosService: follow-up SMS exhausted all retries');
+    final age = DateTime.now().difference(position.timestamp);
+    return !age.isNegative && age <= kSosCachedPositionMaxAge;
   }
 
   Future<Position?> _resolvePosition() async {
     try {
-      return await Geolocator.getCurrentPosition(
+      final current = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
           timeLimit: Duration(seconds: 5),
         ),
       );
-    } catch (_) {
-      try {
-        final lastKnown = await Geolocator.getLastKnownPosition();
-        if (lastKnown != null) {
-          return lastKnown;
-        }
-      } catch (_) {}
-      final cached = _cachedPosition;
-      final cachedAt = _cachedPositionAt;
-      if (cached == null || cachedAt == null) {
-        return null;
-      }
-      if (DateTime.now().difference(cachedAt) > kSosCachedPositionMaxAge) {
-        return null;
-      }
-      return cached;
+      if (_freshPosition(current)) return current;
+    } catch (_) {}
+    Position? lastKnown;
+    try {
+      lastKnown = await Geolocator.getLastKnownPosition().timeout(
+        const Duration(seconds: 1),
+      );
+    } catch (_) {}
+    final cached = _cachedPosition;
+    if (!_freshPosition(lastKnown)) {
+      return _freshPosition(cached) ? cached : null;
     }
+    if (!_freshPosition(cached)) return lastKnown;
+    return cached!.timestamp.isAfter(lastKnown!.timestamp) ? cached : lastKnown;
   }
 }
 

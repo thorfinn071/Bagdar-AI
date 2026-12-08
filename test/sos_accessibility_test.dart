@@ -76,6 +76,7 @@ void main() {
     VoidCallback? onCancel,
     VoidCallback? onDismiss,
     VoidCallback? backgroundTap,
+    SosActions? actions,
     Size size = const Size(390, 844),
     double scale = 1,
     BagdarThemeName theme = BagdarThemeName.dark,
@@ -102,6 +103,7 @@ void main() {
               onSend: onSend ?? () {},
               onCancelCountdown: onCancel ?? () {},
               onDismiss: onDismiss ?? () {},
+              actions: actions,
             ),
           ],
         ),
@@ -143,6 +145,37 @@ void main() {
     expect(node.getSemanticsData().hasAction(ui.SemanticsAction.tap), isTrue);
     node.owner!.performAction(node.id, ui.SemanticsAction.tap);
     await tester.pump();
+  }
+
+  for (final language in AppLanguage.values) {
+    testWidgets(
+      'SOS recovery actions are semantic at 200% in ${language.name}',
+      (tester) async {
+        AppStrings.setLanguage(language);
+        final semantics = tester.ensureSemantics();
+        var dialer = 0;
+        var drafts = 0;
+        await show(
+          tester,
+          state: () => const SosUiState.result(SosResult.smsPermissionRequired),
+          actions: SosActions(
+            dial: () => dialer++,
+            draft: () => drafts++,
+            configureContact: () {},
+            allowSms: () {},
+            repeatStatus: () {},
+          ),
+          size: const Size(812, 375),
+          scale: 2,
+        );
+        await activate(tester, find.byKey(const Key('sos-open-draft')));
+        await activate(tester, find.byKey(const Key('sos-dial-112')));
+        expect(dialer, 1);
+        expect(drafts, 1);
+        expect(tester.takeException(), isNull);
+        semantics.dispose();
+      },
+    );
   }
 
   Future<void> capture(WidgetTester tester, String name) async {
@@ -271,15 +304,10 @@ void main() {
         sos.completer.complete(result);
         await tester.pump();
         expect(c.uiState.result, result);
-        final accepted = {
-          SosResult.sent,
-          SosResult.sentFallback,
-          SosResult.sentWithoutLocation,
-        };
-        expect(lockouts, accepted.contains(result) ? 1 : 0);
+        expect(lockouts, result.smsAccepted ? 1 : 0);
         await show(tester, state: () => c.uiState);
         expect(find.text(S.get(c.uiState.messageKey)), findsOneWidget);
-        if (!accepted.contains(result)) {
+        if (!result.smsAccepted) {
           expect(find.text(S.get('sos_sent')), findsNothing);
           expect(find.text(S.get('sos_fall_sent')), findsNothing);
         }

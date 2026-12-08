@@ -45,6 +45,9 @@ import 'services/voice/inspection_voice_commands.dart';
 import 'services/voice/on_device_voice_input.dart';
 import 'services/voice_command_service.dart' show VoiceCommand;
 import 'widgets/sos_contact_dialog.dart';
+import 'widgets/sos_controls.dart';
+import 'services/sos_service.dart';
+import 'services/fall_countdown_notification.dart';
 import 'widgets/inspection_utility_routes.dart';
 import 'camera/alert_phrases.dart';
 import 'camera/inspection_system_status.dart';
@@ -272,6 +275,10 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   Timer? _nativeWatchdogTimer;
 
   late final FallCountdownController _fallCountdown;
+  final _fallNotification = FallCountdownNotification();
+  SosReadiness? _sosReadiness;
+  bool? _fallNotificationsAvailable;
+  int _sosReadinessRevision = 0;
   late final VoiceCommandDispatcher _voiceDispatcher;
   late final CameraLifecycleController _lifecycle;
   late final SceneNarrator _sceneNarrator;
@@ -398,8 +405,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       onSafetyFeedback: (command) {
         _vm.safetyFeedback.submitCommand(command, now: command.createdAt);
       },
-      winterModeProvider: () => _vm.winterMode.active,
-      motionStateProvider: () => _vm.fallDetector.motionState,
+      notification: widget.simulation == null ? _fallNotification : null,
       deliberateTapThresholdProvider: () =>
           Settings.instance.tapSensitivity.accelThresholdMps2,
     );
@@ -450,6 +456,9 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     });
     _fallCountdown.addListener(() {
       if (_fallCountdown.uiState.phase != SosUiPhase.idle) {
+        _disarmTwoFingerSos();
+        _shakeSpikes.clear();
+        _recentTaps.clear();
         // Retire the research capture even if emergency output is haptic-only.
         unawaited(_wakeProbe?.interrupt());
         _inspectionUtilities.close();
@@ -463,6 +472,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       widget.simulation!.addListener(_onSimulationChanged);
       unawaited(_initSimulation());
     } else {
+      unawaited(_refreshSosReadiness());
       if (widget.managedInspection) {
         _vm.safetyFeedback.onDispatch = _showInspectionWarning;
         unawaited(_startManagedInspection());
@@ -653,6 +663,12 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   /// already-computed signals from FallDetector and FrameQualityGuard, ticks
   /// the detector, and dispatches the resulting alert / soft heartbeat.
   void _phoneAbandonedTick() {
+    if (!_vm.fallDetector.isReady ||
+        _fallCountdown.active ||
+        _fallCountdown.uiState.phase == SosUiPhase.sending) {
+      _phoneAbandoned.reset();
+      return;
+    }
     _phoneAbandoned.noteMotionState(_vm.fallDetector.motionState);
     _phoneAbandoned.noteCameraFrozen(_qualityGuard.cameraFrozenWarned);
 
@@ -747,6 +763,9 @@ class _AiCameraScreenState extends State<AiCameraScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final foreground = state == AppLifecycleState.resumed;
+    _fallCountdown.setForeground(foreground);
+    if (foreground) unawaited(_refreshSosReadiness());
     final simulation = widget.simulation;
     if (simulation != null) {
       simulation.record('lifecycle_state', {'state': state.name});
@@ -1062,7 +1081,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       _vm.fallDetector.onFallDetected = (fallClass) =>
           _fallCountdown.start(fallClass: fallClass);
       _vm.fallDetector.onSecondFallDuringLockout = () {
-        _vm.sos.queueFollowUpFall();
+        _vm.sos.queueFollowUpFall(onResult: _fallCountdown.reportFollowUp);
         _fieldLog.log('second_fall_during_lockout', {
           'pending': _vm.sos.pendingFollowUpCount,
         });
@@ -1076,40 +1095,37 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         );
       };
       _vm.fallDetector.onGyroUnavailable = _announceGyroDegraded;
+      _vm.fallDetector.onGyroAvailable = () {
+        if (!mounted) return;
+        _vm.health.note(
+          component: CoreComponent.gyroscope,
+          state: ComponentState.available,
+          reasonCode: 'gyro_ok',
+          now: DateTime.now(),
+          announce: false,
+        );
+      };
+      _vm.fallDetector.onAccelerometerAvailabilityChanged = (available) {
+        if (!mounted) return;
+        _vm.health.note(
+          component: CoreComponent.accelerometer,
+          state: available
+              ? ComponentState.available
+              : ComponentState.unavailable,
+          reasonCode: available ? 'accel_ok' : 'accel_missing',
+          now: DateTime.now(),
+          announce: false,
+        );
+        if (!available && _scanHasForeground) {
+          _vm.tts.say(
+            S.say('fall_detector_unavailable'),
+            SpeechPriority.warning,
+            pan: 0.0,
+          );
+        }
+      };
       await _vm.fallDetector.init();
       if (!mounted || _exitingInspection) return;
-      _vm.health.note(
-        component: CoreComponent.accelerometer,
-        state: _vm.fallDetector.isReady
-            ? ComponentState.available
-            : ComponentState.unavailable,
-        reasonCode: _vm.fallDetector.isReady ? 'accel_ok' : 'accel_missing',
-        now: DateTime.now(),
-        announce: false,
-      );
-      _vm.health.note(
-        component: CoreComponent.gyroscope,
-        state: _vm.fallDetector.isGyroAvailable
-            ? ComponentState.available
-            : ComponentState.degraded,
-        reasonCode: _vm.fallDetector.isGyroAvailable
-            ? 'gyro_ok'
-            : 'gyro_unavailable',
-        now: DateTime.now(),
-        announce: false,
-      );
-      if (!_vm.fallDetector.isReady) {
-        _vm.tts.say(
-          S.say('fall_detector_unavailable'),
-          SpeechPriority.warning,
-          pan: 0.0,
-        );
-      } else if (!_vm.fallDetector.isGyroAvailable) {
-        // Accelerometer alive but gyroscope never started — announce the
-        // degraded-accuracy profile immediately so the user knows rotational
-        // confirmation is off.
-        _announceGyroDegraded();
-      }
 
       _vm.tts.onKazakhVoiceMissing = () {
         _vm.tts.say(S.say('tts_fallback_ru'), SpeechPriority.warning, pan: 0.0);
@@ -1347,7 +1363,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         FeatureUsageTracker.instance.increment(
           FeatureUsageKeys.gesture('triple_tap'),
         );
-        HapticService.playCue(AlertCue.sos);
         _triggerSos();
         return;
       }
@@ -1384,6 +1399,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   }
 
   void _onShake(AccelerometerEvent e) {
+    if (_fallCountdown.uiState.phase != SosUiPhase.idle) return;
     final m = math.sqrt(e.x * e.x + e.y * e.y + e.z * e.z);
     if (m < _shakeMagnitudeThreshold) return;
     final now = DateTime.now();
@@ -1394,7 +1410,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       _shakeSpikes.clear();
       _lastShakeSosAt = now;
       FeatureUsageTracker.instance.increment(FeatureUsageKeys.gesture('shake'));
-      HapticService.playCue(AlertCue.sos);
       _triggerSos();
     }
   }
@@ -1634,12 +1649,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   /// the user. Critical: without this the user believes full fall detection
   /// is active when rotational confirmation is actually off.
   void _announceGyroDegraded() {
+    if (!mounted) return;
     final now = DateTime.now();
-    if (now.difference(_lastGyroDegradedAnnounceAt) <
-        _kGyroDegradedAnnounceCooldown) {
-      return;
-    }
-    _lastGyroDegradedAnnounceAt = now;
     _vm.health.note(
       component: CoreComponent.gyroscope,
       state: ComponentState.degraded,
@@ -1647,6 +1658,13 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       now: now,
       announce: false,
     );
+    if (!_vm.fallDetector.isReady ||
+        !_scanHasForeground ||
+        now.difference(_lastGyroDegradedAnnounceAt) <
+            _kGyroDegradedAnnounceCooldown) {
+      return;
+    }
+    _lastGyroDegradedAnnounceAt = now;
     _fieldLog.log('gyro_unavailable', {'degraded': true});
     _vm.tts.say(
       S.say('fall_detector_degraded'),
@@ -4022,7 +4040,28 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     } catch (_) {}
   }
 
+  Future<void> _refreshSosReadiness({bool requestSms = false}) async {
+    if (widget.simulation != null || simulationBuild) return;
+    final revision = ++_sosReadinessRevision;
+    final readiness = await _vm.sos.checkReadiness(
+      requestPermission: requestSms,
+    );
+    final notifications = await _fallNotification.hasPermission();
+    if (!mounted || revision != _sosReadinessRevision) return;
+    if (readiness == _sosReadiness &&
+        notifications == _fallNotificationsAvailable) {
+      return;
+    }
+    setState(() {
+      _sosReadiness = readiness;
+      _fallNotificationsAvailable = notifications;
+    });
+  }
+
   void _showSosContactDialog() {
+    if (_fallCountdown.uiState.phase == SosUiPhase.result) {
+      _fallCountdown.dismissStatus();
+    }
     unawaited(
       _inspectionUtilities.openDialog<bool>(
         context,
@@ -4035,7 +4074,19 @@ class _AiCameraScreenState extends State<AiCameraScreen>
             final numbers = contact.phoneNumbers;
             return numbers == null || numbers.isEmpty ? '' : numbers.first;
           },
-          saveNumber: _vm.sos.setContact,
+          saveNumber: (number) async {
+            final saved = await _vm.sos.setContact(number);
+            if (saved && mounted) unawaited(_refreshSosReadiness());
+            return saved;
+          },
+          allowCountdownNotifications: _fallNotificationsAvailable == false
+              ? () async {
+                  await _fallNotification.requestPermission();
+                  if (!mounted) return false;
+                  await _refreshSosReadiness();
+                  return _fallNotificationsAvailable == true;
+                }
+              : null,
         ),
       ),
     );
@@ -4235,7 +4286,10 @@ class _AiCameraScreenState extends State<AiCameraScreen>
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !widget.managedInspection,
+    canPop:
+        !widget.managedInspection &&
+        !_fallCountdown.active &&
+        _fallCountdown.uiState.phase != SosUiPhase.sending,
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop && widget.managedInspection) unawaited(_finishInspection());
     },
@@ -4276,6 +4330,17 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           onSos: () => _triggerSos(source: 'accessible_button'),
           onCancelSos: _fallCountdown.notifyTouch,
           onDismissSos: _fallCountdown.dismissStatus,
+          sosReadiness: _sosReadiness,
+          sosActions: widget.simulation == null && !simulationBuild
+              ? SosActions(
+                  dial: () => unawaited(_fallCountdown.openDialer()),
+                  draft: () => unawaited(_fallCountdown.openSmsDraft()),
+                  configureContact: _showSosContactDialog,
+                  allowSms: () =>
+                      unawaited(_refreshSosReadiness(requestSms: true)),
+                  repeatStatus: _fallCountdown.repeatStatus,
+                )
+              : null,
           voiceControls: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -4474,7 +4539,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         FeatureUsageTracker.instance.increment(
           FeatureUsageKeys.gesture('two_finger_hold'),
         );
-        HapticService.playCue(AlertCue.sos);
         _triggerSos();
       });
     } else if (_activePointers.length > 2) {

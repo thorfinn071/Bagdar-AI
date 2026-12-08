@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../camera/sos_ui_state.dart';
 import '../models/strings.dart';
+import '../services/sos_service.dart';
 import '../theme/bagdar_theme.dart';
 import '../theme/bagdar_tokens.dart';
 
@@ -11,6 +12,22 @@ Locale _sosLocale() => switch (S.current) {
   AppLanguage.en => const Locale('en', 'US'),
 };
 
+class SosActions {
+  final VoidCallback dial;
+  final VoidCallback draft;
+  final VoidCallback configureContact;
+  final VoidCallback allowSms;
+  final VoidCallback repeatStatus;
+
+  const SosActions({
+    required this.dial,
+    required this.draft,
+    required this.configureContact,
+    required this.allowSms,
+    required this.repeatStatus,
+  });
+}
+
 /// Mounted last in the camera Stack. The curtain keeps the idle control dark
 /// while retaining its position, hit target and accessible action.
 class SosSurface extends StatelessWidget {
@@ -19,6 +36,7 @@ class SosSurface extends StatelessWidget {
   final VoidCallback onSend;
   final VoidCallback onCancelCountdown;
   final VoidCallback onDismiss;
+  final SosActions? actions;
 
   const SosSurface({
     super.key,
@@ -27,6 +45,7 @@ class SosSurface extends StatelessWidget {
     required this.onSend,
     required this.onCancelCountdown,
     required this.onDismiss,
+    this.actions,
   });
 
   @override
@@ -38,6 +57,7 @@ class SosSurface extends StatelessWidget {
         onSend: onSend,
         onCancelCountdown: onCancelCountdown,
         onDismiss: onDismiss,
+        actions: actions,
       ),
     );
     if (state.phase == SosUiPhase.idle) {
@@ -87,6 +107,8 @@ class SosControls extends StatefulWidget {
   final VoidCallback onSend;
   final VoidCallback onCancelCountdown;
   final VoidCallback onDismiss;
+  final SosActions? actions;
+  final SosReadiness? readiness;
 
   const SosControls({
     super.key,
@@ -94,15 +116,19 @@ class SosControls extends StatefulWidget {
     required this.onSend,
     required this.onCancelCountdown,
     required this.onDismiss,
+    this.actions,
+    this.readiness,
   });
 
   @override
   State<SosControls> createState() => _SosControlsState();
 }
 
+enum _ManualSosAction { send, dial }
+
 class _SosControlsState extends State<SosControls> {
   bool _confirming = false;
-  DialogRoute<bool>? _confirmationRoute;
+  DialogRoute<_ManualSosAction>? _confirmationRoute;
 
   void _closeConfirmation() {
     final route = _confirmationRoute;
@@ -113,7 +139,7 @@ class _SosControlsState extends State<SosControls> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final navigator = route.navigator;
       if (navigator != null && navigator.mounted && route.isActive) {
-        navigator.removeRoute(route, false);
+        navigator.removeRoute(route);
       }
     });
   }
@@ -135,7 +161,7 @@ class _SosControlsState extends State<SosControls> {
     setState(() => _confirming = true);
     var decisionTaken = false;
     final navigator = Navigator.of(context, rootNavigator: true);
-    final route = DialogRoute<bool>(
+    final route = DialogRoute<_ManualSosAction>(
       context: context,
       themes: InheritedTheme.capture(from: context, to: navigator.context),
       barrierColor:
@@ -145,6 +171,7 @@ class _SosControlsState extends State<SosControls> {
       builder: (dialogContext) => Semantics(
         localeForSubtree: _sosLocale(),
         child: AlertDialog(
+          scrollable: true,
           title: Text(S.get('sos_manual_title')),
           content: Text(S.get('sos_manual_body')),
           actions: [
@@ -153,16 +180,28 @@ class _SosControlsState extends State<SosControls> {
               onPressed: () {
                 if (decisionTaken) return;
                 decisionTaken = true;
-                Navigator.pop(dialogContext, false);
+                Navigator.pop(dialogContext);
               },
               child: Text(S.get('sos_keep_using')),
             ),
+            if (widget.actions != null)
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 56),
+                ),
+                onPressed: () {
+                  if (decisionTaken) return;
+                  decisionTaken = true;
+                  Navigator.pop(dialogContext, _ManualSosAction.dial);
+                },
+                child: Text(S.get('sos_call_112')),
+              ),
             FilledButton(
               style: FilledButton.styleFrom(minimumSize: const Size(48, 56)),
               onPressed: () {
                 if (decisionTaken) return;
                 decisionTaken = true;
-                Navigator.pop(dialogContext, true);
+                Navigator.pop(dialogContext, _ManualSosAction.send);
               },
               child: Text(S.get('sos_send_action')),
             ),
@@ -172,12 +211,10 @@ class _SosControlsState extends State<SosControls> {
     );
     _confirmationRoute = route;
     try {
-      final confirmed = await navigator.push(route);
-      if (confirmed == true &&
-          mounted &&
-          widget.state.phase == SosUiPhase.idle) {
-        widget.onSend();
-      }
+      final action = await navigator.push(route);
+      if (!mounted || widget.state.phase != SosUiPhase.idle) return;
+      if (action == _ManualSosAction.send) widget.onSend();
+      if (action == _ManualSosAction.dial) widget.actions?.dial();
     } finally {
       if (identical(_confirmationRoute, route)) _confirmationRoute = null;
       if (mounted) setState(() => _confirming = false);
@@ -187,6 +224,7 @@ class _SosControlsState extends State<SosControls> {
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
+    final actions = widget.actions;
     final colors = BagdarTheme.colorsOf(context);
     const buttonStyle = ButtonStyle(
       minimumSize: WidgetStatePropertyAll(Size(48, 56)),
@@ -195,18 +233,34 @@ class _SosControlsState extends State<SosControls> {
       ),
     );
     if (state.phase == SosUiPhase.idle) {
-      return Align(
-        alignment: Alignment.centerRight,
-        child: OutlinedButton.icon(
-          key: const Key('sos-open'),
-          style: buttonStyle.copyWith(
-            backgroundColor: WidgetStatePropertyAll(colors.surfaceElevated),
-            foregroundColor: WidgetStatePropertyAll(colors.textPrimary),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          OutlinedButton.icon(
+            key: const Key('sos-open'),
+            style: buttonStyle.copyWith(
+              backgroundColor: WidgetStatePropertyAll(colors.surfaceElevated),
+              foregroundColor: WidgetStatePropertyAll(colors.textPrimary),
+            ),
+            onPressed: _confirming ? null : () => _confirmSend(context),
+            icon: const Icon(Icons.sos),
+            label: Text(S.get('sos_action')),
           ),
-          onPressed: _confirming ? null : () => _confirmSend(context),
-          icon: const Icon(Icons.sos),
-          label: Text(S.get('sos_action')),
-        ),
+          if (actions != null && widget.readiness == SosReadiness.noContact)
+            TextButton(
+              style: buttonStyle,
+              onPressed: actions.configureContact,
+              child: Text(S.get('sos_settings')),
+            ),
+          if (actions != null &&
+              widget.readiness == SosReadiness.smsPermissionRequired)
+            TextButton(
+              style: buttonStyle,
+              onPressed: actions.allowSms,
+              child: Text(S.get('sos_allow_sms')),
+            ),
+        ],
       );
     }
     final countdown = state.phase == SosUiPhase.countdown;
@@ -290,6 +344,38 @@ class _SosControlsState extends State<SosControls> {
                 ),
               ] else if (state.phase != SosUiPhase.sending) ...[
                 const SizedBox(height: 16),
+                if (state.followUpProblem && state.result != null) ...[
+                  Text(S.get('sos_follow_up_unconfirmed')),
+                  const SizedBox(height: 8),
+                ],
+                if (actions != null && state.phase == SosUiPhase.result) ...[
+                  if (state.result?.smsAccepted != true ||
+                      state.followUpProblem)
+                    OutlinedButton(
+                      key: const Key('sos-dial-112'),
+                      style: buttonStyle,
+                      onPressed: actions.dial,
+                      child: Text(S.get('sos_call_112')),
+                    ),
+                  if (state.offersSmsDraft)
+                    OutlinedButton(
+                      key: const Key('sos-open-draft'),
+                      style: buttonStyle,
+                      onPressed: actions.draft,
+                      child: Text(S.get('sos_open_sms_draft')),
+                    ),
+                  if (state.result == SosResult.noContact)
+                    OutlinedButton(
+                      style: buttonStyle,
+                      onPressed: actions.configureContact,
+                      child: Text(S.get('sos_settings')),
+                    ),
+                  TextButton(
+                    style: buttonStyle,
+                    onPressed: actions.repeatStatus,
+                    child: Text(S.get('inspection_repeat_status')),
+                  ),
+                ],
                 OutlinedButton(
                   key: const Key('sos-dismiss'),
                   style: buttonStyle,

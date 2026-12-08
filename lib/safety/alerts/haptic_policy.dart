@@ -2,7 +2,13 @@ import 'alert_cues.dart';
 import 'feedback_command.dart';
 
 /// Safety-feedback haptics. Each semantic plays one [AlertCue] rhythm.
-enum HapticSemantic { immediateStop, caution, sensingDegraded, confirmation }
+enum HapticSemantic {
+  immediateStop,
+  sos,
+  caution,
+  sensingDegraded,
+  confirmation,
+}
 
 class HapticDeviceCapabilities {
   final bool hasVibrator;
@@ -85,6 +91,7 @@ class HapticPolicy {
     required DateTime now,
     required HapticDeviceCapabilities device,
     bool riskIncreased = false,
+    bool urgentProblem = false,
   }) {
     if (pattern == FeedbackHapticPattern.none) {
       return const HapticPolicyDecision(cue: null, reason: 'no_haptic');
@@ -92,9 +99,23 @@ class HapticPolicy {
     if (!device.hasVibrator) {
       return const HapticPolicyDecision(cue: null, reason: 'no_vibrator');
     }
+    if (urgentProblem && pattern == FeedbackHapticPattern.sensingDegraded) {
+      return HapticPolicyDecision(
+        cue: HapticCue(
+          semantic: HapticSemantic.sensingDegraded,
+          pattern: kCueProblemPattern,
+          intensities: device.hasAmplitudeControl
+              ? kCueProblemUrgentIntensities
+              : null,
+          critical: true,
+        ),
+        reason: 'emit',
+      );
+    }
 
     final semantic = switch (pattern) {
       FeedbackHapticPattern.immediateStop => HapticSemantic.immediateStop,
+      FeedbackHapticPattern.sos => HapticSemantic.sos,
       FeedbackHapticPattern.caution => HapticSemantic.caution,
       FeedbackHapticPattern.sensingDegraded => HapticSemantic.sensingDegraded,
       FeedbackHapticPattern.confirmation => HapticSemantic.confirmation,
@@ -104,12 +125,22 @@ class HapticPolicy {
     final cooldown = switch (semantic) {
       HapticSemantic.immediateStop =>
         riskIncreased ? criticalEscalationCooldown : criticalCooldown,
+      HapticSemantic.sos => criticalCooldown,
       HapticSemantic.caution => cautionCooldown,
       HapticSemantic.sensingDegraded => degradedCooldown,
       HapticSemantic.confirmation => confirmationCooldown,
     };
     if (last != null && now.difference(last) < cooldown) {
       return const HapticPolicyDecision(cue: null, reason: 'semantic_cooldown');
+    }
+
+    // SOS is separately rate limited and leaves the collision budget available.
+    if (semantic == HapticSemantic.sos) {
+      _lastEmittedAt[semantic] = now;
+      return HapticPolicyDecision(
+        cue: _cueFor(semantic, device.hasAmplitudeControl),
+        reason: 'emit',
+      );
     }
 
     _pruneDuty(now);
@@ -150,6 +181,7 @@ class HapticPolicy {
   HapticCue _cueFor(HapticSemantic semantic, bool amplitudeControl) {
     final haptic = switch (semantic) {
       HapticSemantic.immediateStop => AlertCue.stop.haptic,
+      HapticSemantic.sos => AlertCue.sos.haptic,
       HapticSemantic.caution => AlertCue.caution.haptic,
       HapticSemantic.sensingDegraded => AlertCue.problem.haptic,
       HapticSemantic.confirmation => AlertCue.done.haptic,

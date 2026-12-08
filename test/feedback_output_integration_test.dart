@@ -210,6 +210,8 @@ void main() {
     vibration = _Vibration();
     originalVibration = VibrationPlatform.instance;
     VibrationPlatform.instance = vibration;
+    HapticService.resetForTest();
+    HapticService.clock = () => now;
     await HapticService.init();
     requests = [];
     rejectSpeech = false;
@@ -229,6 +231,7 @@ void main() {
   tearDown(() async {
     await focus.interruptions.close();
     await focus.noisy.close();
+    HapticService.resetForTest();
     VibrationPlatform.instance = originalVibration;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);

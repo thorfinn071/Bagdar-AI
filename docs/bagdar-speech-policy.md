@@ -110,8 +110,11 @@ Speech and cue say the same thing:
 | Something failed: camera, OCR found no text, QR could not be applied, a setting is already at its limit | PROBLEM |
 | Lens, visibility, phone tilt (through the camera-safety runtime) | PROBLEM; "Visibility restored" gets DONE |
 | Something worked: QR found, QR applied, setting changed, tutorial step done | DONE |
-| Fall detected, SOS sending, SOS result | SOS (not STOP: STOP means "obstacle, stop walking") |
-| Fall countdown ticks and prompts | none (no DONE pulse on every tick) |
+| Fall detected, SOS sending, SOS sent, SMS app or dialer opened | SOS (not STOP: STOP means "obstacle, stop walking") |
+| SOS not sent or not confirmed, including a follow-up SOS | PROBLEM |
+| Fall countdown cancelled | DONE |
+| Fall countdown at 5 seconds | SOS |
+| Other fall countdown ticks and prompts | none (no DONE pulse on every tick) |
 | Object finder beacon | TICK, faster when the object is in the middle |
 | Riding an escalator | none |
 

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../camera/inspection_scene_status.dart';
 import '../camera/inspection_system_status.dart';
 import '../camera/sos_ui_state.dart';
+import '../services/sos_service.dart';
 import '../features/onboarding_v2/bagdar_product_copy.dart';
 import '../models/strings.dart';
 import '../theme/bagdar_theme.dart';
@@ -44,6 +45,8 @@ class InspectionSurface extends StatelessWidget {
   final VoidCallback onSos;
   final VoidCallback onCancelSos;
   final VoidCallback onDismissSos;
+  final SosActions? sosActions;
+  final SosReadiness? sosReadiness;
   final InspectionScanPhase? scanPhase;
   final bool criticalProximity;
   final bool obstacleWarning;
@@ -68,6 +71,8 @@ class InspectionSurface extends StatelessWidget {
     required this.onSos,
     required this.onCancelSos,
     required this.onDismissSos,
+    this.sosActions,
+    this.sosReadiness,
     this.scanPhase,
     this.criticalProximity = false,
     this.obstacleWarning = false,
@@ -101,6 +106,8 @@ class InspectionSurface extends StatelessWidget {
                             onSend: onSos,
                             onCancelCountdown: onCancelSos,
                             onDismiss: onDismissSos,
+                            actions: sosActions,
+                            readiness: sosReadiness,
                           ),
                         ),
                       Expanded(
@@ -147,6 +154,7 @@ class InspectionSurface extends StatelessWidget {
           onSend: onSos,
           onCancelCountdown: onCancelSos,
           onDismiss: onDismissSos,
+          actions: sosActions,
         ),
     ],
   );
@@ -190,6 +198,8 @@ class InspectionSurface extends StatelessWidget {
                               onSend: onSos,
                               onCancelCountdown: onCancelSos,
                               onDismiss: onDismissSos,
+                              actions: sosActions,
+                              readiness: sosReadiness,
                             ),
                           if (voiceControls != null) voiceControls!,
                           if (researchControls != null) researchControls!,
