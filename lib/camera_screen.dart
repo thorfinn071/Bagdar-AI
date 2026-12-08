@@ -21,7 +21,6 @@ import 'models/frame_packet.dart';
 import 'services/settings_service.dart';
 import 'models/a11y_prefs.dart';
 import 'models/spoken_numbers.dart';
-import 'services/foreground_service.dart';
 import 'services/thermal_monitor.dart';
 import 'services/haptic_service.dart';
 import 'services/earcon_service.dart';
@@ -202,6 +201,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   bool _scanOpening = true;
   bool _scanPermissionBusy = false;
   bool _inspectionPrepared = false;
+  bool _ownsModels = false;
   int _scanRevision = 0;
   Future<void> _scanOperation = Future<void>.value();
   CameraControllerLease? _managedCameraLease;
@@ -247,7 +247,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   late final EventLoopLagProbe _eventLoopLag = EventLoopLagProbe(
     (us) => _performance.record(PerceptionStage.eventLoopLag, us),
   );
-  Timer? _resourceLogTimer;
   Timer? _spatialSafetyTickTimer;
   static const Duration _kSpatialSafetyTickPeriod = Duration(milliseconds: 250);
 
@@ -458,10 +457,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       if (mounted) setState(() {});
     });
     _vm.tracksNotifier.addListener(_onTracksUpdatedForWatchdog);
-    _misalignmentTickTimer = Timer.periodic(
-      _kMisalignmentTickInterval,
-      (_) => _misalignmentTick(),
-    );
     WidgetsBinding.instance.addObserver(this);
     if (widget.simulation != null) {
       requireSimulationBuild();
@@ -714,8 +709,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     WidgetsBinding.instance.removeObserver(this);
     _cameraPermissionTimer?.cancel();
     _cameraInitRetryTimer?.cancel();
-    _heartbeatTimer?.cancel();
-    _resourceLogTimer?.cancel();
+    _stopCameraTimers();
     _stopSpatialSafetyCadence();
     _twoFingerSosTimer?.cancel();
     _tripleTapStatusTimer?.cancel();
@@ -724,7 +718,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _fallCountdown.dispose();
     _stallWatchdog.stop();
     _indoorPollTimer?.cancel();
-    _misalignmentTickTimer?.cancel();
     _calibrationTimeoutTimer?.cancel();
     _vm.tracksNotifier.removeListener(_onTracksUpdatedForWatchdog);
     _inspectionWarningTimer?.cancel();
@@ -740,7 +733,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     } else {
       ctrl?.dispose();
     }
-    VisionForegroundService.stop();
+    if (_ownsModels) unawaited(_models.dispose());
     unawaited(_fieldLog.stopSession());
     unawaited(FeatureUsageTracker.instance.flush());
     widget.simulation?.noteHostDisposal('before_view_model_dispose');
@@ -762,6 +755,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           onCameraSessionStarting();
           simulation.start(_onFrame);
           _startSpatialSafetyCadence();
+          _startCameraTimers();
         }
       } else {
         simulation.pause();
@@ -774,7 +768,9 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           !_scanPaused &&
           !_exitingInspection &&
           (_isCameraReady || _scanOpening)) {
-        unawaited(_pauseManagedInspection(announce: _isCameraReady));
+        unawaited(
+          _pauseManagedInspection(announce: _isCameraReady, background: true),
+        );
       } else if (state == AppLifecycleState.resumed &&
           _scanPermission != null &&
           !_isCameraReady) {
@@ -838,6 +834,13 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         now: now,
         announce: false,
       );
+      _startCameraTimers();
+      if (widget.simulation == null) {
+        _announceBattery();
+        _announceThermal();
+      }
+    } else {
+      _stopCameraTimers();
     }
   }
 
@@ -857,6 +860,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   @override
   void onBackgroundEntered() {
     unawaited(_interruptVoiceInputs());
+    _vm.stopDeviceMonitoring();
     _endCameraSession();
     _stopNativeWatchdog();
   }
@@ -872,6 +876,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _inspectionWarningTimer?.cancel();
     _inspectionWarning = null;
     _eventLoopLag.stop();
+    _stopCameraTimers();
     _stopSpatialSafetyCadence();
     _vm.endCameraSession(DateTime.now());
     _publishObservationHealth(DateTime.now(), warn: false);
@@ -908,8 +913,10 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     if (_isCameraReady) _eventLoopLag.start();
     _stallWatchdog.start();
     if (_isCameraReady) {
+      unawaited(_vm.startDeviceMonitoring());
       _startNativeWatchdog();
       _startSpatialSafetyCadence();
+      _startIndoorPoll();
     }
     // A warm resume keeps the controller; reading may have ended meanwhile.
     _syncCameraProfile();
@@ -919,7 +926,11 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     final timer = Stopwatch()..start();
     Object? failure;
     try {
-      await _models.loadYolo(useGpu: _useGpu, numThreads: _numThreads);
+      await _models.loadYolo(
+        useGpu: _useGpu,
+        numThreads: _numThreads,
+        thermalSeverity: _vm.throttler.effectiveSeverity,
+      );
     } catch (error) {
       failure = error;
     }
@@ -935,6 +946,9 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       threads: _numThreads,
       error: failure?.toString(),
     );
+    if (failure == null && _vm.thermal.isReady) {
+      unawaited(_models.adjustForThermal(_vm.throttler.effectiveSeverity));
+    }
   }
 
   Future<void> _loadInspectionDepth() async {
@@ -967,46 +981,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       _numThreads = Settings.instance.numThreads;
       AppStrings.setLanguage(AppLanguage.values[Settings.instance.language]);
       loadFocalLength();
-
-      _vm.battery.onThrottleChanged = (level) {
-        _configureObservations();
-        _fieldLog.logBatteryThrottle(level.name, _vm.battery.batteryLevel);
-        if (mounted) setState(() {});
-        if (Settings.instance.batteryAnnounce &&
-            level != ThrottleLevel.normal) {
-          final msg = switch (level) {
-            ThrottleLevel.moderate => S.say('battery_moderate'),
-            ThrottleLevel.aggressive => S.say('battery_low_depth_degraded'),
-            ThrottleLevel.critical => S.say('battery_low_critical'),
-            ThrottleLevel.normal => S.say('battery_moderate'),
-          };
-          // Less sensing is a warning ("use your cane"); saving energy is not.
-          _vm.tts.say(
-            msg,
-            level == ThrottleLevel.moderate
-                ? SpeechPriority.info
-                : SpeechPriority.warning,
-            pan: 0.0,
-          );
-        }
-      };
-
-      // V5.4: Proactive battery remaining-time announcements at 50/30/15 %.
-      _vm.battery.onProactiveAnnounce = (pct) {
-        if (!mounted || !Settings.instance.batteryAnnounce) return;
-        final msg = switch (pct) {
-          kBattery50AnnounceThreshold => S.say('battery_50_remaining'),
-          kBattery30AnnounceThreshold => S.say('battery_30_warning'),
-          _ => S.say('battery_15_critical'),
-        };
-        _vm.tts.say(
-          msg,
-          pct == kBattery50AnnounceThreshold
-              ? SpeechPriority.info
-              : SpeechPriority.warning,
-          pan: 0.0,
-        );
-      };
 
       // V1.2: Announce when the user starts running to prompt them to slow down.
       _vm.onMotionStateChanged = (state) {
@@ -1065,11 +1039,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         _showSosContactDialog();
       }
 
-      if (!widget.managedInspection) _startNativeWatchdog();
-
-      _vm.thermal.onChanged = _handleThermalChanged;
-      _handleThermalChanged(_vm.thermal.current);
-
       if (Settings.instance.fieldLogging) {
         await DeviceCapabilityProbe.probe();
         if (!mounted || _exitingInspection) return;
@@ -1078,33 +1047,17 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           deviceModel: caps.deviceInfo.model,
           androidSdk: caps.androidSdkInt,
           depthTier: caps.bestDepthTier.name,
-          batteryPct: _vm.battery.batteryLevel,
         );
         if (!mounted || _exitingInspection) {
           await _fieldLog.stopSession();
           return;
         }
-        _resourceLogTimer?.cancel();
-        _resourceLogTimer = Timer.periodic(
-          const Duration(seconds: 30),
-          (_) => _logResources(),
-        );
       }
 
       if (!mounted || _exitingInspection) return;
-      unawaited(_loadInspectionDepth());
-      unawaited(_loadInspectionYolo());
       _vm.setStatus(S.get('status_camera_starting'));
       await _initCamera(managedRevision: managedRevision);
       if (!mounted || _exitingInspection) return;
-
-      if (!widget.managedInspection) {
-        await VisionForegroundService.start();
-        if (!mounted || _exitingInspection) {
-          await VisionForegroundService.stop();
-          return;
-        }
-      }
 
       _vm.fallDetector.onFallDetected = (fallClass) =>
           _fallCountdown.start(fallClass: fallClass);
@@ -1222,11 +1175,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         unawaited(_vm.tts.init());
       };
 
-      _heartbeatTimer = Timer.periodic(
-        _currentHeartbeatInterval(),
-        (_) => _heartbeatTick(),
-      );
-
       // Legacy ASR belongs only to the unchanged fall cancellation/escalation
       // contract. Late ordinary/navigation results cannot execute in Core.
       _vm.voice.onCommand = (command) {
@@ -1303,30 +1251,37 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     }
   }
 
-  Duration _currentHeartbeatInterval() {
-    if (_vm.battery.level == ThrottleLevel.critical) {
-      return const Duration(seconds: 60);
+  void _startCameraTimers() {
+    _misalignmentTickTimer ??= Timer.periodic(
+      _kMisalignmentTickInterval,
+      (_) => _misalignmentTick(),
+    );
+    if (widget.simulation == null) {
+      _heartbeatTimer ??= Timer.periodic(
+        kHeartbeatInterval,
+        (_) => _heartbeatTick(),
+      );
+      _logResources();
     }
-    if (_vm.isPitchBlack) return kHeartbeatIntervalPitchBlack;
-    return kHeartbeatInterval;
+  }
+
+  void _stopCameraTimers() {
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
+    _misalignmentTickTimer?.cancel();
+    _misalignmentTickTimer = null;
   }
 
   /// The "still running" heartbeat, one of the two sounds outside the six
   /// alert cues (docs/bagdar-speech-policy.md). One timer serves every
   /// mode, pitch-black included, so the heartbeat is never doubled.
   void _heartbeatTick() {
-    if (widget.managedInspection && !_isCameraReady) return;
-    if (!mounted) return;
+    if (!mounted || !_isCameraReady || !_scanHasForeground) return;
     final now = DateTime.now();
     final lastCriticalAt = _vm.alertMgr.lastCriticalAt;
-    final lastSpokenAt = _vm.tts.lastSpokenAt;
     final recentCritical =
         lastCriticalAt.millisecondsSinceEpoch != 0 &&
         now.difference(lastCriticalAt) < const Duration(seconds: 10);
-    final recentAnyAlert =
-        lastSpokenAt.millisecondsSinceEpoch != 0 &&
-        now.difference(lastSpokenAt) < const Duration(seconds: 15);
-    if (!recentAnyAlert) {}
     if (!recentCritical) {
       _vm.earcon.play(Earcon.heartbeat);
     }
@@ -1370,12 +1325,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       'completions': (performanceWindow['counts'] as Map)['yoloCompleted'],
     });
 
-    final desired = _currentHeartbeatInterval();
-    if (_heartbeatTimer == null || _heartbeatTimer!.tick == 0) return;
-    if (desired.inMilliseconds != kHeartbeatInterval.inMilliseconds) {
-      _heartbeatTimer?.cancel();
-      _heartbeatTimer = Timer.periodic(desired, (_) => _heartbeatTick());
-    }
+    _logResources();
   }
 
   Timer? _tripleTapStatusTimer;
@@ -1417,7 +1367,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       return;
     }
     final status = _inspectionStatus.spokenTextFor(Settings.instance.verbosity);
-    final message = Settings.instance.batteryAnnounce
+    final message = Settings.instance.batteryAnnounce && _vm.battery.hasReading
         ? '$status ${batteryStatusPhrase(_vm.battery.batteryLevel)}'
         : status;
     _vm.tts.say(message, SpeechPriority.info, pan: 0.0);
@@ -1858,9 +1808,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         } else {
           await _initAll(managedRevision: revision);
         }
-        if (!_mayOpenManagedCamera(revision) || !_isCameraReady) return;
-        _startNativeWatchdog();
-        await VisionForegroundService.start();
       } catch (error) {
         _fieldLog.logError('inspection_start', error.toString());
       } finally {
@@ -1871,8 +1818,11 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     });
   }
 
-  Future<void> _pauseManagedInspection({bool announce = false}) {
-    ++_scanRevision;
+  Future<void> _pauseManagedInspection({
+    bool announce = false,
+    bool background = false,
+  }) {
+    final revision = ++_scanRevision;
     _scanPaused = true;
     _scanOpening = false;
     _cameraPermissionTimer?.cancel();
@@ -1881,14 +1831,21 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _vm.indoorGate.reset();
     isCameraReady = false;
     if (mounted) setState(() {});
+    if (announce && background && mounted && !_exitingInspection) {
+      _vm.submitCameraSafety(
+        speechKey: 'inspection_background_paused',
+        replaceKey: 'inspection_background',
+        now: DateTime.now(),
+        isRelevant: () => mounted && _scanPaused && revision == _scanRevision,
+      );
+    }
     return _scanOperation = _scanOperation.then((_) async {
       await _releaseCameraForExternalScanner();
-      try {
-        await VisionForegroundService.stop();
-      } catch (error) {
-        _fieldLog.logError('inspection_pause', error.toString());
-      }
-      if (announce && mounted && _scanPaused && !_exitingInspection) {
+      if (announce &&
+          !background &&
+          mounted &&
+          revision == _scanRevision &&
+          !_exitingInspection) {
         _speakScanState(scanPausedLabel);
       }
     });
@@ -1964,6 +1921,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     bool canOpen() =>
         mounted &&
         !_exitingInspection &&
+        (widget.simulation != null || _scanHasForeground) &&
         (!widget.managedInspection || _mayOpenManagedCamera(revision));
     if (!canOpen()) return;
     final simulation = widget.simulation;
@@ -2077,6 +2035,11 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       } else {
         await initialization;
       }
+      if (canOpen()) {
+        _vm.onBatterySample = _handleBatterySample;
+        _vm.thermal.onSample = _handleThermalSample;
+        await _vm.startDeviceMonitoring();
+      }
       if (!canOpen()) {
         if (openingLease != null) {
           await openingLease.release();
@@ -2088,6 +2051,11 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       _vm.cameraMirrored = back.lensDirection == CameraLensDirection.front;
       cameraController = ctrl;
       _openCameraPreset = preset;
+      if (!_ownsModels) {
+        _ownsModels = true;
+        unawaited(_loadInspectionDepth());
+        unawaited(_loadInspectionYolo());
+      }
       // Establish the generation before the callback can deliver its first
       // frame. Results from a provider call owned by an older camera are then
       // rejected before they can reach fusion or alerts.
@@ -2096,7 +2064,9 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           .startImageStream(_onFrame)
           .timeout(CameraControllerLease.streamTimeout);
       if (!canOpen()) {
-        if (openingLease != null) await _releaseCameraForExternalScanner();
+        if (mounted && identical(_controller, ctrl)) {
+          await _releaseCameraForExternalScanner();
+        }
         return;
       }
 
@@ -2110,6 +2080,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         }
       }
       _stallWatchdog.start();
+      _startNativeWatchdog();
       _startSpatialSafetyCadence();
       _startIndoorPoll();
       initSw.stop();
@@ -2126,17 +2097,14 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         _syncCameraProfile();
       }
     } catch (e) {
-      if (openingLease != null) {
-        if (mounted &&
-            !_exitingInspection &&
-            identical(_controller, openingCamera)) {
-          onBackgroundEntered();
-          await _releaseCameraForExternalScanner();
-        } else {
-          await openingLease.release();
-        }
-      } else if (openingCamera != null &&
-          !identical(_controller, openingCamera)) {
+      if (openingCamera != null &&
+          mounted &&
+          identical(_controller, openingCamera)) {
+        onBackgroundEntered();
+        await _releaseCameraForExternalScanner();
+      } else if (openingLease != null) {
+        await openingLease.release();
+      } else if (openingCamera != null) {
         // Free the native camera so a retry at another preset can open it.
         try {
           await openingCamera.dispose();
@@ -2247,9 +2215,9 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         _vm.tts.say(S.say('ocr_camera_not_ready'), SpeechPriority.info, pan: 0);
         await _reopenCamera(revision);
       }
-      if (_isCameraReady) {
-        _startNativeWatchdog();
-      } else if (_mayReopenCamera(revision) && !_cameraInitFailureSpoken) {
+      if (!_isCameraReady &&
+          _mayReopenCamera(revision) &&
+          !_cameraInitFailureSpoken) {
         // The managed lease can refuse a reopen without an exception.
         _cameraInitFailureSpoken = true;
         _vm.tts.say(
@@ -2282,6 +2250,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     await _initCamera(
       managedRevision: widget.managedInspection ? revision : null,
     );
+    if (mounted && !_isCameraReady) _vm.stopDeviceMonitoring();
     if (!widget.managedInspection &&
         mounted &&
         !_exitingInspection &&
@@ -3257,37 +3226,118 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     return false;
   }
 
+  ThrottleLevel? _lastLoggedBatteryThrottle;
   ThermalSeverity _lastAnnouncedThermalSeverity = ThermalSeverity.normal;
 
-  void _handleThermalChanged(ThermalReadings readings) {
-    if (!mounted) return;
+  void _handleBatterySample() {
+    if (!mounted || _exitingInspection) return;
+    final battery = _vm.battery;
+    if (battery.hasReading && battery.level != _lastLoggedBatteryThrottle) {
+      _lastLoggedBatteryThrottle = battery.level;
+      _fieldLog.logBatteryThrottle(battery.level.name, battery.batteryLevel);
+    }
+    if (_isCameraReady) {
+      _configureObservations();
+      _announceBattery();
+    }
+  }
+
+  void _announceBattery() {
+    if (!_scanHasForeground ||
+        !_vm.tts.isReady ||
+        !Settings.instance.batteryAnnounce) {
+      return;
+    }
+    final battery = _vm.battery;
+    final notice = battery.takeNotice();
+    if (notice == null) return;
+    final key = switch (notice) {
+      BatteryNotice.halfway => 'vc_battery_status',
+      BatteryNotice.chargeSoon => 'battery_30_warning',
+      BatteryNotice.scanLess => 'battery_moderate',
+      BatteryNotice.chargeNow => 'battery_15_critical',
+      BatteryNotice.depthPaused => 'battery_low_depth_degraded',
+      BatteryNotice.critical => 'battery_low_critical',
+    };
+    final message = countPhrase(key, battery.batteryLevel, SpokenUnit.percent);
+    if (notice == BatteryNotice.halfway || notice == BatteryNotice.chargeSoon) {
+      _vm.tts.say(
+        message,
+        notice == BatteryNotice.halfway
+            ? SpeechPriority.info
+            : SpeechPriority.warning,
+      );
+      return;
+    }
+    final level = battery.level;
+    final generation = _vm.cameraSession.generation;
+    _vm.submitCameraSafety(
+      speechKey: key,
+      replaceKey: 'battery',
+      localizedText: message,
+      now: DateTime.now(),
+      isRelevant: () =>
+          mounted &&
+          _scanHasForeground &&
+          _isCameraReady &&
+          _vm.cameraSession.accepts(generation) &&
+          battery.hasReading &&
+          !battery.isCharging &&
+          battery.level == level &&
+          Settings.instance.batteryAnnounce,
+    );
+  }
+
+  void _handleThermalSample(ThermalReadings readings) {
+    if (!mounted || _exitingInspection) return;
     final prevSeverity = _vm.throttler.effectiveSeverity;
-    _vm.throttler.setThermal(readings);
+    _vm.throttler.setThermal(readings, now: _cadenceNow());
     final newSeverity = _vm.throttler.effectiveSeverity;
 
     _vm.winterMode.noteThermalReading(readings);
-    unawaited(_models.adjustForThermal(newSeverity));
-    _configureObservations();
+    if (_ownsModels) unawaited(_models.adjustForThermal(newSeverity));
+    if (newSeverity != prevSeverity) {
+      _configureObservations();
+    }
     _fieldLog.logThermal(
       newSeverity.name,
       detectIntervalMs: _detectInterval.inMilliseconds,
+      batteryTempC: readings.batteryTempC,
+      androidThermalStatus: readings.thermalStatus,
     );
 
-    if (newSeverity == prevSeverity) return;
+    if (_isCameraReady) _announceThermal();
+  }
 
-    // V5.1 / V2.1: Tier-specific TTS on escalation.
-    if (newSeverity.index > prevSeverity.index &&
-        newSeverity != _lastAnnouncedThermalSeverity) {
-      _lastAnnouncedThermalSeverity = newSeverity;
-      if (newSeverity == ThermalSeverity.warm) {
-        // V5.1: Proactive warning to move to shade.
-        _vm.tts.say(
-          S.say('thermal_warm_move_to_shade'),
-          SpeechPriority.info,
-          pan: 0.0,
-        );
-      }
+  void _announceThermal() {
+    if (!_scanHasForeground || !_vm.thermal.current.isAvailable) return;
+    final severity = _vm.throttler.effectiveSeverity;
+    final previous = _lastAnnouncedThermalSeverity;
+    if (severity == previous) return;
+    _lastAnnouncedThermalSeverity = severity;
+    if (severity == ThermalSeverity.normal) {
+      _vm.tts.say(S.say('thermal_recovered'), SpeechPriority.info);
+      return;
     }
+    if (severity.index < previous.index) return;
+    final key = switch (severity) {
+      ThermalSeverity.normal ||
+      ThermalSeverity.warm => 'thermal_warm_move_to_shade',
+      ThermalSeverity.hot => 'thermal_hot_sensing_limited',
+      ThermalSeverity.critical => 'thermal_critical_sensing_limited',
+    };
+    final generation = _vm.cameraSession.generation;
+    _vm.submitCameraSafety(
+      speechKey: key,
+      replaceKey: 'thermal',
+      now: DateTime.now(),
+      isRelevant: () =>
+          mounted &&
+          _scanHasForeground &&
+          _isCameraReady &&
+          _vm.cameraSession.accepts(generation) &&
+          _vm.throttler.effectiveSeverity == severity,
+    );
   }
 
   static bool _inferenceDue(int nowUs, int? lastStartUs, Duration interval) =>
@@ -3310,8 +3360,10 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       now: now,
       stationaryInspection: widget.simulation == null,
     );
-    _scheduledDepth = depthCadence;
     final interval = depthCadence.interval;
+    final depthAvailabilityChanged =
+        (_scheduledDepth?.interval == null) != (interval == null);
+    _scheduledDepth = depthCadence;
     final yoloRevision = _models.yoloBackendRevision;
     if (yoloRevision != _observedYoloBackendRevision) {
       _observedYoloBackendRevision = yoloRevision;
@@ -3331,7 +3383,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     final backendChanged =
         !identical(provider, _observationDepthProvider) ||
         tier != _observationDepthTier;
-    if (backendChanged) {
+    if (backendChanged || depthAvailabilityChanged) {
       _observationDepthProvider = provider;
       _observationDepthTier = tier;
       _depthBackendRevision++;
@@ -3538,7 +3590,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     if (!mounted || !_fieldLog.active) return;
     final mem = _vm.memory.current;
     _fieldLog.logResources(
-      batteryPct: _vm.battery.batteryLevel,
+      batteryPct: _vm.battery.hasReading ? _vm.battery.batteryLevel : -1,
       memAvailMb: mem.isAvailable ? mem.availMB : null,
       memTotalMb: mem.isAvailable ? mem.totalMB : null,
       memPressure: mem.level.name,
@@ -3860,6 +3912,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           await _pauseManagedInspection();
           return !CameraControllerLease.inUse;
         }
+        onBackgroundEntered();
         await _releaseCameraForExternalScanner();
         return true;
       },

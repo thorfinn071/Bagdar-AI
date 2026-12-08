@@ -159,10 +159,18 @@ class FieldLogger {
     });
   }
 
-  void logThermal(String severity, {int? detectIntervalMs}) {
+  void logThermal(
+    String severity, {
+    int? detectIntervalMs,
+    double? batteryTempC,
+    int? androidThermalStatus,
+  }) {
     log('thermal', {
       'severity': severity,
       if (detectIntervalMs != null) 'intervalMs': detectIntervalMs,
+      if (batteryTempC != null) 'batteryTempC': batteryTempC,
+      if (androidThermalStatus != null)
+        'androidThermalStatus': androidThermalStatus,
     });
   }
 

@@ -25,11 +25,7 @@ class PerformanceThrottler {
   ThermalSeverity _committedSeverity = ThermalSeverity.normal;
   DateTime _lastSeverityTransitionAt = DateTime.fromMillisecondsSinceEpoch(0);
 
-  /// V5.1: Timestamp of the first poll cycle where raw severity dropped below
-  /// the committed tier.  Recovery is allowed after [kThermalCommitDwellRecover]
-  /// of *sustained* cooling — not [kThermalCommitDwell] (60 s) — so critical
-  /// → hot recovery happens in 30 s instead of 60 s.
-  DateTime _thermalDropStartedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime? _thermalDropStartedAt;
 
   DateTime _gateResumeUntil = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastCriticalAlertAt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -50,30 +46,21 @@ class PerformanceThrottler {
   void setThermal(ThermalReadings readings, {DateTime? now}) {
     final t = now ?? _clock();
     final raw = readings.severity;
-    if (raw.index > _committedSeverity.index) {
-      // Escalation: always immediate; reset drop tracker.
-      _committedSeverity = raw;
-      _lastSeverityTransitionAt = t;
-      _thermalDropStartedAt = DateTime.fromMillisecondsSinceEpoch(0);
+    if (!readings.isAvailable || raw == _committedSeverity) {
+      resetThermalRecovery();
       return;
     }
-    if (raw.index == _committedSeverity.index) {
-      // Temperature holding — not dropping; reset the drop tracker.
-      _thermalDropStartedAt = DateTime.fromMillisecondsSinceEpoch(0);
-      return;
-    }
-    // Recovery path: V5.1 uses [kThermalCommitDwellRecover] (30 s) measured
-    // from the *first* time temperature dropped below the committed tier.
-    if (_thermalDropStartedAt.millisecondsSinceEpoch == 0) {
-      _thermalDropStartedAt = t;
-    }
-    if (t.difference(_thermalDropStartedAt) < kThermalCommitDwellRecover) {
-      return;
+    if (raw.index < _committedSeverity.index) {
+      final since = _thermalDropStartedAt ??= t;
+      if (t.difference(since) < kThermalCommitDwellRecover) return;
     }
     _committedSeverity = raw;
     _lastSeverityTransitionAt = t;
-    _thermalDropStartedAt = DateTime.fromMillisecondsSinceEpoch(0);
+    _thermalBurstCount = 0;
+    resetThermalRecovery();
   }
+
+  void resetThermalRecovery() => _thermalDropStartedAt = null;
 
   void setLowPowerMode(bool enabled) {
     _isLowPowerMode = enabled;
