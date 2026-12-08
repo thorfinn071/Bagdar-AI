@@ -106,6 +106,45 @@ void main() {
       );
     });
 
+    test('a phone more upright than advised is asked to tilt down, '
+        'never to be raised', () {
+      wd.notePitchState(DevicePitch.tooHigh);
+      wd.noteMotionState(MotionState.walking);
+      final keys = <String>[];
+      // No depth signal: the D-5 no-detection prompt fires from 20 s.
+      for (var i = 0; i < 30; i++) {
+        final r = wd.tick(now: t0.add(Duration(seconds: i)));
+        if (r.shouldAnnounce) keys.add(r.announceKey!);
+      }
+      // Depth confirmed blind: the warning, then the critical prompt.
+      wd.noteDepthStatus(
+        DepthPipelineStatus.planeFitFailed,
+        now: t0.add(const Duration(seconds: 30)),
+      );
+      for (var i = 30; i < 70; i++) {
+        final r = wd.tick(now: t0.add(Duration(seconds: i)));
+        if (r.shouldAnnounce) keys.add(r.announceKey!);
+      }
+      expect(keys, isNotEmpty);
+      expect(keys.toSet(), {MisalignmentWatchdog.kTooHighAnnounceKey});
+    });
+
+    test('a phone flatter than advised is asked to be raised', () {
+      wd.notePitchState(DevicePitch.flat);
+      wd.noteMotionState(MotionState.walking);
+      wd.noteDepthStatus(
+        DepthPipelineStatus.planeFitFailed,
+        now: t0.subtract(const Duration(seconds: 20)),
+      );
+      final keys = <String>[];
+      for (var i = 0; i < 40; i++) {
+        final r = wd.tick(now: t0.add(Duration(seconds: i)));
+        if (r.shouldAnnounce) keys.add(r.announceKey!);
+      }
+      expect(keys, isNotEmpty);
+      expect(keys.toSet(), {MisalignmentWatchdog.kAnnounceKey});
+    });
+
     test('reaches critical priority at 35 s with depth-low confirmation', () {
       wd.notePitchState(DevicePitch.tooHigh);
       wd.noteMotionState(MotionState.walking);

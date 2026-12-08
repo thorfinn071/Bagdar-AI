@@ -57,10 +57,11 @@ class LowObstacleResult {
 /// beside the lane, 1 episode in 1.8 min of empty walks, and a warning on
 /// 17 of 20 obstacle-ahead walks, typically about 0.9 m before the obstacle.
 /// Beyond about 1.7 m MiDaS bends the floor too much to tell, so the lane
-/// stops at [kLaneFarM]. At the app's 30-60 degree hold only exact synthetic
-/// geometry is checked (test/low_obstacle_detector_test.dart): the lane stays
-/// in view and a 30 cm box 1 m ahead is a hit, but real MiDaS output at those
-/// angles is not measured. Exact geometry puts a 12 cm object under
+/// stops at [kLaneFarM]. It was tuned on walks held at 61-89 degrees; the app
+/// advises 60-75. At 30-60 degrees only exact synthetic geometry is checked
+/// (test/low_obstacle_detector_test.dart): the lane stays in view and a 30 cm
+/// box 1 m ahead is a hit, but real MiDaS output at those angles is not
+/// measured. Exact geometry puts a 12 cm object under
 /// [kResidual]; the dev walks' 11-12 cm boxes were found through MiDaS
 /// exaggerating them.
 class LowObstacleDetector {

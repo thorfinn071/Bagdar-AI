@@ -17,7 +17,7 @@ empty scene. It also must not call a quiet street “clear”.
 
 | State | Meaning | Watchdog episode? |
 | --- | --- | --- |
-| optimal pitch | camera can observe the walking corridor | no |
+| optimal pitch (60–75°, see `app-pitch-range-2026-12-08.md`) | camera can observe the walking corridor | no |
 | too high / too low / flat | corridor not in view | yes, if moving |
 | excessive roll | handled by orientation TTS; not this watchdog | no |
 | covered / pocket | `FrameQualityGuard.cameraBlocked` (separate path) | no |
@@ -66,6 +66,15 @@ Then:
 - at 35 s: critical, same key, re-announce every `kCriticalReannounce` (60 s).
 
 This path is used when the pipeline has actually reported blindness.
+
+---
+
+## Direction of the prompt (2026-12-08)
+
+`pitch_misaligned_blind` and `misalign_no_detections` both ask for a more
+upright phone. When the pitch state is too high (above 75°), both verbal paths
+use `pitch_too_high` ("Tilt phone downwards to scan the floor.") instead, with
+the same timing and priority.
 
 ---
 

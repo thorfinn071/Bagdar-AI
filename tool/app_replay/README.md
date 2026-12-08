@@ -134,8 +134,8 @@ This is a software replay. Do not present it as a phone result. Known difference
 - Chroma is flat grey; the app's depth and YOLO paths only read luma.
 - Motion comes from the recorded walking speed, not the app's IMU classifier.
 - Speech is assumed to last 1.5 s.
-- Every walk was held at 61–89° pitch. Onboarding asks for 30–60°, which no walk covers. See
-  [the pitch note](../../docs/app-pitch-range-2026-12-08.md).
+- Every walk was held at 61–89° pitch. The app advises 60–75°; no walk was held flatter than
+  60°. See [the pitch note](../../docs/app-pitch-range-2026-12-08.md).
 
 ## Pitch sweep
 

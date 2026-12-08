@@ -1,8 +1,9 @@
 # Phone pitch: what the app advises and what was tested, 2026-12-08
 
 Step 4 of the false-warning plan. The live depth warnings were tuned on recordings held more
-steeply than the app tells users to hold the phone. This note shows how far that matters and sets
-out the decision. It is synthetic geometry and recorded-walk analysis, not a phone test.
+steeply than the app told users to hold the phone. This note shows how far that matters, sets out
+the decision and records the outcome, option C. It is synthetic geometry and recorded-walk
+analysis, not a phone test.
 
 Pitch is the app's accelerometer pitch (`OrientationService`):
 
@@ -10,7 +11,9 @@ Pitch is the app's accelerometer pitch (`OrientationService`):
 - **60°** points the camera 30° below horizontal.
 - **30°** points it 60° below horizontal.
 
-## What the app asks for
+## What the app asked for before the change
+
+This section describes the app before option C below was applied.
 
 - **Onboarding** coaches the user to 30–60°. `OnboardingAlignmentProbe` says "Hold the phone a
   little flatter" at 60° or more, and "a little more upright" at 30° or less.
@@ -100,3 +103,30 @@ Exact inverse depth is not what MiDaS produces.
   users find the steeper hold hard.
 
 Corridor_08 and the other `test` walks stay unused for any of these.
+
+## Outcome: option C
+
+The advice now matches the range the warnings were tuned in. Walks held at 30–60° will be recorded
+only if users find the steeper hold hard.
+
+| Part | Before | Now |
+| --- | --- | --- |
+| Advised band (`OrientationService`, `DevicePitch.optimal`) | 30–60° | 60–75° (`kAdvisedPitchMin`, `kAdvisedPitchMax`) |
+| Onboarding coaching (`OnboardingAlignmentProbe`) | "more upright" at 30° or less, "flatter" at 60° or more | "more upright" at 60° or less, "flatter" above 75° |
+| Walking watchdog, phone above 75° | "Raise the phone" or "Hold the phone upright" | "Tilt phone downwards to scan the floor" (`pitch_too_high`) |
+| Walking watchdog, 60–75° | starts an episode | silent |
+| Inspection screen and spoken status | "Adjust the phone position for inspection" outside 30–60° | the same, outside 60–75° |
+| "I may misjudge surfaces or obstacles." (`observation_geometry_limited`) | said outside 30–60° | said outside 60–75° |
+| Spatial-safety shadow runtime, `orientationValid` | 30–60° | 60–75° (shadow only, no output) |
+
+These stay the same:
+
+- **The depth crop.** It is 0.55 across the whole band, as on every recorded walk, so the app
+  replay inputs stay valid.
+- **The scan's own angle prompts.** "Tilt phone downwards" still comes above 75°, and "Tilt phone
+  slightly up" below 15°. A user who stands still at 15–60° is not told to tilt the phone up; the
+  screen and the status say to adjust it.
+
+`test/orientation_service_test.dart` pins the band. `test/onboarding_alignment_probe_test.dart`
+checks that onboarding and the scan agree at every tenth of a degree.
+`test/misalignment_watchdog_test.dart` checks the direction of the walking prompts.

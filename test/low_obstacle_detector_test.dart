@@ -262,10 +262,11 @@ void main() {
     });
   });
 
-  // The detector was tuned on walks held at 61-89 degrees, but onboarding
-  // coaches 30-60. Exact synthetic geometry (2026-12-08) at the app's own
-  // crop for each pitch: the lane stays in view and the geometry holds. It is
-  // an upper bound: how MiDaS renders the floor at 30-60 is not measured.
+  // The detector was tuned on walks held at 61-89 degrees; the app advises
+  // 60-75 (until 2026-12-08 it advised 30-60). Exact synthetic geometry at
+  // the app's own crop for each pitch: the lane stays in view and the geometry
+  // holds. It is an upper bound: how MiDaS renders the floor at 30-60 is not
+  // measured.
   group('across the phone pitch, exact geometry', () {
     const pitches = <double>[30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85];
     LowObstacleResult at(double pitch, {double? boxHeight}) {
