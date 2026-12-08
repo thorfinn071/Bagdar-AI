@@ -70,15 +70,24 @@ class BagdarFeedbackOutput implements FeedbackOutputPort {
   }) => _earconChannel.play(() => earcon.playFeedback(feedback), isCurrent);
 
   @override
-  Future<bool> vibrate(HapticCue cue, {required bool Function() isCurrent}) =>
-      _hapticChannel.play(() => HapticService.emitSafetyCue(cue), isCurrent);
+  Future<bool> vibrate(
+    HapticCue cue, {
+    required bool Function() isCurrent,
+  }) async {
+    final delay = HapticService.safetyCueDelay(cue);
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
+    return _hapticChannel.play(
+      () => HapticService.emitSafetyCue(cue, isCurrent: isCurrent),
+      isCurrent,
+    );
+  }
 
   @override
   Future<void> interruptCurrent() async {
     _speech?.cancel();
     _speech = null;
     _earconChannel.interrupt(earcon.stopAll);
-    _hapticChannel.interrupt(HapticService.cancel);
+    _hapticChannel.interrupt(() => HapticService.cancel(keepCritical: true));
   }
 }
 

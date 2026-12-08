@@ -21,6 +21,7 @@ enum FeedbackEarcon { none, stop, caution, degraded, confirmation }
 enum FeedbackHapticPattern {
   none,
   immediateStop,
+  sos,
   caution,
   sensingDegraded,
   confirmation,

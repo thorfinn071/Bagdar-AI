@@ -241,7 +241,7 @@ class CameraViewModel extends ChangeNotifier {
   int beginCameraSession(DateTime now) {
     final gen = cameraSession.beginNewSession();
     tracker.clear();
-    unawaited(safetyFeedback.resetSession(now: now));
+    unawaited(safetyFeedback.resetSession(now: now, preserveEmergency: true));
     alertMgr.reset();
     health.resetSession(
       now,
@@ -260,7 +260,7 @@ class CameraViewModel extends ChangeNotifier {
   void endCameraSession(DateTime now) {
     spatialSafety.endSession(now: now);
     cameraSession.endSession();
-    unawaited(safetyFeedback.resetSession(now: now));
+    unawaited(safetyFeedback.resetSession(now: now, preserveEmergency: true));
   }
 
   void publishHealth(DateTime now) {

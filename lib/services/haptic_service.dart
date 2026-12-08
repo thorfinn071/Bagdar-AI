@@ -21,6 +21,7 @@ class HapticService {
   /// non-critical request (beacon tick, UI tap) would otherwise replace it
   /// and cut a STOP short.
   static DateTime _criticalUntil = DateTime.fromMillisecondsSinceEpoch(0);
+  static AlertCue? _protectedCue;
 
   @visibleForTesting
   static DateTime Function() clock = DateTime.now;
@@ -31,6 +32,7 @@ class HapticService {
     _hasAmplitude = null;
     _strengthMultiplier = 1.0;
     _criticalUntil = DateTime.fromMillisecondsSinceEpoch(0);
+    _protectedCue = null;
     clock = DateTime.now;
   }
 
@@ -60,14 +62,37 @@ class HapticService {
     );
   }
 
-  static Future<bool> emitSafetyCue(HapticCue cue) async {
+  static Future<bool> emitSafetyCue(
+    HapticCue cue, {
+    bool Function()? isCurrent,
+  }) async {
     if (_hasVibrator == null) await init();
     if (!(_hasVibrator ?? false)) return false;
+    if (isCurrent?.call() == false) return false;
     return _vibrateWithReply(
       cue.pattern,
       intensities: cue.intensities,
       isCritical: cue.critical,
+      yieldToCritical: true,
+      protectedCue: _criticalCueFor(cue),
     );
+  }
+
+  static AlertCue? _criticalCueFor(HapticCue cue) => switch (cue.semantic) {
+    HapticSemantic.immediateStop => AlertCue.stop,
+    HapticSemantic.sos => AlertCue.sos,
+    HapticSemantic.sensingDegraded when cue.critical => AlertCue.problem,
+    _ => null,
+  };
+
+  static Duration safetyCueDelay(HapticCue cue) {
+    final requestedCue = _criticalCueFor(cue);
+    final wait = _criticalUntil.difference(clock());
+    return requestedCue != null &&
+            _protectedCue != requestedCue &&
+            wait > Duration.zero
+        ? wait
+        : Duration.zero;
   }
 
   /// Plays one cue of Bagdar's vibration vocabulary. Use this for anything
@@ -86,6 +111,7 @@ class HapticService {
       intensities: intensities,
       isCritical: haptic.critical || urgent,
       yieldToCritical: true,
+      protectedCue: cue,
     );
   }
 
@@ -152,6 +178,7 @@ class HapticService {
     List<int>? intensities,
     bool isCritical = false,
     bool yieldToCritical = false,
+    AlertCue? protectedCue,
   }) async {
     if (_hasVibrator == null) await init();
     if (!(_hasVibrator ?? false)) return false;
@@ -187,6 +214,7 @@ class HapticService {
       if (isCriticalPattern) {
         final total = scaledPattern.fold<int>(0, (sum, ms) => sum + ms);
         _criticalUntil = clock().add(Duration(milliseconds: total));
+        _protectedCue = protectedCue;
       }
       return true;
     } catch (_) {
@@ -194,8 +222,10 @@ class HapticService {
     }
   }
 
-  static Future<void> cancel() async {
+  static Future<void> cancel({bool keepCritical = false}) async {
+    if (keepCritical && clock().isBefore(_criticalUntil)) return;
     _criticalUntil = DateTime.fromMillisecondsSinceEpoch(0);
+    _protectedCue = null;
     try {
       await Vibration.cancel();
     } catch (_) {}

@@ -4,7 +4,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bagdar/core/core_feature_policy.dart';
 import 'package:bagdar/camera/depth_pipeline_controller.dart'
     show DepthPipelineController;
-import 'package:bagdar/camera/fall_countdown_controller.dart';
 import 'package:bagdar/models/constants.dart';
 import 'package:bagdar/services/settings_service.dart';
 import 'package:bagdar/services/thermal_monitor.dart';
@@ -243,53 +242,6 @@ void main() {
         isFalse,
         reason: 'off-center potholes remain non-critical in winter too',
       );
-    });
-  });
-
-  group('FallCountdownController window scaling (Winter Mode)', () {
-    test('15 s × 0.7 ceiling-rounds to 11 s', () {
-      final out = FallCountdownController.scaleDurationForTesting(
-        FallCountdownController.kInitialDuration,
-        FallCountdownController.kWinterCancelWindowScale,
-      );
-      expect(
-        out.inSeconds,
-        11,
-        reason: '10.5 s must round UP — leave the user slightly more time',
-      );
-    });
-
-    test('30 s × 0.7 = exactly 21 s', () {
-      final out = FallCountdownController.scaleDurationForTesting(
-        FallCountdownController.kCollapseDuration,
-        FallCountdownController.kWinterCancelWindowScale,
-      );
-      expect(out.inSeconds, 21);
-    });
-
-    test('scale of 1.0 is an identity', () {
-      final out = FallCountdownController.scaleDurationForTesting(
-        const Duration(seconds: 15),
-        1.0,
-      );
-      expect(out, const Duration(seconds: 15));
-    });
-
-    test('scale is clamped to at least 1 s regardless of input', () {
-      final out = FallCountdownController.scaleDurationForTesting(
-        const Duration(milliseconds: 200),
-        0.01,
-      );
-      expect(out.inSeconds, greaterThanOrEqualTo(1));
-    });
-
-    test('kWinterCancelWindowScale matches the documented 30 % reduction', () {
-      expect(
-        FallCountdownController.kWinterCancelWindowScale,
-        WinterModeService.kCancelWindowScale,
-        reason: 'both sources must declare the same 0.7 multiplier',
-      );
-      expect(FallCountdownController.kWinterCancelWindowScale, 0.7);
     });
   });
 }

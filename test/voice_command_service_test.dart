@@ -22,6 +22,27 @@ _Captured _feed(
 }
 
 void main() {
+  test(
+    'fall cancellation requires a deliberate acknowledgment in each locale',
+    () {
+      final service = VoiceCommandService();
+      for (final (locale, acknowledgment, negation) in [
+        ('ru-RU', 'Я в порядке.', 'Мне нехорошо'),
+        ('kk-KZ', 'Мен жақсымын.', 'Мен жақсы емеспін'),
+        ('en-US', 'I’m fine.', "I'm not fine"),
+      ]) {
+        expect(
+          _feed(service, acknowledgment, locale: locale).cmd,
+          VoiceCommand.cancelFall,
+        );
+        expect(
+          _feed(service, negation, locale: locale).cmd,
+          isNot(VoiceCommand.cancelFall),
+        );
+      }
+    },
+  );
+
   group('VoiceCommandService English', () {
     test('SOS exact phrases fire sos command', () {
       final svc = VoiceCommandService();
@@ -115,7 +136,10 @@ void main() {
           );
         }
       }
-      expect(_feed(svc, 'scan mode', locale: 'en-US').cmd, VoiceCommand.scanAll);
+      expect(
+        _feed(svc, 'scan mode', locale: 'en-US').cmd,
+        VoiceCommand.scanAll,
+      );
     });
 
     test('nav prefix extracts destination', () {

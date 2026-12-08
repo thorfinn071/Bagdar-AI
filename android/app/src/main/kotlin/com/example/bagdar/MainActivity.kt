@@ -50,6 +50,7 @@ class MainActivity : FlutterActivity() {
     private var nativeTtsPlugin: NativeTtsPlugin? = null
     private var onboardingVoicePlugin: OnboardingVoicePlugin? = null
     private var wakeWordPlugin: VoskWakeWordPlugin? = null
+    private var fallCountdownNotification: FallCountdownNotification? = null
     private val voiceCaptureGate = VoiceCaptureGate()
 
     private var audioCapturePlugin: AudioCapturePlugin? = null
@@ -108,6 +109,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        fallCountdownNotification?.dispose()
+        fallCountdownNotification = null
         stopCameraDisplayListener()
         wakeWordPlugin?.dispose()
         wakeWordPlugin = null
@@ -134,6 +137,12 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        if (BuildConfig.FLAVOR != "simulation") {
+            fallCountdownNotification?.dispose()
+            fallCountdownNotification = FallCountdownNotification(
+                applicationContext, flutterEngine.dartExecutor.binaryMessenger,
+            )
+        }
         if (!flutterEngine.plugins.has(BagdarYoloPlugin::class.java)) {
             flutterEngine.plugins.add(BagdarYoloPlugin())
         }
@@ -405,8 +414,15 @@ class MainActivity : FlutterActivity() {
                         receiver = object : BroadcastReceiver() {
                             override fun onReceive(ctx: Context, intent: Intent) {
                                 if (intent.action != sentAction) return
+                                // Only a definite no-service result permits a retry. The
+                                // multipart confirmation also requires every part to fail this way.
+                                val status = when (resultCode) {
+                                    Activity.RESULT_OK -> SmsSendStatus.ACCEPTED
+                                    SmsManager.RESULT_ERROR_NO_SERVICE -> SmsSendStatus.RETRYABLE
+                                    else -> SmsSendStatus.REJECTED
+                                }
                                 confirmation.record(
-                                    intent.getIntExtra(partExtra, -1), resultCode == Activity.RESULT_OK,
+                                    intent.getIntExtra(partExtra, -1), status,
                                 )?.let(::reply)
                             }
                         }

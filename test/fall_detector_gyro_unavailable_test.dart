@@ -1,108 +1,187 @@
+import 'dart:async';
+
+import 'package:bagdar/services/fall_detector.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
-import 'package:bagdar/services/fall_detector.dart';
+class _Trace {
+  var now = DateTime.utc(2026, 1, 1);
+  late final detector = FallDetector(clock: () => now)
+    ..onFallDetected = falls.add
+    ..onStageChange = (stage, {accel, gyro, stillFrames}) => stages.add(stage);
+  final falls = <FallClass>[];
+  final stages = <String>[];
+
+  void sample(double acceleration, {double? gyro, int ms = 50}) {
+    now = now.add(Duration(milliseconds: ms));
+    if (gyro != null) {
+      detector.onGyroForTesting(GyroscopeEvent(0, 0, gyro, now));
+    }
+    detector.onAccelForTesting(AccelerometerEvent(0, 0, acceleration, now));
+  }
+
+  void quiet(int samples, {bool hasGyro = false}) {
+    for (var i = 0; i < samples; i++) {
+      sample(9.81, gyro: hasGyro ? 0 : null);
+    }
+  }
+
+  void walk() {
+    for (var i = 0; i < 24; i++) {
+      sample(13, gyro: 0.1);
+    }
+    expect(detector.motionState, MotionState.walking);
+  }
+}
 
 void main() {
-  group('FallDetector gyro-unavailable degraded profile', () {
-    test('Class A tumble is confirmed via degraded profile (freefall + impact '
-        'without gyro rotational peak) when gyro never produces events', () {
-      final fd = FallDetector();
-      FallClass? detected;
-      fd.onFallDetected = (c) => detected = c;
+  test('degraded tumble requires three seconds of fresh quiet samples', () {
+    final trace = _Trace();
+    trace.sample(2);
+    trace.sample(42);
+    trace.quiet(60);
+    expect(trace.falls, isEmpty);
+    trace.quiet(1);
+    expect(trace.falls, [FallClass.tumble]);
+  });
 
-      // Simulate gyroscope never starting — degraded profile from the outset.
-      fd.setGyroAvailableForTesting(false);
+  test('full tumble still requires rotation with a working gyroscope', () {
+    final trace = _Trace();
+    trace.sample(2, gyro: 0.1);
+    trace.sample(42, gyro: 0.1);
+    trace.quiet(41, hasGyro: true);
+    expect(trace.falls, isEmpty);
+    expect(trace.stages, contains('aborted_no_rotation'));
+  });
 
-      // 1) Freefall: magnitude below 3.5 m/s².
-      fd.onAccelForTesting(AccelerometerEvent(0, 0, 2.0, DateTime.now()));
-      // 2) Impact: accelWithoutGravity > 30, within the 500 ms freefall window.
-      fd.onAccelForTesting(AccelerometerEvent(0, 0, 40.0, DateTime.now()));
-      // 3) Stillness: 60 frames (degraded requirement = 40 * 1.5) of
-      //    gravity-only accel (~9.81 → accelWithoutGravity ≈ 0).
-      for (var i = 0; i < 60; i++) {
-        fd.onAccelForTesting(AccelerometerEvent(0, 0, 9.81, DateTime.now()));
+  test('the impact itself cannot satisfy the movement gate from rest', () {
+    for (final withGyro in [false, true]) {
+      final trace = _Trace();
+      trace.sample(9.81, gyro: withGyro ? 0 : null);
+      trace.sample(42, gyro: withGyro ? 0 : null);
+      if (withGyro) trace.sample(9.81, gyro: 3);
+      trace.quiet(61, hasGyro: withGyro);
+      expect(trace.falls, isEmpty);
+      expect(trace.stages, contains('aborted_stationary_no_freefall'));
+    }
+  });
+
+  test('collapse needs walking before the first high sample', () {
+    for (final walked in [false, true]) {
+      final trace = _Trace();
+      if (walked) trace.walk();
+      for (var i = 0; i < 5; i++) {
+        trace.sample(30, gyro: 0);
       }
-
-      expect(
-        detected,
-        FallClass.tumble,
-        reason:
-            'degraded profile must confirm a tumble on freefall + impact '
-            '+ accel-only stillness without any gyro rotational peak',
-      );
-    });
-
-    test('staleness watchdog switches to degraded profile after > 2 s without '
-        'gyro events and fires onGyroUnavailable exactly once', () {
-      final fd = FallDetector();
-      var gyroUnavailableCalls = 0;
-      fd.onGyroUnavailable = () => gyroUnavailableCalls++;
-
-      // Gyro started successfully 3 s ago but never emitted since.
-      fd.setGyroAvailableForTesting(
-        true,
-        lastEventAt: DateTime.now().subtract(const Duration(seconds: 3)),
-      );
-      expect(fd.isGyroAvailable, isTrue);
-
-      // First accel tick after the staleness threshold triggers the watchdog.
-      fd.onAccelForTesting(AccelerometerEvent(0, 0, 9.81, DateTime.now()));
-      expect(
-        fd.isGyroAvailable,
-        isFalse,
-        reason: 'gyro should be marked unavailable after 2 s staleness',
-      );
-      expect(
-        gyroUnavailableCalls,
-        1,
-        reason: 'onGyroUnavailable must fire exactly once on transition',
-      );
-
-      // A second accel tick must NOT re-fire the callback (idempotent).
-      fd.onAccelForTesting(AccelerometerEvent(0, 0, 9.81, DateTime.now()));
-      expect(
-        gyroUnavailableCalls,
-        1,
-        reason:
-            'onGyroUnavailable must not fire again while already '
-            'unavailable',
-      );
-    });
-
-    test('full profile still rejects tumble when gyro reports no rotational '
-        'impact (degradation is not silently weakening the normal path)', () {
-      final fd = FallDetector();
-      FallClass? detected;
-      final stages = <String>[];
-      fd.onFallDetected = (c) => detected = c;
-      fd.onStageChange = (stage, {accel, gyro, stillFrames}) =>
-          stages.add(stage);
-
-      // Gyro available but reports near-zero rotation throughout.
-      fd.setGyroAvailableForTesting(true);
-      // Seed a recent gyro reading so the staleness watchdog does not fire.
-      fd.onGyroForTesting(GyroscopeEvent(0, 0, 0.1, DateTime.now()));
-
-      // Freefall + impact + 40 still frames (full-profile requirement).
-      fd.onAccelForTesting(AccelerometerEvent(0, 0, 2.0, DateTime.now()));
-      fd.onAccelForTesting(AccelerometerEvent(0, 0, 40.0, DateTime.now()));
-      // Keep gyro alive and quiet during stillness.
-      for (var i = 0; i < 40; i++) {
-        fd.onGyroForTesting(GyroscopeEvent(0, 0, 0.1, DateTime.now()));
-        fd.onAccelForTesting(AccelerometerEvent(0, 0, 9.81, DateTime.now()));
+      trace.quiet(101, hasGyro: true);
+      expect(trace.falls, walked ? [FallClass.collapse] : isEmpty);
+      if (!walked) {
+        expect(trace.stages, contains('class_b_aborted_not_walking'));
       }
+    }
+  });
 
-      expect(
-        detected,
-        isNull,
-        reason: 'full profile must still require rotational impact',
+  test('an expired high gyro reading does not block the degraded path', () {
+    final trace = _Trace();
+    var unavailable = 0;
+    trace.detector.onGyroUnavailable = () => unavailable++;
+    trace.sample(2, gyro: 0.1);
+    trace.sample(42, gyro: 3);
+    trace.quiet(61);
+    expect(unavailable, 1);
+    expect(trace.detector.isGyroAvailable, isFalse);
+    expect(trace.falls, [FallClass.tumble]);
+    trace.sample(9.81, gyro: 0);
+    expect(trace.detector.isGyroAvailable, isTrue);
+  });
+
+  test('bursts, duplicates and old or gapped samples are insufficient', () {
+    final trace = _Trace();
+    trace.sample(2);
+    trace.sample(42);
+    trace.quiet(80, hasGyro: false);
+    expect(trace.falls, [FallClass.tumble]);
+
+    final burst = _Trace();
+    burst.sample(2);
+    burst.sample(42);
+    burst.sample(9.81);
+    for (var i = 0; i < 100; i++) {
+      burst.sample(9.81, ms: 1);
+      burst.detector.onAccelForTesting(
+        AccelerometerEvent(0, 0, 9.81, burst.now),
       );
-      expect(
-        stages,
-        contains('aborted_no_rotation'),
-        reason: 'low gyro peak should abort as no_rotation in full profile',
+      burst.detector.onAccelForTesting(
+        AccelerometerEvent(
+          0,
+          0,
+          9.81,
+          burst.now.subtract(const Duration(seconds: 3)),
+        ),
       );
-    });
+    }
+    expect(burst.falls, isEmpty);
+    burst.sample(9.81, ms: 500);
+    burst.quiet(62);
+    expect(burst.falls, isEmpty);
+  });
+
+  test('a new free fall can rearm promptly after an explicit cancellation', () {
+    final trace = _Trace()..walk();
+    trace.detector.notifyCancelled();
+    trace.sample(42, gyro: 0);
+    trace.sample(9.81, gyro: 3);
+    trace.quiet(41, hasGyro: true);
+    expect(trace.falls, isEmpty);
+    trace.sample(2, gyro: 0);
+    trace.sample(42, gyro: 3);
+    trace.quiet(41, hasGyro: true);
+    expect(trace.falls, [FallClass.tumble]);
+  });
+
+  test('accelerometer silence and recovery update availability', () async {
+    var now = DateTime.utc(2026, 1, 1);
+    final accelerometer = StreamController<AccelerometerEvent>(sync: true);
+    final gyroscope = StreamController<GyroscopeEvent>(sync: true);
+    final engine = FallDetector(clock: () => now);
+    addTearDown(engine.dispose);
+    final availability = <bool>[];
+    final missing = Completer<void>();
+    engine.onAccelerometerAvailabilityChanged = (available) {
+      availability.add(available);
+      if (!available && !missing.isCompleted) missing.complete();
+    };
+    await engine.init(
+      accelerometer: accelerometer.stream,
+      gyroscope: gyroscope.stream,
+    );
+    expect(engine.isReady, isFalse);
+    accelerometer.add(AccelerometerEvent(0, 0, 9.81, now));
+    expect(engine.isReady, isTrue);
+    now = now.add(const Duration(milliseconds: 2250));
+    await missing.future.timeout(const Duration(seconds: 3));
+    expect(engine.isReady, isFalse);
+    accelerometer.add(AccelerometerEvent(0, 0, 9.81, now));
+    expect(availability, [true, false, true]);
+    engine.dispose();
+    await accelerometer.close();
+    await gyroscope.close();
+  });
+
+  test('a second confirmed fall during lockout requests one follow-up', () {
+    final trace = _Trace();
+    var followUps = 0;
+    trace.detector.onSecondFallDuringLockout = () => followUps++;
+    trace.sample(2);
+    trace.sample(42);
+    trace.quiet(61);
+    expect(trace.falls, [FallClass.tumble]);
+    trace.detector.notifyFallSosSent();
+
+    trace.sample(2);
+    trace.sample(42);
+    trace.quiet(61);
+    expect(followUps, 1);
+    expect(trace.falls, [FallClass.tumble]);
   });
 }

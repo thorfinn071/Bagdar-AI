@@ -13,17 +13,17 @@ void main() {
     hasAmplitudeControl: false,
   );
 
-  test('Core haptics expose exactly four non-directional semantics', () {
-    expect(HapticSemantic.values, hasLength(4));
+  test('Core haptics expose the safety cue semantics', () {
     expect(HapticSemantic.values.toSet(), <HapticSemantic>{
       HapticSemantic.immediateStop,
+      HapticSemantic.sos,
       HapticSemantic.caution,
       HapticSemantic.sensingDegraded,
       HapticSemantic.confirmation,
     });
   });
 
-  test('each semantic has its own pulse count', () {
+  test('critical and caution cues keep their pulse counts', () {
     int pulses(FeedbackHapticPattern pattern) {
       final cue = HapticPolicy()
           .decide(
@@ -39,9 +39,39 @@ void main() {
     }
 
     expect(pulses(FeedbackHapticPattern.immediateStop), 3);
+    expect(pulses(FeedbackHapticPattern.sos), 2);
     expect(pulses(FeedbackHapticPattern.caution), 2);
     expect(pulses(FeedbackHapticPattern.sensingDegraded), 1);
     expect(pulses(FeedbackHapticPattern.confirmation), 1);
+  });
+
+  test('SOS keeps its rhythm and leaves the collision budget available', () {
+    final now = DateTime.utc(2026, 9, 20);
+    final policy = HapticPolicy(maxActiveMsPerWindow: 600);
+    final sos = policy.decide(
+      FeedbackHapticPattern.sos,
+      now: now,
+      device: amplitudeDevice,
+    );
+    final stop = policy.decide(
+      FeedbackHapticPattern.immediateStop,
+      now: now,
+      device: amplitudeDevice,
+    );
+    expect(sos.cue?.pattern, kCueSosPattern);
+    expect(stop.cue?.pattern, kCueStopPattern);
+  });
+
+  test('a failed SOS can request the protected PROBLEM rhythm', () {
+    final result = HapticPolicy(maxActiveMsPerWindow: 1).decide(
+      FeedbackHapticPattern.sensingDegraded,
+      now: DateTime.utc(2026, 9, 20),
+      device: amplitudeDevice,
+      urgentProblem: true,
+    );
+    expect(result.cue?.pattern, kCueProblemPattern);
+    expect(result.cue?.intensities, kCueProblemUrgentIntensities);
+    expect(result.cue?.critical, isTrue);
   });
 
   test('device without amplitude control gets a timing-only fallback', () {
@@ -109,22 +139,19 @@ void main() {
     );
   });
 
-  test(
-    'a budget-limited STOP keeps three short pulses',
-    () {
-      final now = DateTime.utc(2026, 9, 20);
-      final policy = HapticPolicy(maxActiveMsPerWindow: 300);
-      final result = policy.decide(
-        FeedbackHapticPattern.immediateStop,
-        now: now,
-        device: amplitudeDevice,
-      );
+  test('a budget-limited STOP keeps three short pulses', () {
+    final now = DateTime.utc(2026, 9, 20);
+    final policy = HapticPolicy(maxActiveMsPerWindow: 300);
+    final result = policy.decide(
+      FeedbackHapticPattern.immediateStop,
+      now: now,
+      device: amplitudeDevice,
+    );
 
-      expect(result.reason, 'emit');
-      expect(result.cue?.pattern, kCueStopShortPattern);
-      expect(result.cue?.intensities?.last, 255);
-    },
-  );
+    expect(result.reason, 'emit');
+    expect(result.cue?.pattern, kCueStopShortPattern);
+    expect(result.cue?.intensities?.last, 255);
+  });
 
   test('missing vibrator is explicit and emits no cue', () {
     final result = HapticPolicy().decide(

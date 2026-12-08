@@ -58,6 +58,7 @@ void main() {
         sos: sos,
         voice: voice,
         prepareVoiceInput: () => gate.future,
+        clock: tester.binding.clock.now,
       );
       fall.start();
       expect(fall.secondsLeft, 15);

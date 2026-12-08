@@ -153,6 +153,88 @@ SafetyFeedbackRuntime _runtimeFor(
 
 void main() {
   test(
+    'a fresh STOP gets its cue while SOS retains the speech channel',
+    () async {
+      final now = DateTime.utc(2026, 12, 7);
+      final output = _ControlledOutput();
+      final runtime = _runtimeFor(output, () => now);
+      final sos =
+          _command(
+            now,
+            id: 'fall',
+            key: 'fall',
+            source: FeedbackCommandSource.emergency,
+            priority: SafetyPriority.p0Emergency,
+          ).copyWith(
+            earcon: FeedbackEarcon.none,
+            hapticPattern: FeedbackHapticPattern.sos,
+          );
+      final stop = _command(
+        now,
+        id: 'depth-stop',
+        key: 'depth-stop',
+        source: FeedbackCommandSource.depthHazard,
+        priority: SafetyPriority.p0Emergency,
+        kind: SafetyActionKind.stopNow,
+        ttl: const Duration(seconds: 2),
+      );
+
+      runtime.submitCommand(sos, now: now);
+      await _settle();
+      final event = runtime.submitCommand(stop, now: now);
+      await _settle();
+      expect(event.type, AlertArbiterEventType.queued);
+      expect(output.spoken, ['fall']);
+      expect(output.earcons, [FeedbackEarcon.stop]);
+      expect(output.haptics.map((cue) => cue.semantic), [
+        HapticSemantic.sos,
+        HapticSemantic.immediateStop,
+      ]);
+
+      output.complete('fall');
+      await _settle();
+      expect(output.spoken, ['fall', 'depth-stop']);
+      expect(output.earcons, [FeedbackEarcon.stop]);
+      expect(output.interrupts, 0);
+      output.complete('depth-stop');
+    },
+  );
+
+  test(
+    'camera reset keeps SOS speech and retires the queued camera alert',
+    () async {
+      final now = DateTime.utc(2026, 12, 7);
+      final output = _ControlledOutput();
+      final runtime = _runtimeFor(output, () => now);
+      runtime.submitCommand(
+        _command(
+          now,
+          id: 'fall',
+          key: 'fall',
+          source: FeedbackCommandSource.emergency,
+          priority: SafetyPriority.p0Emergency,
+        ),
+        now: now,
+      );
+      runtime.submitCommand(
+        _command(
+          now,
+          id: 'camera',
+          key: 'camera',
+          source: FeedbackCommandSource.cameraHealth,
+        ),
+        now: now,
+      );
+      await runtime.resetSession(now: now, preserveEmergency: true);
+      expect(runtime.dispatchingActionId, 'fall');
+      expect(output.interrupts, 0);
+      output.complete('fall');
+      await _settle();
+      expect(output.spoken, ['fall']);
+    },
+  );
+
+  test(
     'a camera warning with no output is spoken once after recovery',
     () async {
       var elapsedUs = 0;

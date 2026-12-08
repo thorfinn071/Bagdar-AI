@@ -12,6 +12,7 @@ void main() {
       final calls = <String>[];
       for (final name in [
         'bagdar/sms',
+        'bagdar/fall_countdown',
         'flutter.baseflow.com/geolocator',
         'plugins.flutter.io/url_launcher',
       ]) {
@@ -23,6 +24,8 @@ void main() {
       }
       final sos = SosService();
       expect(await sos.sendSos(), SosResult.launchFailed);
+      expect(await sos.openSmsDraft(), SosResult.launchFailed);
+      expect(await sos.openEmergencyDialer(), SosResult.dialerUnavailable);
       sos.queueFollowUpFall();
       expect(sos.pendingFollowUpCount, 0);
       expect(calls, isEmpty);
