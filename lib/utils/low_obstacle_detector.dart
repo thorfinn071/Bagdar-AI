@@ -25,12 +25,22 @@ class LowObstacleResult {
   /// Floor distance (m) of the nearest sticking-up lane pixel.
   final double? nearestM;
 
+  /// Largest raised share of one 0.2 m slice of the lane between
+  /// [LowObstacleDetector.kBandNearM] and [LowObstacleDetector.kBandFarM],
+  /// against the row-corrected floor. Null when this frame gave no decision.
+  final double? bandHitFraction;
+
+  /// This frame alone looks like an obstacle to the slice check.
+  final bool bandFrameHit;
+
   const LowObstacleResult({
     required this.laneHitFraction,
     required this.frameHit,
     required this.confirmed,
     this.zone = HazardZone.center,
     this.nearestM,
+    this.bandHitFraction,
+    this.bandFrameHit = false,
   });
 
   static const none = LowObstacleResult(
@@ -64,6 +74,21 @@ class LowObstacleResult {
 /// measured. Exact geometry puts a 12 cm object under
 /// [kResidual]; the dev walks' 11-12 cm boxes were found through MiDaS
 /// exaggerating them.
+///
+/// A second check, added on 2026-12-09, looks at 0.2 m slices of the lane
+/// from [kBandNearM] to [kBandFarM]. An object entering the far part of the
+/// lane covers too little of the whole lane to reach [kMinLaneHitFraction],
+/// but it fills a slice. MiDaS bends the far floor, so this check first
+/// subtracts each row's median residual over the fit width (smoothed over
+/// [kRowSmoothRows] rows each side). A slice counts when more than
+/// [kBandMinHitFraction] of it is raised; the slice check confirms on its own
+/// 3 of 4 frames, and either check confirming is a warning. Chosen with
+/// tool/app_replay/lowobs_bands.py on the dev walks, leaving each corridor
+/// out in turn and keeping empty and beside walks 30% under the threshold:
+/// on the held-out corridors the first warning moved from a median 1.03 m to
+/// 1.15 m, 9 to 15 of 20 obstacle walks were warned at 1 m or more, one more
+/// object was caught, and no empty or beside walk was warned. It does not
+/// look past 1.8 m.
 class LowObstacleDetector {
   static const double kCameraHeightM = 1.35;
   static const double kPortraitAspect = 3 / 4;
@@ -86,19 +111,48 @@ class LowObstacleDetector {
   static const int _kMinFitSamples = 60;
   static const int _kFitIterations = 6;
 
-  final List<bool> _recent = <bool>[];
+  /// Slice check: lane part searched, slice width and the slice grid, which
+  /// starts at [kBandGridStartM] in steps of [kBandGridStepM].
+  static const double kBandNearM = 1.2;
+  static const double kBandFarM = 1.8;
+  static const double kBandWindowM = 0.2;
+  static const double kBandGridStartM = 0.5;
+  static const double kBandGridStepM = 0.1;
 
-  void reset() => _recent.clear();
+  /// Share of one slice that must be raised by more than [kResidual] above
+  /// the row-corrected floor.
+  static const double kBandMinHitFraction = 0.35;
+  static const int kBandMinPixels = 100;
+  static const int kRowSmoothRows = 3;
+
+  /// Rows whose median residual is used for the row correction.
+  static const double _kRowNearM = 0.3;
+  static const double _kRowFarM = 3.5;
+  static const int _kRowMinSamples = 8;
+
+  final List<bool> _recent = <bool>[];
+  final List<bool> _recentBand = <bool>[];
+
+  void reset() {
+    _recent.clear();
+    _recentBand.clear();
+  }
+
+  bool _push(List<bool> history, bool hit) {
+    history.add(hit);
+    if (history.length > kConfirmWindow) history.removeAt(0);
+    return history.where((h) => h).length >= kConfirmHits;
+  }
 
   /// A frame with no usable input (no scaled map, phone rolled too far):
   /// counts as a miss, so stale hits cannot confirm on their own.
   LowObstacleResult skipFrame() {
-    _recent.add(false);
-    if (_recent.length > kConfirmWindow) _recent.removeAt(0);
+    final lane = _push(_recent, false);
+    final band = _push(_recentBand, false);
     return LowObstacleResult(
       laneHitFraction: null,
       frameHit: false,
-      confirmed: _recent.where((hit) => hit).length >= kConfirmHits,
+      confirmed: lane || band,
     );
   }
 
@@ -121,15 +175,16 @@ class LowObstacleDetector {
       pitchDeg: pitchDeg,
       cropTopFraction: cropTopFraction,
     );
-    _recent.add(frame.frameHit);
-    if (_recent.length > kConfirmWindow) _recent.removeAt(0);
-    final confirmed = _recent.where((hit) => hit).length >= kConfirmHits;
+    final lane = _push(_recent, frame.frameHit);
+    final band = _push(_recentBand, frame.bandFrameHit);
     return LowObstacleResult(
       laneHitFraction: frame.laneHitFraction,
       frameHit: frame.frameHit,
-      confirmed: confirmed,
+      confirmed: lane || band,
       zone: frame.zone,
       nearestM: frame.nearestM,
+      bandHitFraction: frame.bandHitFraction,
+      bandFrameHit: frame.bandFrameHit,
     );
   }
 
@@ -257,10 +312,27 @@ class LowObstacleDetector {
         }
       }
     }
-    if (lanePixels < kMinLanePixels) return LowObstacleResult.none;
-    final fraction = hits / lanePixels;
-    final hit = fraction > kMinLaneHitFraction;
-    final meanLateral = hits == 0 ? 0.0 : lateralSum / hits;
+    final laneOk = lanePixels >= kMinLanePixels;
+    final fraction = laneOk ? hits / lanePixels : null;
+    final hit = laneOk && fraction! > kMinLaneHitFraction;
+    final band = _sliceCheck(
+      scaled,
+      width: width,
+      height: height,
+      coef: coef,
+      forward: forward,
+      depthZ: depthZ,
+      tx: tx,
+      fitX0: fitX0,
+      fitX1: fitX1,
+      laneX0: laneX0,
+      laneX1: laneX1,
+    );
+    // The side comes from whichever check sees the obstacle in this frame.
+    final useBand = band.hit && !hit;
+    final sideHits = useBand ? band.hits : (laneOk ? hits : 0);
+    final sideSum = useBand ? band.lateralSum : lateralSum;
+    final meanLateral = sideHits == 0 ? 0.0 : sideSum / sideHits;
     return LowObstacleResult(
       laneHitFraction: fraction,
       frameHit: hit,
@@ -270,7 +342,126 @@ class LowObstacleDetector {
           : meanLateral > 0.15
           ? HazardZone.centerRight
           : HazardZone.center,
-      nearestM: hits == 0 ? null : nearest,
+      nearestM: !laneOk || hits == 0 ? null : nearest,
+      bandHitFraction: band.fraction,
+      bandFrameHit: band.hit,
+    );
+  }
+
+  /// The slice check of [analyzeFrame]: row-corrected residuals, counted in
+  /// [kBandGridStepM] bands, then the most raised [kBandWindowM] slice
+  /// between [kBandNearM] and [kBandFarM].
+  static ({double fraction, bool hit, int hits, double lateralSum})
+  _sliceCheck(
+    Float32List scaled, {
+    required int width,
+    required int height,
+    required List<double> coef,
+    required Float64List forward,
+    required Float64List depthZ,
+    required Float64List tx,
+    required Int32List fitX0,
+    required Int32List fitX1,
+    required Int32List laneX0,
+    required Int32List laneX1,
+  }) {
+    final firstBand = ((kBandNearM - kBandGridStartM) / kBandGridStepM)
+        .round();
+    final endBand = ((kBandFarM - kBandGridStartM) / kBandGridStepM).round();
+    final windowBands = (kBandWindowM / kBandGridStepM).round();
+    int bandOf(double f) =>
+        f.isFinite ? ((f - kBandGridStartM) / kBandGridStepM).floor() : -1;
+
+    double floorAt(int y, int x) {
+      final yn = y / height;
+      final rowFloor = coef[0] * yn * yn + coef[1] * yn + coef[3];
+      return rowFloor + coef[2] * (x / width);
+    }
+
+    // Rows in the searched bands, and the rows around them that the
+    // smoothing reads.
+    var rowLo = height, rowHi = -1;
+    for (var y = 0; y < height; y++) {
+      final b = bandOf(forward[y]);
+      if (b >= firstBand && b < endBand) {
+        if (y < rowLo) rowLo = y;
+        if (y > rowHi) rowHi = y;
+      }
+    }
+    if (rowHi < 0) return (fraction: 0.0, hit: false, hits: 0, lateralSum: 0.0);
+    final medLo = math.max(0, rowLo - kRowSmoothRows);
+    final medHi = math.min(height - 1, rowHi + kRowSmoothRows);
+    final rowMedian = Float64List(height);
+    final rowValid = List<bool>.filled(height, false);
+    final buf = Float64List(width);
+    for (var y = medLo; y <= medHi; y++) {
+      final f = forward[y];
+      if (!(f > _kRowNearM && f < _kRowFarM)) continue;
+      var m = 0;
+      final rowStart = y * width;
+      for (var x = fitX0[y]; x <= fitX1[y]; x++) {
+        final d = scaled[rowStart + x];
+        if (!d.isFinite) continue;
+        final fl = floorAt(y, x);
+        buf[m++] = (d - fl) / math.max(fl, 1e-3);
+      }
+      if (m < _kRowMinSamples) continue;
+      final sorted = Float64List.sublistView(buf, 0, m)..sort();
+      rowMedian[y] = sorted[m ~/ 2];
+      rowValid[y] = true;
+    }
+
+    final bands = endBand - firstBand;
+    final bandPx = Int32List(bands);
+    final bandHits = Int32List(bands);
+    final bandLateral = Float64List(bands);
+    for (var y = rowLo; y <= rowHi; y++) {
+      final b = bandOf(forward[y]) - firstBand;
+      if (b < 0 || b >= bands) continue;
+      var s = 0.0, c = 0;
+      final j0 = math.max(0, y - kRowSmoothRows);
+      final j1 = math.min(height - 1, y + kRowSmoothRows);
+      for (var j = j0; j <= j1; j++) {
+        if (rowValid[j]) {
+          s += rowMedian[j];
+          c++;
+        }
+      }
+      final shift = c == 0 ? 0.0 : s / c;
+      final rowStart = y * width;
+      for (var x = laneX0[y]; x <= laneX1[y]; x++) {
+        final d = scaled[rowStart + x];
+        if (!d.isFinite) continue;
+        final fl = floorAt(y, x);
+        bandPx[b]++;
+        if ((d - fl) / math.max(fl, 1e-3) - shift > kResidual) {
+          bandHits[b]++;
+          bandLateral[b] += tx[x] * depthZ[y];
+        }
+      }
+    }
+
+    var best = 0.0, bestHits = 0, bestLateral = 0.0;
+    for (var s = 0; s + windowBands <= bands; s++) {
+      var px = 0, h = 0, lat = 0.0;
+      for (var b = s; b < s + windowBands; b++) {
+        px += bandPx[b];
+        h += bandHits[b];
+        lat += bandLateral[b];
+      }
+      if (px < kBandMinPixels) continue;
+      final frac = h / px;
+      if (frac > best) {
+        best = frac;
+        bestHits = h;
+        bestLateral = lat;
+      }
+    }
+    return (
+      fraction: best,
+      hit: best > kBandMinHitFraction,
+      hits: bestHits,
+      lateralSum: bestLateral,
     );
   }
 

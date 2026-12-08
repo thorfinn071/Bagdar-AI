@@ -1,4 +1,5 @@
 import '../core/performance/perception_performance.dart';
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:camera/camera.dart';
@@ -720,7 +721,10 @@ class DepthPipelineController {
     );
     lastLowObstacle = result;
     if (!result.confirmed) return null;
-    final fraction = result.laneHitFraction ?? 0.0;
+    final fraction = math.max(
+      result.laneHitFraction ?? 0.0,
+      result.bandHitFraction ?? 0.0,
+    );
     return DepthHazard(
       midasScore: fraction,
       type: DepthHazardType.lowObstacle,
