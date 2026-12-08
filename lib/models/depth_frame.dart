@@ -209,12 +209,19 @@ class DepthAnalysisResult {
   final DepthHealth health;
   final PlaneFitQuality? planeFitQuality;
 
+  /// Relative depth (larger = nearer) divided by the frame's 95th percentile,
+  /// same size and layout as [frame], without [frame]'s offset and clamp.
+  /// Floor-relative checks need it: their residuals are ratios, which a
+  /// shifted map would change. Only NCNN results carry it.
+  final Float32List? scaledProximity;
+
   const DepthAnalysisResult({
     required this.legacyHazards,
     required this.health,
     this.frame,
     this.alignedLuma,
     this.planeFitQuality,
+    this.scaledProximity,
   });
 
   static const emptyUnavailable = DepthAnalysisResult(

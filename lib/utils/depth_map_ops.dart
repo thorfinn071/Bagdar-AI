@@ -111,6 +111,48 @@ class DepthMapOps {
     return out;
   }
 
+  /// Divides valid samples by the frame's [percentile] value, **keeping
+  /// larger=nearer** and keeping ratios between samples: most of the frame
+  /// lands in `[0, 1]`, the nearest few percent a little above 1. Invalid
+  /// samples, and every sample of a map with too few valid samples or a
+  /// non-positive scale, become NaN.
+  ///
+  /// This is the input scale [GroundPlaneAnalyzer]'s absolute thresholds
+  /// assume. Unlike [normalizeRelativeProximity] it does not subtract a floor
+  /// or clamp, so a frame with no near object is not stretched until its
+  /// farthest floor looks like an overhead edge.
+  static Float32List scaleToPercentile(
+    Float32List raw, {
+    double percentile = 0.95,
+    double minScale = 1e-6,
+  }) {
+    var count = 0;
+    for (final v in raw) {
+      if (isValid(v)) count++;
+    }
+    final out = Float32List(raw.length);
+    if (count < 16) {
+      out.fillRange(0, out.length, double.nan);
+      return out;
+    }
+    final valid = Float64List(count);
+    var k = 0;
+    for (final v in raw) {
+      if (isValid(v)) valid[k++] = v;
+    }
+    valid.sort();
+    final scale = _percentileSorted(valid, percentile);
+    if (!scale.isFinite || scale < minScale) {
+      out.fillRange(0, out.length, double.nan);
+      return out;
+    }
+    for (int i = 0; i < raw.length; i++) {
+      final v = raw[i];
+      out[i] = isValid(v) ? v / scale : double.nan;
+    }
+    return out;
+  }
+
   /// Metric metres → relative proximity in `[0, 1]`, larger = nearer.
   /// Does not invent a scale: uses the frame's own valid range.
   static Float32List metricToRelativeProximity(

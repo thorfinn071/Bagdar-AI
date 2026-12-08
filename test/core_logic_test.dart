@@ -312,8 +312,10 @@ void main() {
         }
       }
 
-      analyzer.analyze(map);
-      analyzer.analyze(map);
+      // A dead zone needs a 3-frame streak, then 4 matching frames.
+      for (int i = 0; i < 5; i++) {
+        analyzer.analyze(map);
+      }
       final result = analyzer.analyze(map);
       expect(
         result.any(

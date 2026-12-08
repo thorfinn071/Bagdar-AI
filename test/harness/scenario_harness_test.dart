@@ -234,6 +234,19 @@ AlertCandidate _cand(
   distanceM: distanceM,
 );
 
+/// The analyser's output after it has seen [map] for 4 frames: hazards need
+/// 4 matching frames (3 when their score is at least 0.7).
+List<DepthHazard> _persistent(
+  GroundPlaneAnalyzer analyzer,
+  Float32List map, {
+  required bool userStationary,
+}) {
+  for (int i = 0; i < 3; i++) {
+    analyzer.analyze(map, userStationary: userStationary);
+  }
+  return analyzer.analyze(map, userStationary: userStationary);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -245,8 +258,8 @@ void main() {
       final gpa = GroundPlaneAnalyzer();
       final hazards = gpa.analyze(makeFlatDepthMap(value: 0.5));
       final planeOk = gpa.lastPlaneFitOk;
-      // First call: temporal window not full → candidates returned as-is.
       // Flat plane → no drops/rises; inlierRatio > 0.75 → deadZones removed.
+      // (A single frame is never confirmed anyway; see A2.)
       expect(
         hazards,
         isEmpty,
@@ -269,12 +282,18 @@ void main() {
       // Walking gate (kWalkingMinCoverage=0.38) suppresses a 0.30-coverage drop,
       // so we run stationary (gate returns true) to observe the hazard, and also
       // record the walking-suppressed variant for diagnosis.
+      // Hazards need 4 matching frames, so each scene is held for 4 frames.
       final gpa = GroundPlaneAnalyzer();
-      final hazardsStat = gpa.analyze(makeDropDepthMap(), userStationary: true);
+      final hazardsStat = _persistent(
+        gpa,
+        makeDropDepthMap(),
+        userStationary: true,
+      );
       final planeOkStat = gpa.lastPlaneFitOk;
 
       final gpaWalk = GroundPlaneAnalyzer();
-      final hazardsWalk = gpaWalk.analyze(
+      final hazardsWalk = _persistent(
+        gpaWalk,
         makeDropDepthMap(),
         userStationary: false,
       );
@@ -316,7 +335,11 @@ void main() {
 
     test('A3_center_wall_rise', () {
       final gpa = GroundPlaneAnalyzer();
-      final hazards = gpa.analyze(makeCenterWallMap(), userStationary: true);
+      final hazards = _persistent(
+        gpa,
+        makeCenterWallMap(),
+        userStationary: true,
+      );
       final planeOk = gpa.lastPlaneFitOk;
       final riseZones = hazards
           .where(

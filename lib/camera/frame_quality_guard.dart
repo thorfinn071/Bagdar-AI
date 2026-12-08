@@ -280,7 +280,10 @@ class FrameQualityGuard {
     }
 
     if (avgLuminosity < kLuminosityMinValue) {
-      _lowLuminosityFrames++;
+      // Capped at the streak, so a lens uncovered after a long cover clears
+      // in the same kLowLuminosityStreak / kLowLuminosityLeakyDecay frames as
+      // after a short one, instead of half as many frames as it was covered.
+      if (_lowLuminosityFrames < kLowLuminosityStreak) _lowLuminosityFrames++;
       if (_lowLuminosityFrames >= kLowLuminosityStreak &&
           !_cameraBlockedWarned) {
         _cameraBlockedWarned = true;

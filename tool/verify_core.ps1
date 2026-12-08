@@ -168,6 +168,26 @@ Invoke-Step "ONNX reference vs NCNN parity" {
     "tools/ncnn/parity_test.py" `
     --check-fixture "test/fixtures/ncnn_contract/reference_outputs.json"
 }
+# The app's own warnings on the 41 dev walks, against the committed baseline.
+# The exported inputs are local (about 1.5 GB, tool/app_replay/README.md): an
+# ordinary run reports them missing, a release-candidate run fails.
+$appReplayStep = "app replay of the dev walks against tool/app_replay/baseline.json"
+if ($Rc -or (Test-Path -LiteralPath "output/app-replay/inputs")) {
+  Invoke-Step $appReplayStep {
+    powershell -NoProfile -File "tool/app_replay/check.ps1"
+  }
+} else {
+  Write-Host "=== $appReplayStep ==="
+  Write-Host "NOT RUN: output/app-replay/inputs is missing (-Rc fails here)" -ForegroundColor Yellow
+  $Results.Add([ordered]@{
+    name = $appReplayStep
+    required = $true
+    passed = $null
+    exitCode = $null
+    durationMs = 0
+    status = "missing_inputs"
+  })
+}
 Invoke-Step "working-tree whitespace check" { git diff --check }
 
 if ($AndroidBuild) {

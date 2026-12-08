@@ -10,6 +10,11 @@ A passing replay or emulator run does not establish physical-device readiness.
 - [Repository map and cleanup record](repository-structure.md)
 - [Contribution and verification conventions](../CONTRIBUTING.md)
 - [Research dataset provisioning and publication status](../tool/datasets/README.md)
+- [App replay: the app's own warnings on the dev walks](../tool/app_replay/README.md)
+- [Phone pitch: what the app advises and what was tested, 2026-12-08](app-pitch-range-2026-12-08.md)
+- [What the app says when the camera or depth fails, 2026-12-08](failure-behaviour-2026-12-08.md)
+- [Research plan v2: what a phone's depth sensor can warn about, 2026-12-06](bagdar-research-plan-v2-2026-12-06.md)
+- [Interview kit for RQ3: approval, letter, consent form and questions, 2026-12-09](interview-kit-2026-12-09.md)
 - [Core scope](bagdar-core-scope.md) and [Core verifier](../tool/verify_core.md)
 - [Дорожная карта Bagdar с LiDAR, ARKit и ARCore](bagdar-rgbd-roadmap-2026-11-10.md)
 - [Quality observer v2: frozen evaluation, 2026-10-28](quality-observer-v2-evaluation-2026-10-28.md)
@@ -121,6 +126,8 @@ records what was actually measured.
 ### Perception, scene experiments and replay evidence
 
 - [Bagdar AI — план исследования предупреждений о препятствиях](bagdar-obstacle-warning-research-plan.md)
+- [Bagdar research plan v2: what a phone's depth sensor can warn about](bagdar-research-plan-v2-2026-12-06.md)
+- [Interview kit for RQ3, 2026-12-09](interview-kit-2026-12-09.md)
 - [Bagdar — obstacle warning study manuscript](bagdar-obstacle-warning-manuscript.md)
 - [Bagdar AI — сценарии съёмки и проверки предупреждений](bagdar-obstacle-warning-test-scenarios.md)
 - [Bagdar — первый пилот дообучения YOLO на коробках](bagdar-yolo-finetuning-pilot.md)

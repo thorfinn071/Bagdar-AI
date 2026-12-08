@@ -521,10 +521,11 @@ class GroundPlaneAnalyzer {
       _recentHazardFrames.removeFirst();
     }
 
-    if (_recentHazardFrames.length < _kTemporalWindow) {
-      return List<DepthHazard>.of(candidates);
-    }
-
+    // While the window is still filling (the first frames after start or
+    // reset) a hazard needs the same number of matching frames as later on.
+    // Passing every candidate through here made single-frame curb and
+    // stairs-down warnings in the first second of every scan (app replay of
+    // the dev walks, 2026-12-08).
     final confirmed = <DepthHazard>[];
     for (final h in candidates) {
       int matches = 0;

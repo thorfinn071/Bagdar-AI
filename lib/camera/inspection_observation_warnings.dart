@@ -1,11 +1,28 @@
 import '../core/performance/observation_freshness.dart';
 
-/// Loss is shown immediately. Speech waits for a stable state and gets a
+/// Loss is shown immediately. Speech waits for a stable state. A loss that
+/// leaves the app unable to warn at all ([repeatingKeys]) is said again every
+/// [repeatInterval] until it ends; any other message is said once, with a
 /// single retry after audio recovery if the first attempt never started.
 class InspectionObservationWarnings {
   static const dwell = Duration(milliseconds: 750);
   static const cooldown = Duration(seconds: 30);
   static const _recoveryDelay = Duration(seconds: 4);
+
+  /// docs/bagdar-speech-policy.md: camera blocked or failed, every 15 s until
+  /// fixed. Live warnings come from the camera image and relative depth, so
+  /// without either of them the app is silent about every hazard.
+  static const repeatInterval = Duration(seconds: 15);
+  static const repeatingKeys = {
+    'observation_camera_unavailable',
+    'observation_camera_image_unavailable',
+    'observation_camera_dark',
+    'observation_depth_unavailable',
+  };
+
+  /// The image rejection [FrameQualityGuard] gives for a very dark image,
+  /// which is a covered lens or a dark room.
+  static const darkImageReason = 'camera_blocked';
   final ObservationFreshness observations;
   final Map<ObservationSource, _WarningEpisode> _pending = {};
   final Map<String, int> _lastAttempted = {};
@@ -30,6 +47,8 @@ class InspectionObservationWarnings {
     return switch (source) {
       ObservationSource.rgb when missing && !observations.hasRecentCallbacks =>
         'observation_camera_unavailable',
+      ObservationSource.rgb when status.reason == darkImageReason =>
+        'observation_camera_dark',
       ObservationSource.rgb =>
         missing
             ? 'observation_camera_image_unavailable'
@@ -77,11 +96,17 @@ class InspectionObservationWarnings {
       final firstAttempt = episode.firstAttemptUs;
       if (firstAttempt == null) {
         final previous = _lastAttempted[key];
-        if (previous != null && now - previous < cooldown.inMicroseconds) {
+        final wait = repeatingKeys.contains(key) ? repeatInterval : cooldown;
+        if (previous != null && now - previous < wait.inMicroseconds) {
           continue;
         }
         episode.firstAttemptUs = now;
         episode.audioWasUnavailable = !speechAvailable;
+      } else if (repeatingKeys.contains(key)) {
+        // Repeats also cover audio recovery; the cue plays even without it.
+        if (now - episode.lastAttemptUs! < repeatInterval.inMicroseconds) {
+          continue;
+        }
       } else {
         if (!speechAvailable) episode.audioWasUnavailable = true;
         if (episode.speechStarted ||
@@ -93,6 +118,7 @@ class InspectionObservationWarnings {
         }
         episode.retried = true;
       }
+      episode.lastAttemptUs = now;
       _lastAttempted[key] = now;
       bool isCurrent() =>
           identical(_pending[source], episode) && keyFor(source) == key;
@@ -107,6 +133,7 @@ class _WarningEpisode {
   final String key;
   final int sinceUs;
   int? firstAttemptUs;
+  int? lastAttemptUs;
   bool audioWasUnavailable = false;
   bool speechStarted = false;
   bool retried = false;

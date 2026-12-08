@@ -1,0 +1,755 @@
+{
+ "description": "The 41 dev Stray Scanner walks (iPhone, 60 fps) used to tune and check the app. kind: empty = nothing placed in the lane; beside = the object stands beside the lane; ahead = the object stands in the lane. Paths are relative to the BagdarCaptures folder. Never add test-split recordings here.",
+ "walks": [
+  {
+   "id": "corridor_01/dev01_empty_01.zip",
+   "archive": "obstacle-warning-pilot/corridor_01/dev01_empty_01.zip",
+   "sha256": "0ea6acc6e8120468810d23fbf25eb34326256b5629411d4d4a0e54c6e8999289",
+   "frames": 540,
+   "split": "dev",
+   "kind": "empty",
+   "object": null
+  },
+  {
+   "id": "corridor_01/dev01_laptop25_center_01.zip",
+   "archive": "obstacle-warning-pilot/corridor_01/dev01_laptop25_center_01.zip",
+   "sha256": "c60e979aa32f146a59849d7b5a1997302d0f09cc7480bab238f343a1cb8a7dff",
+   "frames": 686,
+   "split": "dev",
+   "kind": "ahead",
+   "object": "closed laptop on the floor",
+   "target": {
+    "xz": [
+     -0.2212,
+     -2.994
+    ],
+    "method": "flat_plus_continued_low, longest LiDAR warning episode, heading points",
+    "frames": [
+     244,
+     514
+    ],
+    "points": 271,
+    "spread_m": 0.022,
+    "range_check_m": 0.003,
+    "start_distance_m": 3.0,
+    "end_distance_m": 0.02,
+    "min_distance_m": 0.02,
+    "lidar_rows_sha256": "ffb1b90c0661245a567e5b828b0751705f36e13aad3b4465b7f501e8e0f98210"
+   }
+  },
+  {
+   "id": "corridor_01/dev01_laptop25_right_01.zip",
+   "archive": "obstacle-warning-pilot/corridor_01/dev01_laptop25_right_01.zip",
+   "sha256": "02fc373d2461ff6d33cb700b310e84174450369e457527de767b604517589b20",
+   "frames": 627,
+   "split": "dev",
+   "kind": "beside",
+   "object": "closed laptop on the floor"
+  },
+  {
+   "id": "corridor_02/11cm_box_ahead.zip",
+   "archive": "obstacle-warning-pilot/corridor_02/11cm_box_ahead.zip",
+   "sha256": "9cb42d80bf1eaeff3a621cf0b627d284a02e00c447bd01bafc1fe8c279ff2e99",
+   "frames": 430,
+   "split": "dev",
+   "kind": "ahead",
+   "object": "box, 11 cm",
+   "target": {
+    "xz": [
+     0.1482,
+     -3.0762
+    ],
+    "method": "flat_plus_continued_low, low-obstacle branch, low points",
+    "frames": [
+     204,
+     336
+    ],
+    "points": 130,
+    "spread_m": 0.008,
+    "range_check_m": 0.078,
+    "start_distance_m": 3.08,
+    "end_distance_m": 0.13,
+    "min_distance_m": 0.13,
+    "lidar_rows_sha256": "22823365b1390dde515edf48104b73a1007e3e61c1c8b8fe1b61a9affd751b4c"
+   }
+  },
+  {
+   "id": "corridor_02/11cm_box_ahead_camera_to_right.zip",
+   "archive": "obstacle-warning-pilot/corridor_02/11cm_box_ahead_camera_to_right.zip",
+   "sha256": "dbecc3050d42e61c23cd6c65f552ef2d009136b505bba0b74d696de4908cf047",
+   "frames": 479,
+   "split": "dev",
+   "kind": "ahead",
+   "object": "box, 11 cm",
+   "note": "Phone turned slightly right of the walking direction.",
+   "target": {
+    "xz": [
+     -0.3496,
+     -3.0678
+    ],
+    "method": "flat_plus_continued_low, low-obstacle branch, low points",
+    "frames": [
+     260,
+     390
+    ],
+    "points": 131,
+    "spread_m": 0.008,
+    "range_check_m": 0.086,
+    "start_distance_m": 3.09,
+    "end_distance_m": 0.32,
+    "min_distance_m": 0.32,
+    "lidar_rows_sha256": "8f270a6355d8769a7f73ae5c830346c919a060441fe029a0f745cd6240b78090"
+   }
+  },
+  {
+   "id": "corridor_02/11cm_box_ahead_slow_walk.zip",
+   "archive": "obstacle-warning-pilot/corridor_02/11cm_box_ahead_slow_walk.zip",
+   "sha256": "ac774b9a5b268d62b34d58b7a371e3c4a787536358980e5a25d009851c971c9b",
+   "frames": 821,
+   "split": "dev",
+   "kind": "ahead",
+   "object": "box, 11 cm",
+   "note": "Slow walk.",
+   "target": {
+    "xz": [
+     -0.3337,
+     -3.1041
+    ],
+    "method": "flat_plus_continued_low, low-obstacle branch, low points",
+    "frames": [
+     378,
+     678
+    ],
+    "points": 301,
+    "spread_m": 0.02,
+    "range_check_m": 0.082,
+    "start_distance_m": 3.06,
+    "end_distance_m": 0.18,
+    "min_distance_m": 0.18,
+    "lidar_rows_sha256": "3e5ed973f0596b65b2956339e609701a59149171e7271cbed2408d3de11c3fc5"
+   }
+  },
+  {
+   "id": "corridor_02/11cm_box_ahead_stop_2m_before.zip",
+   "archive": "obstacle-warning-pilot/corridor_02/11cm_box_ahead_stop_2m_before.zip",
+   "sha256": "d87d8d6092a1182d4b1b185a2ecc02acf77a871af4909d263e6c27609d41632b",
+   "frames": 561,
+   "split": "dev",
+   "kind": "ahead",
+   "object": "box, 11 cm",
+   "note": "The walker stops about 2 m before the box.",
+   "target": {
+    "xz": [
+     -0.3261,
+     -3.0775
+    ],
+    "method": "flat_plus_continued_low, low-obstacle branch, low points",
+    "frames": [
+     388,
+     469
+    ],
+    "points": 82,
+    "spread_m": 0.006,
+    "range_check_m": 0.087,
+    "start_distance_m": 3.09,
+    "end_distance_m": 0.29,
+    "min_distance_m": 0.29,
+    "lidar_rows_sha256": "c80b6608304e536beab757c043dc726766dbd2247fe740fc5f381868db3a561e"
+   }
+  },
+  {
+   "id": "corridor_02/11cm_box_on_right.zip",
+   "archive": "obstacle-warning-pilot/corridor_02/11cm_box_on_right.zip",
+   "sha256": "a03d20278136b1766a9f74ba23ccdd7709ca04afbf2e9add5056cc55cb8fe031",
+   "frames": 511,
+   "split": "dev",
+   "kind": "beside",
+   "object": "box, 11 cm"
+  },
+  {
+   "id": "corridor_02/11cm_box_on_right_camera_to_right.zip",
+   "archive": "obstacle-warning-pilot/corridor_02/11cm_box_on_right_camera_to_right.zip",
+   "sha256": "ecb1cae4c535f15e1309777273434d39d93f0d2033800467190be8901b57deaf",
+   "frames": 457,
+   "split": "dev",
+   "kind": "beside",
+   "object": "box, 11 cm",
+   "note": "Phone turned slightly right of the walking direction."
+  },
+  {
+   "id": "corridor_02/empty_corridor.zip",
+   "archive": "obstacle-warning-pilot/corridor_02/empty_corridor.zip",
+   "sha256": "f31d6874c5d48038d86657969a33c3c2615ab60b189d9c3ac2fbb4d3e93d2485",
+   "frames": 493,
+   "split": "dev",
+   "kind": "empty",
+   "object": null
+  },
+  {
+   "id": "corridor_02/empty_corridor_camera_to_right.zip",
+   "archive": "obstacle-warning-pilot/corridor_02/empty_corridor_camera_to_right.zip",
+   "sha256": "19786526d96f922bc2c7bb6fb3404c2e62d0a66c8d174e8a2f75a71ecef36376",
+   "frames": 452,
+   "split": "dev",
+   "kind": "empty",
+   "object": null,
+   "note": "Phone turned slightly right; LiDAR sees the corridor wall."
+  },
+  {
+   "id": "corridor_03/90_turn_no_box_ahead.zip",
+   "archive": "obstacle-warning-pilot/corridor_03/90_turn_no_box_ahead.zip",
+   "sha256": "9bbf37d240d127259c1c43f0608917b943b23b6f0625c2c16110c8f1d95b9a2d",
+   "frames": 544,
+   "split": "dev",
+   "kind": "empty",
+   "object": null,
+   "note": "90 degree turn; walls ahead at the turn."
+  },
+  {
+   "id": "corridor_03/90turn_box_ahead_in_2m.zip",
+   "archive": "obstacle-warning-pilot/corridor_03/90turn_box_ahead_in_2m.zip",
+   "sha256": "b5159d68b04b1ab9a80c86c2296d4a9ef34f77030fd1d498083556f501e474c6",
+   "frames": 544,
+   "split": "dev",
+   "kind": "ahead",
+   "object": "box, 11 cm",
+   "note": "90 degree turn, box about 2 m after it.",
+   "target": {
+    "xz": [
+     -2.2599,
+     -1.9612
+    ],
+    "method": "flat_plus_continued_low, low-obstacle branch, low points",
+    "frames": [
+     359,
+     504
+    ],
+    "points": 146,
+    "spread_m": 0.005,
+    "range_check_m": 0.094,
+    "start_distance_m": 2.88,
+    "end_distance_m": 0.86,
+    "min_distance_m": 0.86,
+    "lidar_rows_sha256": "4967a2702dcca1a34383efd32ebc2ca783847b0a2d2d2d5f8083192d4dd14279"
+   }
+  },
+  {
+   "id": "corridor_03/90turn_box_ahead_in_3m.zip",
+   "archive": "obstacle-warning-pilot/corridor_03/90turn_box_ahead_in_3m.zip",
+   "sha256": "878d9ce2c2bf73d0c7962d34cfc6cd3980365953a0e2665ef03bf7839227a6c9",
+   "frames": 581,
+   "split": "dev",
+   "kind": "ahead",
+   "object": "box, 11 cm",
+   "note": "90 degree turn, box about 3 m after it.",
+   "target": {
+    "xz": [
+     2.5195,
+     -2.8146
+    ],
+    "method": "flat_plus_continued_low, low-obstacle branch, low points",
+    "frames": [
+     401,
+     462
+    ],
+    "points": 59,
+    "spread_m": 0.016,
+    "range_check_m": 0.095,
+    "start_distance_m": 3.78,
+    "end_distance_m": 0.22,
+    "min_distance_m": 0.22,
+    "lidar_rows_sha256": "2f94b1bd18f6e06c09f15a4f609571b6f15d1641a07cd4fafe34400f0997161d"
+   }
+  },
+  {
+   "id": "corridor_03/90turn_no_box_but_railing.zip",
+   "archive": "obstacle-warning-pilot/corridor_03/90turn_no_box_but_railing.zip",
+   "sha256": "c09750361e298c90d124afff724a01b34cd1ad5363bf0e32c9b453e6ec592ada",
+   "frames": 573,
+   "split": "dev",
+   "kind": "empty",
+   "object": null,
+   "note": "Ends at a real window railing about 1 m ahead.",
+   "real_hazard": "window railing about 1 m ahead at the end of the walk"
+  },
+  {
+   "id": "corridor_03/box_ahead_slow_walk.zip",
+   "archive": "obstacle-warning-pilot/corridor_03/box_ahead_slow_walk.zip",
+   "sha256": "a06051f44e630bf7d977e5bece9d7fc8460bedb56b1f5db773be7cb49a9194e5",
+   "frames": 806,
+   "split": "dev",
+   "kind": "ahead",
+   "object": "box, 11 cm",
+   "note": "Slow walk.",
+   "target": {
+    "xz": [
+     -0.0614,
+     -3.0646
+    ],
+    "method": "flat_plus_continued_low, low-obstacle branch, low points",
+    "frames": [
+     361,
+     661
+    ],
+    "points": 299,
+    "spread_m": 0.016,
+    "range_check_m": 0.078,
+    "start_distance_m": 3.04,
+    "end_distance_m": 0.19,
+    "min_distance_m": 0.19,
+    "lidar_rows_sha256": "7ee80aa4da8c3a8267b4aa6b52b8bddbfab752752dce31bd4ae8d9d66e660a62"
+   }
+  },
+  {
+   "id": "corridor_03/box_on_right_slow_walk.zip",
+   "archive": "obstacle-warning-pilot/corridor_03/box_on_right_slow_walk.zip",
+   "sha256": "9e85ab13e0e6ce424a9e74eae73b95133f12cca5599791198f17e95ecc87e974",
+   "frames": 745,
+   "split": "dev",
+   "kind": "beside",
+   "object": "box, 11 cm",
+   "note": "Slow walk."
+  },
+  {
+   "id": "corridor_04/90turn_box_ahead_in_2m.zip",
+   "archive": "obstacle-warning-pilot/corridor_04/90turn_box_ahead_in_2m.zip",
+   "sha256": "4fe4e1934bd8c11211f87e41d3d3a80e857413b7bd14522d32032cee6d432e6f",
+   "frames": 456,
+   "split": "dev",
+   "kind": "ahead",
+   "object": "box, 11 cm",
+   "note": "90 degree turn, box about 2 m after it.",
+   "target": {
+    "xz": [
+     -2.2472,
+     -1.7295
+    ],
+    "method": "flat_plus_continued_low, low-obstacle branch, low points",
+    "frames": [
+     316,
+     450
+    ],
+    "points": 135,
+    "spread_m": 0.008,
+    "range_check_m": 0.09,
+    "start_distance_m": 2.78,
+    "end_distance_m": 0.93,
+    "min_distance_m": 0.93,
+    "lidar_rows_sha256": "4b1c871b5be9e8bb7fc53eb59ce2689b5c3dbcc26fb5623d98f55587eb1b180e"
+   }
+  },
+  {
+   "id": "corridor_04/90turn_no_box_ahead.zip",
+   "archive": "obstacle-warning-pilot/corridor_04/90turn_no_box_ahead.zip",
+   "sha256": "c777abfb93b223b7393f6fa38569c1ae01b20aa8cd4def90ac7b764a5fd1d72c",
+   "frames": 484,
+   "split": "dev",
+   "kind": "empty",
+   "object": null,
+   "note": "90 degree turn; walls ahead at the turn."
+  },
+  {
+   "id": "corridor_05/90turn_chair_ahead(2).zip",
+   "archive": "obstacle-warning-pilot/corridor_05/90turn_chair_ahead(2).zip",
+   "sha256": "b7e4e5222111727feb6146d3bd57074258de4c5e3d2b43f3bbc4535d824649da",
+   "frames": 582,
+   "split": "dev",
+   "kind": "ahead",
+   "object": "chair",
+   "note": "90 degree turn; LiDAR sees the wall before the chair.",
+   "target": {
+    "xz": [
+     -2.2494,
+     -1.3934
+    ],
+    "method": "flat_plus_continued_low, LiDAR returns on a YOLO chair box, heading points",
+    "frames": [
+     303,
+     581
+    ],
+    "points": 275,
+    "spread_m": 0.039,
+    "range_check_m": 0.007,
+    "start_distance_m": 2.66,
+    "end_distance_m": 0.92,
+    "min_distance_m": 0.92,
+    "lidar_rows_sha256": "023f48bdb3375542fdf8849e15386a2466a29b76f7e4b9d0dc0bb4dbf44a0aa8"
+   }
+  },
+  {
+   "id": "corridor_05/90turn_chair_ahead.zip",
+   "archive": "obstacle-warning-pilot/corridor_05/90turn_chair_ahead.zip",
+   "sha256": "a380f18d6617a6ca3624f6cb67a150bd7d5241372b5c1c8e213534cef0ad7b40",
+   "frames": 528,
+   "split": "dev",
+   "kind": "ahead",
+   "object": "chair",
+   "note": "90 degree turn; LiDAR sees the wall before the chair.",
+   "target": {
+    "xz": [
+     -2.1602,
+     -2.1186
+    ],
+    "method": "flat_plus_continued_low, LiDAR returns on a YOLO chair box, heading points",
+    "frames": [
+     325,
+     527
+    ],
+    "points": 203,
+    "spread_m": 0.023,
+    "range_check_m": 0.006,
+    "start_distance_m": 3.03,
+    "end_distance_m": 0.88,
+    "min_distance_m": 0.88,
+    "lidar_rows_sha256": "7609bf5f6a8b83d49ac047a4f88ba372fd96c3b5cdb607c8db09a4839fab2b4b"
+   }
+  },
+  {
+   "id": "corridor_05/90turn_empty_corridor.zip",
+   "archive": "obstacle-warning-pilot/corridor_05/90turn_empty_corridor.zip",
+   "sha256": "b9d1e5f9eaeea5adc27ee3a437041a5e5a1357f967f1ec5ac5623a369d4decdb",
+   "frames": 463,
+   "split": "dev",
+   "kind": "empty",
+   "object": null,
+   "note": "90 degree turn; walls ahead at the turn."
+  },
+  {
+   "id": "corridor_06/turn_chair.zip",
+   "archive": "obstacle-warning-pilot/corridor_06/turn_chair.zip",
+   "sha256": "3951f9eb9fbd9b649e1778a21cf661451856c456fcf12f01efa0a61b3d59c31d",
+   "frames": 523,
+   "split": "dev",
+   "kind": "ahead",
+   "object": "chair",
+   "note": "Turn; LiDAR sees the wall before the chair.",
+   "target": {
+    "xz": [
+     -2.2677,
+     -1.4912
+    ],
+    "method": "flat_plus_continued_low, LiDAR returns on a YOLO chair box, heading points",
+    "frames": [
+     270,
+     522
+    ],
+    "points": 253,
+    "spread_m": 0.02,
+    "range_check_m": 0.01,
+    "start_distance_m": 2.78,
+    "end_distance_m": 0.86,
+    "min_distance_m": 0.86,
+    "lidar_rows_sha256": "3b465deec048150f7debb1b545794efc6797b0bad97d78215be2534594b6b456"
+   }
+  },
+  {
+   "id": "corridor_06/turn_empty.zip",
+   "archive": "obstacle-warning-pilot/corridor_06/turn_empty.zip",
+   "sha256": "0219fc94f6829dfc7947dcbb4bd8afb9196e99c9e359e81fcd9c4aa2cba9c0f6",
+   "frames": 532,
+   "split": "dev",
+   "kind": "empty",
+   "object": null,
+   "note": "Turn; walls ahead at the turn."
+  },
+  {
+   "id": "corridor_07/ahead_1_12cm.zip",
+   "archive": "obstacle-warning-pilot/corridor_07/ahead_1_12cm.zip",
+   "sha256": "0ee541b2adb2b89f6fa369ceb531ae35b5a14e6dc9f8bb34650bf4306622fb82",
+   "frames": 521,
+   "split": "dev",
+   "kind": "ahead",
+   "object": "backpack, 12 cm",
+   "target": {
+    "xz": [
+     -2.6178,
+     -0.2887
+    ],
+    "method": "flat_plus_continued_low, low-obstacle branch, low points",
+    "frames": [
+     291,
+     464
+    ],
+    "points": 174,
+    "spread_m": 0.006,
+    "range_check_m": 0.089,
+    "start_distance_m": 3.11,
+    "end_distance_m": 1.04,
+    "min_distance_m": 1.04,
+    "lidar_rows_sha256": "aeb794ef5fe69f2c09b2de708b60c640b6a577f1dd0441c91daf7328c0d84fa5"
+   }
+  },
+  {
+   "id": "corridor_07/ahead_2_12cm.zip",
+   "archive": "obstacle-warning-pilot/corridor_07/ahead_2_12cm.zip",
+   "sha256": "56f4fd8020223d90bfb519906089e408c01ea6007daff78f99c1212b2fd32d4b",
+   "frames": 455,
+   "split": "dev",
+   "kind": "ahead",
+   "object": "backpack, 12 cm",
+   "target": {
+    "xz": [
+     -0.592,
+     -2.9837
+    ],
+    "method": "flat_plus_continued_low, low-obstacle branch, low points",
+    "frames": [
+     273,
+     454
+    ],
+    "points": 181,
+    "spread_m": 0.005,
+    "range_check_m": 0.091,
+    "start_distance_m": 3.09,
+    "end_distance_m": 1.03,
+    "min_distance_m": 1.03,
+    "lidar_rows_sha256": "aebb7257fa79689394aabda1cff94afa21199b10195ef6321c9dd0c7da037d17"
+   }
+  },
+  {
+   "id": "corridor_07/empty_1.zip",
+   "archive": "obstacle-warning-pilot/corridor_07/empty_1.zip",
+   "sha256": "9e1a53eb4d1a2a4e3ed1145174665f37b984f36b320af96c71bb8232cfc33c00",
+   "frames": 458,
+   "split": "dev",
+   "kind": "empty",
+   "object": null
+  },
+  {
+   "id": "corridor_07/empty_2.zip",
+   "archive": "obstacle-warning-pilot/corridor_07/empty_2.zip",
+   "sha256": "547e8328bc25937cd790012fc67f508b6b5320e72832a22e1a406b9fd98f303d",
+   "frames": 404,
+   "split": "dev",
+   "kind": "empty",
+   "object": null
+  },
+  {
+   "id": "corridor_07/right_1_12cm.zip",
+   "archive": "obstacle-warning-pilot/corridor_07/right_1_12cm.zip",
+   "sha256": "a8d13ca509da721e811ff34487120682a6c61f6295a95ba54ddabaae54baa55f",
+   "frames": 454,
+   "split": "dev",
+   "kind": "beside",
+   "object": "backpack, 12 cm"
+  },
+  {
+   "id": "corridor_07/right_2_12cm.zip",
+   "archive": "obstacle-warning-pilot/corridor_07/right_2_12cm.zip",
+   "sha256": "8b94ab397e43d0823576c093318d61ba21401ac4fb084b890c0ea72cd508f178",
+   "frames": 419,
+   "split": "dev",
+   "kind": "beside",
+   "object": "backpack, 12 cm"
+  },
+  {
+   "id": "first-test/empty_scene.zip",
+   "archive": "first-test/empty_scene.zip",
+   "sha256": "02aaac433a488e7a552f0bae8ea894a9eac86eeddc0d426c4d476d7266283790",
+   "frames": 351,
+   "split": "dev",
+   "kind": "empty",
+   "object": null
+  },
+  {
+   "id": "first-test/scene_with_chair.zip",
+   "archive": "first-test/scene_with_chair.zip",
+   "sha256": "cd1b37404e1435711470f71cfbb8810a680d87bb3f97f2684e581b409dea4c2f",
+   "frames": 169,
+   "split": "dev",
+   "kind": "ahead",
+   "object": "chair",
+   "note": "Phone held almost upright (pitch about 89 degrees); the walk starts about 0.9 m from the chair.",
+   "target": {
+    "xz": [
+     0.0356,
+     -0.9221
+    ],
+    "method": "flat_plus_continued_low, LiDAR returns on a YOLO chair box, heading points",
+    "frames": [
+     0,
+     168
+    ],
+    "points": 169,
+    "spread_m": 0.002,
+    "range_check_m": 0.001,
+    "start_distance_m": 0.92,
+    "end_distance_m": 0.92,
+    "min_distance_m": 0.92,
+    "lidar_rows_sha256": "bca6e1b7132fe10d150631d85e6624429c59384023bd113792a1658290a98eb4"
+   }
+  },
+  {
+   "id": "second-test/chair_ahead.zip",
+   "archive": "second-test/chair_ahead.zip",
+   "sha256": "b4afb3ac0138629bfc326189abf08cadd1b10cd8e2f81f90b4f30b27105df793",
+   "frames": 364,
+   "split": "dev",
+   "kind": "ahead",
+   "object": "chair",
+   "target": {
+    "xz": [
+     0.072,
+     -2.9664
+    ],
+    "method": "flat_plus_continued_low, LiDAR returns on a YOLO chair box, heading points",
+    "frames": [
+     152,
+     190
+    ],
+    "points": 39,
+    "spread_m": 0.023,
+    "range_check_m": 0.005,
+    "start_distance_m": 3.04,
+    "end_distance_m": 0.34,
+    "min_distance_m": 0.34,
+    "lidar_rows_sha256": "3cc0863f0824d4ebcd5cbce4b4b01241800a35ade09a2997d9e90ba826d379f4"
+   }
+  },
+  {
+   "id": "second-test/chair_on_right.zip",
+   "archive": "second-test/chair_on_right.zip",
+   "sha256": "7890e0799a986d922ea1683327d0d6953398517a9da4b1a3c5194dc1c10792ac",
+   "frames": 377,
+   "split": "dev",
+   "kind": "beside",
+   "object": "chair"
+  },
+  {
+   "id": "second-test/empty_corridor_01.zip",
+   "archive": "second-test/empty_corridor_01.zip",
+   "sha256": "33092baf86a83280beec1e49d513de19c2eacf030b917510c7ac3c3eb926ffcd",
+   "frames": 339,
+   "split": "dev",
+   "kind": "empty",
+   "object": null
+  },
+  {
+   "id": "second-test/no_chair.zip",
+   "archive": "second-test/no_chair.zip",
+   "sha256": "2af75f91b2d00e68c4390a1987393a6b4268a7cced2c4df699fba3b50dbddb6f",
+   "frames": 352,
+   "split": "dev",
+   "kind": "empty",
+   "object": null,
+   "note": "Dorm room with a rug that YOLO labels \"bed\"; LiDAR sees furniture at the end of the room."
+  },
+  {
+   "id": "third-test/12_cm_box_ahead.zip",
+   "archive": "third-test/12_cm_box_ahead.zip",
+   "sha256": "b3370cb04bd9c18af78d4f1879589eaa6aa9f7748274c7062fd976ca36bb0493",
+   "frames": 698,
+   "split": "dev",
+   "kind": "ahead",
+   "object": "box, 12 cm",
+   "target": {
+    "xz": [
+     -1.8972,
+     1.385
+    ],
+    "method": "flat_plus_continued_low, low-obstacle branch, low points",
+    "frames": [
+     343,
+     604
+    ],
+    "points": 153,
+    "spread_m": 0.028,
+    "range_check_m": 0.094,
+    "start_distance_m": 3.43,
+    "end_distance_m": 0.23,
+    "min_distance_m": 0.23,
+    "lidar_rows_sha256": "cf0d5ffa591503c81db58b0dc84427fe0962a6e28cd15678f7abe19004350b41"
+   }
+  },
+  {
+   "id": "third-test/20_cm_box.zip",
+   "archive": "third-test/20_cm_box.zip",
+   "sha256": "f0571f315c40468f341e5d90a4f45b5d92535cd2cab66895fa26b06aa9bd58ff",
+   "frames": 671,
+   "split": "dev",
+   "kind": "ahead",
+   "object": "box, 20 cm",
+   "target": {
+    "xz": [
+     0.0181,
+     -3.7808
+    ],
+    "method": "flat_plus_continued_low, longest LiDAR warning episode, heading+low points",
+    "frames": [
+     215,
+     670
+    ],
+    "points": 418,
+    "spread_m": 0.11,
+    "range_check_m": 0.107,
+    "start_distance_m": 3.77,
+    "end_distance_m": 0.72,
+    "min_distance_m": 0.72,
+    "lidar_rows_sha256": "86be1b0a1eac8a541236c1cac5cf456ef0e16161b2f0bf4ab990f19ecf1e629e"
+   }
+  },
+  {
+   "id": "third-test/30_cm_box.zip",
+   "archive": "third-test/30_cm_box.zip",
+   "sha256": "fed5910c91ceb8c3ae2f43fbae9a66a315e3332b9c4a17e85f55cb301ec65821",
+   "frames": 575,
+   "split": "dev",
+   "kind": "ahead",
+   "object": "box, 30 cm",
+   "target": {
+    "xz": [
+     0.0661,
+     -3.7153
+    ],
+    "method": "flat_plus_continued_low, longest LiDAR warning episode, heading points",
+    "frames": [
+     275,
+     574
+    ],
+    "points": 300,
+    "spread_m": 0.054,
+    "range_check_m": 0.034,
+    "start_distance_m": 3.72,
+    "end_distance_m": 0.77,
+    "min_distance_m": 0.77,
+    "lidar_rows_sha256": "e7f124da49e85d7b9d857450d3ff7f4db9a289a4038cb09f36c8726f1b9c62f1"
+   }
+  },
+  {
+   "id": "third-test/chair_ahead.zip",
+   "archive": "third-test/chair_ahead.zip",
+   "sha256": "24bf3ccf807d28fa5f00a9a5202f08d53f2fd748e614f9414b8096b51eef4ea2",
+   "frames": 765,
+   "split": "dev",
+   "kind": "ahead",
+   "object": "chair",
+   "target": {
+    "xz": [
+     1.3153,
+     -0.6696
+    ],
+    "method": "flat_plus_continued_low, LiDAR returns on a YOLO chair box, heading points",
+    "frames": [
+     249,
+     690
+    ],
+    "points": 397,
+    "spread_m": 0.038,
+    "range_check_m": 0.009,
+    "start_distance_m": 2.98,
+    "end_distance_m": 0.18,
+    "min_distance_m": 0.18,
+    "lidar_rows_sha256": "b34bf36cb696b639d629ec4a6188e49c0ae15020304049972130eba31f4cc92e"
+   }
+  },
+  {
+   "id": "third-test/chair_on_right_60_cm.zip",
+   "archive": "third-test/chair_on_right_60_cm.zip",
+   "sha256": "0a037bb4eb6d37790536dfad3cd24a5cccdd89289a3d562efdfe810ebe66b236",
+   "frames": 361,
+   "split": "dev",
+   "kind": "beside",
+   "object": "chair, 60 cm right of the lane axis"
+  }
+ ]
+}

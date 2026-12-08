@@ -1,0 +1,1150 @@
+{
+ "format": "bagdar-app-replay-baseline-v1",
+ "about": "App replay of the dev walks; see tool/app_replay/README.md. Software replay, not a phone result.",
+ "measured": {
+  "commit": "1b00c5719b30a67eacb1c7376735d83d28b085fe",
+  "lib_changes": ""
+ },
+ "settings": {
+  "caught_within_m": 2.5,
+  "episode_gap_us": 500000
+ },
+ "models": {
+  "yolo": "3f5c681641e439321ec529c26995de18a910d62a25a49ccb02da2a0a771cae02",
+  "midas_param": "d618bb98777ff7e7adeeef1c8cf50ede79c97c754876681d6a0b26330708e8d3",
+  "midas_bin": "324412b094f3309c0c7acd506a06ccdc60296749ac382dc58431efdde0f13242",
+  "labels": "d6050cc05bec0eba0ec1a1555d2a69708ae8cf6a35e71a76734f505cea1ae047"
+ },
+ "inputs": {
+  "corridor_01/dev01_empty_01.zip": {
+   "json": "2ac4a812446450e8d90b0cd0e1007b967d38a853a24579518ac23bc6028863bd",
+   "y8": "13f6a1e427390a7318c1455debe48e39cb3501e4752379bd02a0c6a3f280628d",
+   "f32": "10054fb74022a2207d1eb928fdd4d62b30e19dceca92be91b5a1bc888461cc01"
+  },
+  "corridor_01/dev01_laptop25_center_01.zip": {
+   "json": "b3102a27190d04d8fc532e292d83741b5910598562b624e177c1d1ca2b17441a",
+   "y8": "799c78a3e1307a4f18cff9d14281dbeab16dca6ad7a4d1ea71d83e194d183a35",
+   "f32": "9308983d3fb68a1322604cb238583f60cff377601cf5ebb457948e81a20a03ac"
+  },
+  "corridor_01/dev01_laptop25_right_01.zip": {
+   "json": "27326b40b72a47ba857412119ab412d64776098ec7554105ca5f2159128ae4af",
+   "y8": "86dd7a8ef3c93ea4220682a15bc6495846f560fee50056354f66764aeac1d79a",
+   "f32": "c627c373f8fc4c6bb258cdb3530a06de09830472e58371d86803133cc91799a9"
+  },
+  "corridor_02/11cm_box_ahead.zip": {
+   "json": "d6c776bf1bdca08f2ad9b59f5723f1bf6d7e2f475e2847c96660838d53c27c12",
+   "y8": "827ac294166272fc510b702a3b72bd844b2f40812de057d3239197d260d2614b",
+   "f32": "07c709d870c5b044ba5b308023dc414bee41eed9ba12a124da6db7980513d87b"
+  },
+  "corridor_02/11cm_box_ahead_camera_to_right.zip": {
+   "json": "bcc07908716cc0a715f8b36ebe7334879b924966fd948e575fada0b45b0781c4",
+   "y8": "47951c5fc2fefb3e8d698987c82281e8f59838919c4d0387a61e8a88b7f589f2",
+   "f32": "917c6aba12270615bac8d5a1f50561428ae1e91d7e9a5d69ac296799af669ac6"
+  },
+  "corridor_02/11cm_box_ahead_slow_walk.zip": {
+   "json": "cecd5767101ba962a5572cce86dc8ec9e6ba061becff58ac1a8c51aed799abbf",
+   "y8": "546d8cc6c0a6c5f1331b5219b9bf2c4e3f13d6c54d5c6f99651ffa850021995d",
+   "f32": "bae455e09f7c6f69a5ceed8563d9a93e76c785791235edb6c88bae192c68f246"
+  },
+  "corridor_02/11cm_box_ahead_stop_2m_before.zip": {
+   "json": "4f64a4b059e78b17e43650af7ef14a6bd0a3db79e6ccd01c3f9d38342f958dc8",
+   "y8": "5e7f246a2dbbca72f3b2be6b28a09d842fc27595656ca342b578b0f3b6ed49ad",
+   "f32": "326d58a387325b6195ac1aaae2ab466a448465fe091974e983b8253faa4c589e"
+  },
+  "corridor_02/11cm_box_on_right.zip": {
+   "json": "ca295b281c88903c1d727c9521277f449e58065a8a78dd32a2baf047d2c586ec",
+   "y8": "dc72d4eb032d05fd3fdd79caa0205ec711f06156a610e2335dbd18d14bad1331",
+   "f32": "5efe12a8a786d315489278ba0378318ce32b72b186f5a1b6f7785d52e0dc208e"
+  },
+  "corridor_02/11cm_box_on_right_camera_to_right.zip": {
+   "json": "7bf408d2036bf0e33a45ca619ae4cad0744ee2e798f12a668f2c1f02ae52adca",
+   "y8": "7915f4e53e01409e6c371f6b953592f272d3f5b94846eb3063760e95320bd426",
+   "f32": "bccb4d10acc5ed5d003cc61f5402db636e750f323c9f17c461b8ea234ec4ae04"
+  },
+  "corridor_02/empty_corridor.zip": {
+   "json": "3ef6aabad2d8a5c714ea988b2f7affd28bb0d53d289aff43349e7f67b6e89060",
+   "y8": "f0ca6a65c30a5b7cda29e9ed460f60adc8ac1421d37a1d3db2fce54541b96224",
+   "f32": "30908910f4e278a399364e4ba93e423a2a70d1241d5fae9bd365ddf732e261c6"
+  },
+  "corridor_02/empty_corridor_camera_to_right.zip": {
+   "json": "7cccaeb942a3fa9a0869036e95339124a0b62bd6cb58bbed31f665a2512c2603",
+   "y8": "cd3efb542ba4aa998360cb092fd1474751bd09552c9f3c975cd78256a2517643",
+   "f32": "d18798710752a735f849b6edbf8032e5346628e60789ed250999c08a493f7949"
+  },
+  "corridor_03/90_turn_no_box_ahead.zip": {
+   "json": "6d723d6db0c58c75c289857ccd547b08fe89203e0238d46f31305097b8b5698c",
+   "y8": "aaae0d7d8d525aad1fa17bf692aca78b64fd1d97dfeb74da2cfb93eee35bb74e",
+   "f32": "a0b5276b3962f7cfd3c54e37207aeb62dcbd38aa00dde9feb69d85c12ddabfbe"
+  },
+  "corridor_03/90turn_box_ahead_in_2m.zip": {
+   "json": "97bb9f23d01d056cd3e9db5d340ed78b6a1f61d22e15f704dc828b8d947d3da8",
+   "y8": "6b561e47db8838db0fbbcd3d24cc1f1bde97c20a921c79e6418828c6d8e490e5",
+   "f32": "65ec4a40e3e13aca6558cdb72f4df68e0c417a0691306d38e676184e36128de9"
+  },
+  "corridor_03/90turn_box_ahead_in_3m.zip": {
+   "json": "6dc24852740a816085e55aab527b3422c31713110fe041d8a5b57d306fc176d8",
+   "y8": "f7106c95f5428f92d2c3dcd061e233f6c69e99c19e1b261adb57b1df3a62b8dc",
+   "f32": "d719241b50a7b74e8572614aa4104327a52e2307c284c6301d89a58fa42f14fe"
+  },
+  "corridor_03/90turn_no_box_but_railing.zip": {
+   "json": "98fa6007c2647b6ba5db9b20d2d86f2914a19bd2a35cf30672ba427927671dcb",
+   "y8": "f499bd059bed3f2a68c82e49c707fb1364be0e6c6b22f942a751c35de771dbbe",
+   "f32": "86a7e5869c968820c5214800f743aff9ef1c2191246c08b5791a3e2434e10e15"
+  },
+  "corridor_03/box_ahead_slow_walk.zip": {
+   "json": "614ce1024a2269d5d2a772a29ef199bf1ecde8713b6ccdffe0dd00c4fb1d40fe",
+   "y8": "9aab80007721100fe27171bcb857e9f374fe54906dac47abcb57b1a60f8cd7fe",
+   "f32": "bdf5894a681f6ec2c000b46465e5af5ad07f55f2233194682e9e6be49366cf9b"
+  },
+  "corridor_03/box_on_right_slow_walk.zip": {
+   "json": "a18a14dd5cbb002da6f46ef17c0709a40cf0a6e80ba1f5bbc79e57fe523a9175",
+   "y8": "f71fff921d92141efb7fa7bb439b4edcb2538b7741b47da55d3eea9eee5e8a6b",
+   "f32": "a939e9530f9eac77788f10f8fc5bb199d31e101f6955bf92aa65f3b7489b6988"
+  },
+  "corridor_04/90turn_box_ahead_in_2m.zip": {
+   "json": "771d92a0e147d087651d5740809ec5b338fbf0a712c0ed844e76c6127535b32f",
+   "y8": "06f4ae53964f2cecdea763f3682c1c538f3343b6e8c35acf0238ae4bbe31eedb",
+   "f32": "909faa46837e73ab70f3818db13cb03870d1024fe4198ff328ee28358f9ae0e1"
+  },
+  "corridor_04/90turn_no_box_ahead.zip": {
+   "json": "a35b2ffc5c93d66fe11406dff0a640ec32179903d6881bc746e0fc41323ea1e5",
+   "y8": "bf02379e16c46056017e3e813b1cfa17f882d3f920dfc9e0845dd3897a6c93de",
+   "f32": "943fc73f765b6b09db0b879155ab99eef88ff4140adc00d01bfa094e1a6135c1"
+  },
+  "corridor_05/90turn_chair_ahead(2).zip": {
+   "json": "3e45817b7a0e99302d5e0a9f9651aac76045ff794a14b64c1d6c7f0e2bf71a70",
+   "y8": "6b47c576410d3860827673c816e4acec9c0ce0a3b2a373b55a125dc25f506293",
+   "f32": "3bf11c6e2a3cc336f1a6ff413cab77e70748e0d6e5a036fb235b3ac959a64f7c"
+  },
+  "corridor_05/90turn_chair_ahead.zip": {
+   "json": "74637071dcee35e4ba02846cc1e3dae157edb9a3f2a5821e04800b090bd405f1",
+   "y8": "e018beba24396543c0b049050fd8552c80ea501279c3e6e7508da25680c2b796",
+   "f32": "e403c2fb5c9c86fdafa7a8b5b25757c0102de76e2b0a283da6be1e3101c0e43e"
+  },
+  "corridor_05/90turn_empty_corridor.zip": {
+   "json": "7a64604963653832fc864adbb1139af847a2465ded9bb47fd2aa80ec2a6a819d",
+   "y8": "235a9c5fd25402a81209c951a058e136f5c5d591f2194050783042d6c880b2fa",
+   "f32": "9e4f2a1b78205ef4e937273e8f1b029f61225f2d96bc2b7632c07124fd4bbfb7"
+  },
+  "corridor_06/turn_chair.zip": {
+   "json": "4aea7ec729a20f5cc54644ea581e355ce5f478f9954654ff59fccb160486abec",
+   "y8": "4ddd683d2e10187b8ef9034524e31f9564606b8987561c8c8f6bdba3f172b86b",
+   "f32": "7a900373a424d5f84fb6aa17bdf37f8d18d3b9637252e45ee90fdfbad748b661"
+  },
+  "corridor_06/turn_empty.zip": {
+   "json": "b2d17f1c02283593a3cdcc7d1b41407ab937c7dee0f9189c8bf297dde5580a61",
+   "y8": "2326670e765cdfd1c335ea0c9518d183b0ba2704e13187832da7bbb2d1c34e3d",
+   "f32": "89343bdbfe8fdc0ee6ffdb7f5eef27d305fd551bf3900a5f395da4b60ecf549b"
+  },
+  "corridor_07/ahead_1_12cm.zip": {
+   "json": "4a7e75c19df3cd3eab643f25b99190037bd5ef6659048825b8bca232b42e1a93",
+   "y8": "19c1d756cdd3228c1c2a5698e13d95d6b30b960a0cf0628cf119a11d49934630",
+   "f32": "38ae826d4386e1af6fbfd319e1dc47d2995d90b52a863f7000db3d9eef7ebe31"
+  },
+  "corridor_07/ahead_2_12cm.zip": {
+   "json": "c0a0c50331b45b473f1c33b17dbfe6495f54fbfd0598af0bbeb07175d7a70898",
+   "y8": "bd5ec17984bdeefa15007a5d090315d383ad7311f66409c4fd3924829b4cd522",
+   "f32": "70ce57c5dcee4215aecef2e806b6ae1ae3fde1f07a796f72df8893a7a29cd805"
+  },
+  "corridor_07/empty_1.zip": {
+   "json": "f55ba5f776e3698f43e93c710602346c95b1b2763b7436fcbf30355436e91c48",
+   "y8": "41bd62194f1b6171a2917a3ab10391f7ed1323a5f6b39f804854cf5ebc93bc4c",
+   "f32": "494b2bc46ee48be8a281da80ec77d3168fcfb20232631631d9ff2d14d12f23c3"
+  },
+  "corridor_07/empty_2.zip": {
+   "json": "b88a03b87277434f079f1ac1b8a8c7bae706bc38826b6eda3a5f399e9ea297bb",
+   "y8": "33869eb7a6474038b4d90c125c6adb5cd062eb07ae1e2559631b8176a086e74c",
+   "f32": "5f4e058643dff807290fdfe4b13c18a4b9fed3ca53789e2008ffdff5cb8266de"
+  },
+  "corridor_07/right_1_12cm.zip": {
+   "json": "2ffa8d97489cbc024d93bda76c27e978d08bce2fa151af455e0204832f2525e2",
+   "y8": "374333eac8c50faa401d7c18360019c6a1fd217eba95a35930753f4b6506e34a",
+   "f32": "88573bfc25f18aa6bbdfdefdeb558beb4cc2555ac273a1a69f6cb3258841740d"
+  },
+  "corridor_07/right_2_12cm.zip": {
+   "json": "183d1aa823eaedaaa4479a32cc47f084224e9cb3d2f0581b13902792286ca770",
+   "y8": "90fb1e4631df952a2948c72f0b7c38e6121b12eec5bb073387535b8dc6ae0e97",
+   "f32": "e850196222f1930ed7a09791310d0eb4e78053266da31a7e84780f5215ad8967"
+  },
+  "first-test/empty_scene.zip": {
+   "json": "c1971e11b46cefdc85f8e6bbb49118c916299f08bae39e28c777913737bcf571",
+   "y8": "221484c4aea90586aefc1c2c8181bbdd4958d9ec813c3dd39c06d58dc9938195",
+   "f32": "e2bc572e374567ea9b65866168311e92da759d3a09cc9ece6a5c8355dadf097f"
+  },
+  "first-test/scene_with_chair.zip": {
+   "json": "93c47a85eede20bab3f0ee274c7090b1ba025560dc63acef8686dc91561e0b83",
+   "y8": "a92923e48c8d14d61e0d619f290533f52e098dab15fe9f07a6f7d2e80cb1fdb0",
+   "f32": "c3620ff289c4f0f4793b89ef2a36739d23007e362872145128df63c66ad2f06f"
+  },
+  "second-test/chair_ahead.zip": {
+   "json": "cf79c5e796aeea209365ae540feb89bc3bef8f59535d4ac209e83b02adf958c0",
+   "y8": "3aa1341f0e3448957f13c41d9f5b059b526189fb0b8d9700ca4612a79204da98",
+   "f32": "f35f3e9412627176141223579ac9904fba8967d730dab79a87dac63a9e5952fe"
+  },
+  "second-test/chair_on_right.zip": {
+   "json": "fb0281188957a44f949cf65f61691dbcb907d553159165e8ef559acd86e7cde0",
+   "y8": "496063bf0d59fa613452b4734d3cc183c6297cb1aa60d9c808b3becf66eda163",
+   "f32": "7872679f3034ac83b932fa4aa086509a3d5f6f310bca86715b2252d11b9c45af"
+  },
+  "second-test/empty_corridor_01.zip": {
+   "json": "a6004a40503058fef2ab704b60c58a85a79f20b548bdbe79aee9aa67212dffbf",
+   "y8": "5a8b5d45329cea827577d28bc574890d85d752edae7fb30184d7ac9bf96488d6",
+   "f32": "22dffc1227a686fd5b0782074849636058e62fe8d81d70224a75a723409d73a3"
+  },
+  "second-test/no_chair.zip": {
+   "json": "95eacd32fe464a941d62ac3ac647cdd4ae54f097e1a21da8307767335cf75c86",
+   "y8": "36f5fa6f2e5b4f68e47057d792386fc127075a0ab10d8f17877679b68e73ab38",
+   "f32": "56834740c8ec0e5591080e837c17643e37b4f09e87cfdabef0012c774a604703"
+  },
+  "third-test/12_cm_box_ahead.zip": {
+   "json": "da34d0238d22ca9ed80535cfded2078a565e4ae931f20fe9ed401314deabc7ab",
+   "y8": "abe232828ea404dda1f8a3200aeac63445c3b26331c69ded78ab80d26ed10196",
+   "f32": "c846dc4f9f1cfc6aafbaea1ddcacf29d21881afbc50089875ba58cbffae53010"
+  },
+  "third-test/20_cm_box.zip": {
+   "json": "a01bb79a250131a54e639f02272c1549fa52c4090c6067f790aa0b53c5c05f2d",
+   "y8": "2136fa5f1c9636a6c5c7d6e137125e4c63f9feb4948a32e1502fcbfc0a4ef483",
+   "f32": "5c425a3fd1b0abc4728a58f5052fdaed0cc02fe8e1b3ee452d5879b342d8eac1"
+  },
+  "third-test/30_cm_box.zip": {
+   "json": "0ec4c105e81e0bd997dcd4aa597ee515d089d2c81ab1e5a518d6ac7a665ab9f3",
+   "y8": "9611448780450ef477b215033b2f6eb820c32185e1fe135b0d969ac4a1a19f63",
+   "f32": "2a841d305343678d177dd6df40b520bfe72a4cda6fe01003344bd69b06954c48"
+  },
+  "third-test/chair_ahead.zip": {
+   "json": "6fdbdc45c143c82ccbdce7c3d599deebc77955976297907f600328e3b5bfb74a",
+   "y8": "e4c61bbd659e58539ac02dc8db098eb7687b46624b07fabefa1fa910f07c15cc",
+   "f32": "4be11e179b3d16d82f76fd6553f7c78d85c9bfcf044b32ea7f8556aaca16b6c7"
+  },
+  "third-test/chair_on_right_60_cm.zip": {
+   "json": "216ba1b7b7e66dbe2b4bf80e6af669ae5debfb21fab6c3c9aec9aaa397ff5b8f",
+   "y8": "0a8488781e5bbe1bdb0db5f15f366460adfcdaa0e102eb82c95ad3db572fcc0f",
+   "f32": "a5bb305175458c8f12e7b394a3a2cd4de3f9ab47024624985593324a97b71b58"
+  }
+ },
+ "streams": {
+  "live": {
+   "metrics": {
+    "empty_warnings": 1,
+    "empty_minutes": 1.69,
+    "beside_warned": 0,
+    "real_hazard_warned": 1,
+    "ahead_caught": 16,
+    "ahead_median_distance_m": 1.03,
+    "warned_at_1m_or_more": 9,
+    "warned_at_1.5m_or_more": 2,
+    "early_warnings": 1
+   },
+   "walks": {
+    "corridor_01/dev01_empty_01.zip": {
+     "role": "empty",
+     "warnings": []
+    },
+    "corridor_01/dev01_laptop25_center_01.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       7002276,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 0.93,
+     "early": 0
+    },
+    "corridor_01/dev01_laptop25_right_01.zip": {
+     "role": "beside",
+     "warnings": []
+    },
+    "corridor_02/11cm_box_ahead.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       5201670,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 1.04,
+     "early": 0
+    },
+    "corridor_02/11cm_box_ahead_camera_to_right.zip": {
+     "role": "ahead",
+     "warnings": [],
+     "first_warning_m": null,
+     "early": 0
+    },
+    "corridor_02/11cm_box_ahead_slow_walk.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       10803422,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 0.93,
+     "early": 0
+    },
+    "corridor_02/11cm_box_ahead_stop_2m_before.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       7602425,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 0.93,
+     "early": 0
+    },
+    "corridor_02/11cm_box_on_right.zip": {
+     "role": "beside",
+     "warnings": []
+    },
+    "corridor_02/11cm_box_on_right_camera_to_right.zip": {
+     "role": "beside",
+     "warnings": []
+    },
+    "corridor_02/empty_corridor.zip": {
+     "role": "empty",
+     "warnings": []
+    },
+    "corridor_02/empty_corridor_camera_to_right.zip": {
+     "role": "empty",
+     "warnings": []
+    },
+    "corridor_03/90_turn_no_box_ahead.zip": {
+     "role": "empty",
+     "warnings": []
+    },
+    "corridor_03/90turn_box_ahead_in_2m.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       7402431,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 0.96,
+     "early": 0
+    },
+    "corridor_03/90turn_box_ahead_in_3m.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       8402645,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 0.87,
+     "early": 0
+    },
+    "corridor_03/90turn_no_box_but_railing.zip": {
+     "role": "real_hazard",
+     "warnings": [
+      [
+       7802550,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ]
+     ]
+    },
+    "corridor_03/box_ahead_slow_walk.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       10003248,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 1.05,
+     "early": 0
+    },
+    "corridor_03/box_on_right_slow_walk.zip": {
+     "role": "beside",
+     "warnings": []
+    },
+    "corridor_04/90turn_box_ahead_in_2m.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       7485734,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 0.93,
+     "early": 0
+    },
+    "corridor_04/90turn_no_box_ahead.zip": {
+     "role": "empty",
+     "warnings": []
+    },
+    "corridor_05/90turn_chair_ahead(2).zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       8219294,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 1.01,
+     "early": 0
+    },
+    "corridor_05/90turn_chair_ahead.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       8469440,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 0.9,
+     "early": 0
+    },
+    "corridor_05/90turn_empty_corridor.zip": {
+     "role": "empty",
+     "warnings": []
+    },
+    "corridor_06/turn_chair.zip": {
+     "role": "ahead",
+     "warnings": [],
+     "first_warning_m": null,
+     "early": 0
+    },
+    "corridor_06/turn_empty.zip": {
+     "role": "empty",
+     "warnings": []
+    },
+    "corridor_07/ahead_1_12cm.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       6602139,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ],
+      [
+       8602783,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 1.15,
+     "early": 0
+    },
+    "corridor_07/ahead_2_12cm.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       6602134,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 1.09,
+     "early": 0
+    },
+    "corridor_07/empty_1.zip": {
+     "role": "empty",
+     "warnings": []
+    },
+    "corridor_07/empty_2.zip": {
+     "role": "empty",
+     "warnings": []
+    },
+    "corridor_07/right_1_12cm.zip": {
+     "role": "beside",
+     "warnings": []
+    },
+    "corridor_07/right_2_12cm.zip": {
+     "role": "beside",
+     "warnings": []
+    },
+    "first-test/empty_scene.zip": {
+     "role": "empty",
+     "warnings": []
+    },
+    "first-test/scene_with_chair.zip": {
+     "role": "ahead",
+     "warnings": [],
+     "first_warning_m": null,
+     "early": 0
+    },
+    "second-test/chair_ahead.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       1200379,
+       "hazard_curb",
+       "p1Correction"
+      ],
+      [
+       7602399,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ],
+      [
+       9603028,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 1.1,
+     "early": 1
+    },
+    "second-test/chair_on_right.zip": {
+     "role": "beside",
+     "warnings": []
+    },
+    "second-test/empty_corridor_01.zip": {
+     "role": "empty",
+     "warnings": [
+      [
+       10003154,
+       "hazard_overhead",
+       "p0Emergency"
+      ]
+     ]
+    },
+    "second-test/no_chair.zip": {
+     "role": "empty",
+     "warnings": []
+    },
+    "third-test/12_cm_box_ahead.zip": {
+     "role": "ahead",
+     "warnings": [],
+     "first_warning_m": null,
+     "early": 0
+    },
+    "third-test/20_cm_box.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       7002279,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 1.79,
+     "early": 0
+    },
+    "third-test/30_cm_box.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       6001924,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ],
+      [
+       8002562,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 1.8,
+     "early": 0
+    },
+    "third-test/chair_ahead.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       8402648,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ],
+      [
+       10403271,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ],
+      [
+       12403891,
+       "hazard_low_obstacle",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 1.13,
+     "early": 0
+    },
+    "third-test/chair_on_right_60_cm.zip": {
+     "role": "beside",
+     "warnings": []
+    }
+   }
+  },
+  "object_sim": {
+   "metrics": {
+    "empty_warnings": 13,
+    "empty_minutes": 1.69,
+    "beside_warned": 5,
+    "real_hazard_warned": 0,
+    "ahead_caught": 11,
+    "ahead_median_distance_m": 1.94,
+    "warned_at_1m_or_more": 9,
+    "warned_at_1.5m_or_more": 8,
+    "early_warnings": 11
+   },
+   "walks": {
+    "corridor_01/dev01_empty_01.zip": {
+     "role": "empty",
+     "warnings": [
+      [
+       5901916,
+       "generic_obstacle_ahead",
+       "p3Information"
+      ]
+     ]
+    },
+    "corridor_01/dev01_laptop25_center_01.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       9803183,
+       "generic_obstacle_ahead",
+       "p3Information"
+      ]
+     ],
+     "first_warning_m": 0.16,
+     "early": 0
+    },
+    "corridor_01/dev01_laptop25_right_01.zip": {
+     "role": "beside",
+     "warnings": [
+      [
+       400129,
+       "generic_obstacle_left",
+       "p1Correction"
+      ],
+      [
+       5201677,
+       "generic_obstacle_ahead",
+       "p3Information"
+      ],
+      [
+       9302993,
+       "generic_obstacle_ahead",
+       "p3Information"
+      ]
+     ]
+    },
+    "corridor_02/11cm_box_ahead.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       300096,
+       "generic_obstacle_right",
+       "p3Information"
+      ]
+     ],
+     "first_warning_m": null,
+     "early": 1
+    },
+    "corridor_02/11cm_box_ahead_camera_to_right.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       300095,
+       "generic_obstacle_right",
+       "p3Information"
+      ],
+      [
+       4101308,
+       "generic_obstacle_right",
+       "p1Correction"
+      ]
+     ],
+     "first_warning_m": 2.12,
+     "early": 1
+    },
+    "corridor_02/11cm_box_ahead_slow_walk.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       300096,
+       "generic_obstacle_right",
+       "p3Information"
+      ]
+     ],
+     "first_warning_m": null,
+     "early": 1
+    },
+    "corridor_02/11cm_box_ahead_stop_2m_before.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       300095,
+       "generic_obstacle_right",
+       "p3Information"
+      ]
+     ],
+     "first_warning_m": null,
+     "early": 1
+    },
+    "corridor_02/11cm_box_on_right.zip": {
+     "role": "beside",
+     "warnings": [
+      [
+       200063,
+       "generic_obstacle_right",
+       "p1Correction"
+      ],
+      [
+       2400763,
+       "generic_obstacle_right",
+       "p3Information"
+      ]
+     ]
+    },
+    "corridor_02/11cm_box_on_right_camera_to_right.zip": {
+     "role": "beside",
+     "warnings": [
+      [
+       700224,
+       "generic_obstacle_right",
+       "p3Information"
+      ],
+      [
+       3901247,
+       "generic_obstacle_right",
+       "p1Correction"
+      ]
+     ]
+    },
+    "corridor_02/empty_corridor.zip": {
+     "role": "empty",
+     "warnings": [
+      [
+       300096,
+       "generic_obstacle_right",
+       "p3Information"
+      ]
+     ]
+    },
+    "corridor_02/empty_corridor_camera_to_right.zip": {
+     "role": "empty",
+     "warnings": [
+      [
+       400126,
+       "generic_obstacle_right",
+       "p3Information"
+      ],
+      [
+       3301043,
+       "generic_obstacle_right",
+       "p1Correction"
+      ]
+     ]
+    },
+    "corridor_03/90_turn_no_box_ahead.zip": {
+     "role": "empty",
+     "warnings": [
+      [
+       4818258,
+       "generic_obstacle_left",
+       "p3Information"
+      ]
+     ]
+    },
+    "corridor_03/90turn_box_ahead_in_2m.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       4801579,
+       "generic_obstacle_left",
+       "p1Correction"
+      ],
+      [
+       6302071,
+       "generic_obstacle_ahead",
+       "p3Information"
+      ],
+      [
+       7802562,
+       "generic_obstacle_left",
+       "p1Correction"
+      ]
+     ],
+     "first_warning_m": 1.93,
+     "early": 0
+    },
+    "corridor_03/90turn_box_ahead_in_3m.zip": {
+     "role": "ahead",
+     "warnings": [],
+     "first_warning_m": null,
+     "early": 0
+    },
+    "corridor_03/90turn_no_box_but_railing.zip": {
+     "role": "real_hazard",
+     "warnings": []
+    },
+    "corridor_03/box_ahead_slow_walk.zip": {
+     "role": "ahead",
+     "warnings": [],
+     "first_warning_m": null,
+     "early": 0
+    },
+    "corridor_03/box_on_right_slow_walk.zip": {
+     "role": "beside",
+     "warnings": []
+    },
+    "corridor_04/90turn_box_ahead_in_2m.zip": {
+     "role": "ahead",
+     "warnings": [],
+     "first_warning_m": null,
+     "early": 0
+    },
+    "corridor_04/90turn_no_box_ahead.zip": {
+     "role": "empty",
+     "warnings": []
+    },
+    "corridor_05/90turn_chair_ahead(2).zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       5218340,
+       "generic_obstacle_ahead",
+       "p1Correction"
+      ],
+      [
+       6718818,
+       "generic_obstacle_ahead",
+       "p3Information"
+      ],
+      [
+       8819484,
+       "generic_obstacle_ahead",
+       "p1Correction"
+      ],
+      [
+       9019547,
+       "generic_obstacle_stop",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 1.95,
+     "early": 0
+    },
+    "corridor_05/90turn_chair_ahead.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       5768559,
+       "generic_obstacle_left",
+       "p1Correction"
+      ],
+      [
+       7569147,
+       "generic_obstacle_left",
+       "p3Information"
+      ],
+      [
+       8269375,
+       "generic_obstacle_stop",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 1.94,
+     "early": 0
+    },
+    "corridor_05/90turn_empty_corridor.zip": {
+     "role": "empty",
+     "warnings": [
+      [
+       5235045,
+       "generic_obstacle_left",
+       "p1Correction"
+      ],
+      [
+       6735534,
+       "generic_obstacle_left",
+       "p3Information"
+      ]
+     ]
+    },
+    "corridor_06/turn_chair.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       4751563,
+       "generic_obstacle_ahead",
+       "p1Correction"
+      ],
+      [
+       6051990,
+       "object_stop_ahead:alert_what_person",
+       "p0Emergency"
+      ],
+      [
+       7552482,
+       "generic_obstacle_stop",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 1.95,
+     "early": 0
+    },
+    "corridor_06/turn_empty.zip": {
+     "role": "empty",
+     "warnings": [
+      [
+       4718206,
+       "generic_obstacle_ahead",
+       "p1Correction"
+      ],
+      [
+       6318727,
+       "generic_obstacle_ahead",
+       "p3Information"
+      ],
+      [
+       6518792,
+       "object_stop_ahead:alert_what_person",
+       "p0Emergency"
+      ],
+      [
+       8536112,
+       "object_stop_ahead:alert_what_person",
+       "p0Emergency"
+      ]
+     ]
+    },
+    "corridor_07/ahead_1_12cm.zip": {
+     "role": "ahead",
+     "warnings": [],
+     "first_warning_m": null,
+     "early": 0
+    },
+    "corridor_07/ahead_2_12cm.zip": {
+     "role": "ahead",
+     "warnings": [],
+     "first_warning_m": null,
+     "early": 0
+    },
+    "corridor_07/empty_1.zip": {
+     "role": "empty",
+     "warnings": []
+    },
+    "corridor_07/empty_2.zip": {
+     "role": "empty",
+     "warnings": []
+    },
+    "corridor_07/right_1_12cm.zip": {
+     "role": "beside",
+     "warnings": []
+    },
+    "corridor_07/right_2_12cm.zip": {
+     "role": "beside",
+     "warnings": []
+    },
+    "first-test/empty_scene.zip": {
+     "role": "empty",
+     "warnings": []
+    },
+    "first-test/scene_with_chair.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       400127,
+       "generic_obstacle_stop",
+       "p0Emergency"
+      ],
+      [
+       2400763,
+       "generic_obstacle_stop",
+       "p0Emergency"
+      ],
+      [
+       4401398,
+       "generic_obstacle_stop",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 0.92,
+     "early": 0
+    },
+    "second-test/chair_ahead.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       600189,
+       "generic_obstacle_ahead",
+       "p3Information"
+      ],
+      [
+       4201327,
+       "generic_obstacle_ahead",
+       "p1Correction"
+      ],
+      [
+       7202273,
+       "generic_obstacle_ahead",
+       "p1Correction"
+      ],
+      [
+       10203216,
+       "generic_obstacle_ahead",
+       "p1Correction"
+      ]
+     ],
+     "first_warning_m": 2.23,
+     "early": 1
+    },
+    "second-test/chair_on_right.zip": {
+     "role": "beside",
+     "warnings": [
+      [
+       600189,
+       "generic_obstacle_ahead",
+       "p3Information"
+      ],
+      [
+       4401385,
+       "generic_obstacle_ahead",
+       "p1Correction"
+      ],
+      [
+       7402328,
+       "generic_obstacle_right",
+       "p1Correction"
+      ]
+     ]
+    },
+    "second-test/empty_corridor_01.zip": {
+     "role": "empty",
+     "warnings": [
+      [
+       2000632,
+       "generic_obstacle_ahead",
+       "p3Information"
+      ],
+      [
+       6201958,
+       "generic_obstacle_ahead",
+       "p3Information"
+      ]
+     ]
+    },
+    "second-test/no_chair.zip": {
+     "role": "empty",
+     "warnings": []
+    },
+    "third-test/12_cm_box_ahead.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       3017604,
+       "generic_obstacle_ahead",
+       "p3Information"
+      ],
+      [
+       9319552,
+       "generic_obstacle_ahead",
+       "p3Information"
+      ]
+     ],
+     "first_warning_m": 1.01,
+     "early": 1
+    },
+    "third-test/20_cm_box.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       300098,
+       "generic_obstacle_ahead",
+       "p3Information"
+      ],
+      [
+       5101662,
+       "generic_obstacle_right",
+       "p3Information"
+      ]
+     ],
+     "first_warning_m": null,
+     "early": 2
+    },
+    "third-test/30_cm_box.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       300096,
+       "generic_obstacle_ahead",
+       "p3Information"
+      ],
+      [
+       4301380,
+       "generic_obstacle_right",
+       "p3Information"
+      ],
+      [
+       5801860,
+       "generic_obstacle_right",
+       "p1Correction"
+      ]
+     ],
+     "first_warning_m": 1.9,
+     "early": 2
+    },
+    "third-test/chair_ahead.zip": {
+     "role": "ahead",
+     "warnings": [
+      [
+       300095,
+       "generic_obstacle_ahead",
+       "p3Information"
+      ],
+      [
+       4001265,
+       "generic_obstacle_ahead",
+       "p1Correction"
+      ],
+      [
+       6602084,
+       "generic_obstacle_right",
+       "p3Information"
+      ],
+      [
+       8102554,
+       "generic_obstacle_ahead",
+       "p1Correction"
+      ],
+      [
+       11103488,
+       "generic_obstacle_stop",
+       "p0Emergency"
+      ]
+     ],
+     "first_warning_m": 2.19,
+     "early": 1
+    },
+    "third-test/chair_on_right_60_cm.zip": {
+     "role": "beside",
+     "warnings": [
+      [
+       600190,
+       "generic_obstacle_ahead",
+       "p3Information"
+      ],
+      [
+       3401078,
+       "generic_obstacle_ahead",
+       "p1Correction"
+      ],
+      [
+       6402027,
+       "generic_obstacle_right",
+       "p1Correction"
+      ]
+     ]
+    }
+   }
+  }
+ }
+}

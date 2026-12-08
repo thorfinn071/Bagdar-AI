@@ -174,6 +174,9 @@ void main() {
       );
 
       analyzer.resetTemporalFilter();
+      // A high-score hazard is confirmed on its third matching frame.
+      analyzer.analyze(map, weatherDegraded: true);
+      analyzer.analyze(map, weatherDegraded: true);
       final hazards = analyzer.analyze(map, weatherDegraded: true);
       final stairsHit = hazards.any(
         (h) => h.type == DepthHazardType.stairsDown,

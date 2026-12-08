@@ -153,6 +153,7 @@ class SceneNarrator {
     DepthHazardType.lowCurb => 'scene_hazard_low_curb',
     DepthHazardType.stairsDown => 'scene_hazard_stairs_down',
     DepthHazardType.overhead => 'scene_hazard_overhead',
+    DepthHazardType.lowObstacle => 'scene_hazard_low_obstacle',
     DepthHazardType.glassDoor => 'scene_hazard_glass_door',
     DepthHazardType.slippery => 'scene_hazard_slippery',
     DepthHazardType.unknown ||

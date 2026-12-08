@@ -145,7 +145,7 @@ That is 32 walks, about 3–4 sessions. Record at Part A locations when they hav
 
 - **Who:** 5–8 blind or low-vision adults (18+) and 1–2 orientation and mobility instructors or teachers. Ask a local society of the blind or a school for visually impaired children, through your supervising teacher.
 - **Format:** 30–40 minutes, in person or by phone, in the participant's language. No walking tests and no app use.
-- **Ethics:** a supervising teacher signs off. Read the consent form aloud or send it as a screen-reader-friendly file. Participation is voluntary and can stop at any time. Notes use IDs (P1, P2…), not names. Audio is recorded only with permission and stored privately.
+- **Ethics:** a Scientific Review Committee (SRC) or IRB approves the interviews before any participant is contacted. JEI requires this, and the supervising teacher can't be on the committee. Consent is written. Read the consent form aloud or send it as a screen-reader-friendly file. The letter, consent form, questions and committee summary are in the [interview kit](interview-kit-2026-12-09.md). Participation is voluntary and can stop at any time. Notes use IDs (P1, P2…), not names. Audio is recorded only with permission and stored privately.
 
 **Questions**
 1. How do you get around indoors and outdoors: cane, guide dog, other?

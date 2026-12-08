@@ -96,6 +96,11 @@ Tests: `test/tts_speech_priority_test.dart`.
 - Lens and visibility messages keep their per-type cooldown.
 - Phone tilted: once per 20 s, only if the tilt lasts 3 s.
 - Camera blocked or failed: every 15 s until fixed.
+- While the camera image or relative depth is lost, the inspection says so every 15 s until it
+  comes back (`observation_camera_unavailable`, `observation_camera_image_unavailable`,
+  `observation_camera_dark`, `observation_depth_unavailable`). Live warnings need both, so
+  without them the app cannot warn about anything. Other observation messages are said once.
+  Tests: `test/observation_freshness_test.dart`.
 - Object finder: "I don't see the keys" once when a seen object is lost,
   then "Still searching" every 20 s. "Lost" is never said about an object
   that was not seen.
@@ -169,6 +174,7 @@ All Kazakh below is new or changed and needs a native speaker.
 | `camera_partial_blocked` | Линзаны тексеріңіз. Камера ішінара жабық. | Check the lens. The camera is partly blocked. |
 | `camera_smear` | Линзаны сүртіңіз. Ол ластанған. | Wipe the lens. It looks smeared. |
 | `camera_droplet` | Линзаны сүртіңіз. Онда тамшы болуы мүмкін. | Wipe the lens. There may be a drop of water on it. |
+| `observation_camera_dark` | Линзаны тексеріңіз. Камерадағы көрініс тым қараңғы. | Check the lens. The camera image is too dark. |
 | `thermal_warm_move_to_shade` | Мүмкін болса, көлеңкеге өтіңіз. Телефон қызып кетті, сондықтан Bagdar сирек сканерлейді. | Move to shade if you can. The phone is warm, so Bagdar scans less often. |
 | `phone_tilted_sideways` | Телефонды тіктеп ұстаңыз. Ол бүйірге еңкейген. | Hold the phone upright. It is tilted sideways. |
 | `init_failed` | Тоқтаңыз. Bagdar іске қосылмады. Қосымшаны қайта іске қосыңыз. | Stop where you are. Bagdar failed to start. Restart the app. |

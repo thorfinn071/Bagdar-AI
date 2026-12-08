@@ -64,6 +64,12 @@ class MisalignmentWatchdog {
   static const Duration kNoDetectionReannounce = Duration(seconds: 60);
   static const String kNoDetectionAnnounceKey = 'misalign_no_detections';
 
+  /// [kAnnounceKey] and [kNoDetectionAnnounceKey] both ask for a more upright
+  /// phone. When the phone is already more upright than advised
+  /// ([DevicePitch.tooHigh]), either prompt uses the scan's own downward-tilt
+  /// wording instead.
+  static const String kTooHighAnnounceKey = 'pitch_too_high';
+
   DevicePitch _pitch = DevicePitch.optimal;
   MotionState _motion = MotionState.stationary;
   DepthPipelineStatus _depthStatus = DepthPipelineStatus.ok;
@@ -154,20 +160,25 @@ class MisalignmentWatchdog {
 
     SpeechPriority? announcePriority;
     String? announceKey;
+    final tooHigh = _pitch == DevicePitch.tooHigh;
+    final blindKey = tooHigh ? kTooHighAnnounceKey : kAnnounceKey;
+    final noDetectionKey = tooHigh
+        ? kTooHighAnnounceKey
+        : kNoDetectionAnnounceKey;
 
     if (isDepthBlindAt(t)) {
       if (sustainedFor >= kCriticalThreshold) {
         if (_lastCriticalAt == null ||
             t.difference(_lastCriticalAt!) >= kCriticalReannounce) {
           announcePriority = SpeechPriority.critical;
-          announceKey = kAnnounceKey;
+          announceKey = blindKey;
           _lastCriticalAt = t;
           _warningAnnouncedThisEpisode = true;
         }
       } else if (sustainedFor >= kWarningThreshold &&
           !_warningAnnouncedThisEpisode) {
         announcePriority = SpeechPriority.warning;
-        announceKey = kAnnounceKey;
+        announceKey = blindKey;
         _warningAnnouncedThisEpisode = true;
       }
     }
@@ -185,7 +196,7 @@ class MisalignmentWatchdog {
             t.difference(_lastNoDetectionAnnounceAt!) >=
                 kNoDetectionReannounce)) {
       announcePriority = SpeechPriority.warning;
-      announceKey = kNoDetectionAnnounceKey;
+      announceKey = noDetectionKey;
       _lastNoDetectionAnnounceAt = t;
     }
 

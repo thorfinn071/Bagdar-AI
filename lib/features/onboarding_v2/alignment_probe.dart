@@ -31,9 +31,9 @@ class OnboardingAlignmentProbe {
     _last = at;
     _hint = roll.abs() >= OrientationService.kRollExitThreshold
         ? 'alignmentLevel'
-        : pitch <= 30
+        : pitch <= OrientationService.kAdvisedPitchMin
         ? 'alignmentMoreUpright'
-        : pitch >= 60
+        : pitch > OrientationService.kAdvisedPitchMax
         ? 'alignmentMoreFlat'
         : 'alignmentHoldStill';
     if (_hint != 'alignmentHoldStill') {

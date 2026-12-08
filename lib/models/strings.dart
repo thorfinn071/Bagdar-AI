@@ -96,6 +96,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'hazard_curb': 'Бордюр',
     'hazard_stairs_down': 'Лестница вниз. Остановитесь.',
     'hazard_overhead': 'Препятствие на уровне груди. Остановитесь.',
+    'hazard_low_obstacle': 'Низкое препятствие впереди. Остановитесь.',
     'hazard_unknown': 'Препятствие',
     'hazard_glass_door': 'Возможно стеклянная дверь впереди. Будьте осторожны.',
     'hazard_slippery': 'Осторожно, возможно скользко.',
@@ -157,6 +158,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Изображение с камеры не подходит для осмотра.',
     'observation_camera_limited':
         'По изображению с камеры трудно оценить обстановку.',
+    'observation_camera_dark':
+        'Проверьте объектив. Изображение с камеры слишком тёмное.',
     'observation_objects_unavailable': 'Сейчас не могу распознавать предметы.',
     'observation_objects_limited': 'Могу пропустить некоторые предметы.',
     'observation_depth_unavailable':
@@ -1074,6 +1077,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'scene_hazard_low_curb': 'низкая ступенька',
     'scene_hazard_stairs_down': 'лестница вниз',
     'scene_hazard_overhead': 'препятствие на уровне груди',
+    'scene_hazard_low_obstacle': 'низкое препятствие',
     'scene_hazard_glass_door': 'возможно, стеклянная дверь',
     'scene_hazard_slippery': 'возможно, скользкий участок',
     'scene_hazard_unknown': 'препятствие',
@@ -1106,6 +1110,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'hazard_curb': 'Бордюр',
     'hazard_stairs_down': 'Төмен баспалдақ. Тоқтаңыз.',
     'hazard_overhead': 'Кеуде деңгейінде кедергі бар. Тоқтаңыз.',
+    'hazard_low_obstacle': 'Алда аласа кедергі. Тоқтаңыз.',
     'hazard_unknown': 'Кедергі',
     'hazard_glass_door': 'Алда шыны есік болуы мүмкін. Сақ болыңыз.',
     'hazard_slippery': 'Абайлаңыз, тайғанақ болуы мүмкін.',
@@ -1167,6 +1172,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Камерадағы көрініс шолуға жарамай тұр.',
     'observation_camera_limited':
         'Камерадағы көрініс арқылы айналаны бағалау қиын.',
+    'observation_camera_dark':
+        'Линзаны тексеріңіз. Камерадағы көрініс тым қараңғы.',
     'observation_objects_unavailable': 'Қазір заттарды тани алмаймын.',
     'observation_objects_limited': 'Кей заттарды байқамай қалуым мүмкін.',
     'observation_depth_unavailable':
@@ -2090,6 +2097,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'scene_hazard_low_curb': 'төмен баспалдақ',
     'scene_hazard_stairs_down': 'төмен түсетін баспалдақтар',
     'scene_hazard_overhead': 'кеуде деңгейіндегі кедергі',
+    'scene_hazard_low_obstacle': 'аласа кедергі',
     'scene_hazard_glass_door': 'шыны есік болуы мүмкін',
     'scene_hazard_slippery': 'тайғанақ жер болуы мүмкін',
     'scene_hazard_unknown': 'кедергі',
@@ -2121,6 +2129,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'hazard_curb': 'Curb',
     'hazard_stairs_down': 'Stairs down. Stop.',
     'hazard_overhead': 'Obstacle at chest height. Stop.',
+    'hazard_low_obstacle': 'Low obstacle ahead. Stop.',
     'hazard_unknown': 'Obstacle',
     'hazard_glass_door': 'Possible glass door ahead. Be careful.',
     'hazard_slippery': 'Careful, might be slippery.',
@@ -2182,6 +2191,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'observation_camera_image_unavailable': 'I can’t use the camera image.',
     'observation_camera_limited':
         'It’s hard to assess your surroundings from the camera image.',
+    'observation_camera_dark': 'Check the lens. The camera image is too dark.',
     'observation_objects_unavailable': 'I can’t recognize objects right now.',
     'observation_objects_limited': 'I may miss some objects.',
     'observation_depth_unavailable':
@@ -3081,6 +3091,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'scene_hazard_low_curb': 'low curb',
     'scene_hazard_stairs_down': 'stairs down',
     'scene_hazard_overhead': 'obstacle at chest height',
+    'scene_hazard_low_obstacle': 'low obstacle',
     'scene_hazard_glass_door': 'possible glass door',
     'scene_hazard_slippery': 'possibly slippery ground',
     'scene_hazard_unknown': 'obstacle',
