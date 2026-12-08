@@ -199,8 +199,13 @@ class NcnnDepthProcessor {
       nativeOutH: frame.nativeOutputHeight,
       frameQuality: frame.frameQuality,
     );
+    // MiDaS outputs raw inverse depth (roughly 40-1000), but the analyser's
+    // thresholds assume values around 0-1. Scale by the frame's 95th
+    // percentile. Replaying the dev Stray Scanner walks (2026-12-08) showed
+    // this keeps relative shape without the false overhead edges that
+    // normalizeRelativeProximity's stretch produced.
     final hazards = _analyzer.analyze(
-      _frameValues,
+      DepthMapOps.scaleToPercentile(_frameValues),
       lumaMap: _lumaBuffer,
       userStationary: userStationary,
       weatherDegraded: weatherDegraded,

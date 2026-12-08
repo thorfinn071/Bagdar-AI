@@ -148,6 +148,21 @@ class DepthPipelineController {
   /// notice. Count consecutive analyze exceptions and degrade after this many.
   static const int _kAnalyzeFailuresToAnnounce = 3;
 
+  /// Floor-hazard types the camera depth analyser still computes but that are
+  /// not spoken, until a LiDAR-tuned low-obstacle detector replaces them.
+  ///
+  /// Replaying the app's code on the 41 dev Stray Scanner walks (2026-12-08):
+  /// these three made almost all live depth alerts on empty corridors (about
+  /// 21 episodes a minute) and fired about as often where LiDAR saw nothing
+  /// as where it saw an obstacle. With them muted and the analyser fed
+  /// 0-1 scaled depth, empty walks drop to about 0.5 episodes a minute.
+  /// Stairs, overhead, glass door, curb, step down and the rest still speak.
+  static const Set<DepthHazardType> mutedLiveHazardTypes = {
+    DepthHazardType.nearFieldIntrusion,
+    DepthHazardType.pothole,
+    DepthHazardType.stepUp,
+  };
+
   int _consecutiveLowConfidenceFrames = 0;
   int _consecutivePlaneFitFailures = 0;
   int _consecutiveAnalyzeFailures = 0;
@@ -602,6 +617,7 @@ class DepthPipelineController {
       if (hazards.isEmpty) return const <DepthHazardAlert>[];
       final rollExcessive = context.rollExcessive;
       final filteredHazards = hazards.where((h) {
+        if (mutedLiveHazardTypes.contains(h.type)) return false;
         if (h.type == DepthHazardType.deadZone && h.midasScore < 0.65) {
           return false;
         }
