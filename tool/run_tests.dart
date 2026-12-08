@@ -30,39 +30,12 @@ import 'dart:io';
 /// 6-core laptop). Quick mode leaves them out; full mode starts them before
 /// everything else. When a new replay or benchmark test is that slow, add it
 /// here. Widget and accessibility tests stay in quick mode even when slow,
-/// because they cover the screens people change most.
+/// because they cover the screens people change most. The camera-only
+/// research replays retired on 2026-12-08 are listed in tool/verify_core.md.
 const slowTests = <String>[
-  'test/camera_visible_passage_replay_test.dart', // 304
-  'test/camera_track_passage_replay_test.dart', // 94
-  'test/camera_track_passage_development_test.dart', // 93
-  'test/camera_processing_parity_test.dart', // 91
-  'test/camera_scale_motion_replay_test.dart', // 89
-  'test/camera_visible_passage_recovery_test.dart', // 86
-  'test/camera_metric_motion_replay_test.dart', // 80
-  'test/single_camera_minimal_scan_experiment_test.dart', // 79
-  'test/blender_scan_complete_replay_test.dart', // 78
-  'test/camera_temporal_passage_replay_test.dart', // 77
-  'test/camera_processing_age_replay_test.dart', // 68
   'test/blender_visible_body_replay_test.dart', // 61
-  'test/camera_scale_motion_development_test.dart', // 54
-  'test/camera_typed_scan_replay_test.dart', // 51
-  'test/blender_scan_coverage_replay_test.dart', // 48
-  'test/single_camera_fresh_scan_experiment_test.dart', // 44
-  'test/camera_scalar_scan_replay_test.dart', // 42
-  'test/camera_indexed_scan_replay_test.dart', // 35
-  'test/camera_metric_motion_development_test.dart', // 35
-  'test/volume_authority_history_test.dart', // 32
-  'test/camera_temporal_passage_development_test.dart', // 30
-  'test/camera_passage_clearance_source_test.dart', // 26
   'test/blender_paired_scene_shadow_replay_test.dart', // 21
   'test/blender_paired_scene_correction_replay_test.dart', // 21
-  'test/camera_fast_motion_packed_shadow_replay_test.dart', // 20
-  'test/camera_fast_motion_shadow_replay_test.dart', // 17
-  'test/camera_fast_motion_load_shadow_replay_test.dart', // 14
-  'test/camera_scale_metric_motion_test.dart', // 13
-  'test/depth_anything_shadow_bakeoff_test.dart', // 9
-  'test/single_camera_observability_experiment_test.dart', // 9
-  'test/path_clear_stop_diagnosis_test.dart', // 7
 ];
 
 /// Files that quick mode still runs in their own process, because sharing a

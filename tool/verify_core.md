@@ -5,31 +5,6 @@ Research payloads must be present at their pinned paths. Use the
 GitHub research release. Authentication uses your existing Git credentials or
 a contents-read token in the environment. Required fixture checks are unchanged.
 
-The 2026-10-04 concurrent-load experiment adds two desktop steps: its separate
-write-once receipt preserving v2, and Windows x64 LLVM native-module compilation,
-full AOT diagnostic/functional parity, negative cases and actual shadow runtime.
-Run `dart run tool/model_benchmark/evaluate_fast_camera_motion_load.dart --check`.
-The required native build currently uses a Windows-host LLVM compiler from the
-installed Android NDK; it does not build or validate Android code. `--measure`
-runs three alternating advancing-clock trials against current Dart v2, with
-and without live pinned NCNN. Timing results are separate from software RC and
-the immutable receipt. See `docs/camera-fast-motion-load-protocol-2026-10-04.md`.
-
-The 2026-10-03 independent fast motion stage adds two required gates: write-once
-source/report integrity and compiled desktop Dart AOT parity, persistent-worker
-functional replay, worker negative cases, and actual shadow scene/planner replay.
-Run `dart run tool/model_benchmark/evaluate_fast_camera_motion.dart --check`.
-Use `--measure` separately for alternating warmed JIT/AOT profiles and advancing
-clock AOT worker replay, including a competing live pinned CPU NCNN branch.
-Measurements exclude fixture preload and real phone capture/feedback. Numeric
-caches retain at most the current and previous immutable frames, without
-retimestamping authority. Worker buffers transfer read-only RGB/depth views;
-idle feature preparation is measured separately and grants no risk authority.
-The receipt is `camera_fast_motion_contract_v2.json`; the initial candidate's
-receipt and matching source snapshot are preserved. This risk-only branch never certifies free space;
-with NN unavailable, the sufficiently passable control stays stop/hold.
-All phone/device/promotion gates remain separate.
-
 Ordinary developer suite (NCNN reference corpus may skip):
 
 ```text
@@ -120,85 +95,6 @@ The runtime option is absent by default and always uses shadow delivery.
 42 safety regressions cover mesh contrasts, input faults, threats and expiry.
 See `docs/synthetic-passage-shadow-2026-10-02.md`.
 
-The camera-visible passage stage adds three required gates: first-return corpus
-and whole-layout split integrity; pinned NCNN inference/frozen scale `--check`;
-and the deterministic camera-only shadow replay report. Flutter tests run serially.
-The functional CLI is `dart run tool/model_benchmark/evaluate_visible_passage.dart --check`
-(`--write` refreshes the report and separate measured timings).
-Wall-clock desktop timings are stored separately and are not compared as
-deterministic receipts. A passing reproducibility gate does not imply false-stop
-reduction or metric MiDaS acceptance. See
-`docs/camera-visible-passage-evaluation-2026-10-02.md` and
-`docs/_baseline_logs/camera_visible_passage_replay.json` (`promotionAllowed=false`).
-
-The camera recovery follow-up adds three required gates: integrity of the separate
-`camera-visible-passage-recovery-v1` corpus, RGB-only NCNN inference with the original
-frozen calibration, and the recovery replay `--check`. Run
-`dart run tool/model_benchmark/evaluate_visible_passage.dart --check --recovery`.
-Its four validation and twelve test layouts were declared before testing the fix.
-Independent evidence clocks and full-volume coverage recovery are opt-in through
-`requireCameraEvidence`; the ordinary application path is unchanged. Obstacles,
-conflicts, unclassified unknown and the planner's standing recovery checks retain
-priority. See `docs/passage-recovery-evaluation-2026-10-02.md`.
-
-The 2026-10-03 camera-track association stage adds four required gates: the
-separate `camera-track-passage-v1` corpus, the implementation freeze recorded
-after development and before the first test replay, pinned RGB-only NCNN with
-the original rejected metric calibration, and the functional shadow replay.
-Run `dart run tool/model_benchmark/evaluate_visible_passage.dart --check --association`.
-The 22 whole-layout scenes contain six validation and sixteen test layouts.
-On the held-out test, camera false stops decrease from 3/6 to 1/6, with 10/10
-hazards stopped and zero unsafe continues or unjustified clearances. The
-remaining false stop preserves a relative approaching-track risk. Association
-requires its own opt-in flag and matching camera data; historical physical risk,
-motion/semantic priority, unknown coverage and standing recovery remain intact.
-No active application/device promotion is provided. Diagnostic RGB/component/depth
-plots and separate timings are linked from
-`docs/camera-track-association-evaluation-2026-10-03.md`.
-
-# Camera temporal stability gate (2026-10-03)
-
-Core RC additionally checks the separate `camera-temporal-passage-v1` assets,
-write-once development freeze, pinned NCNN outputs and deterministic shadow
-replay via `dart run tool/model_benchmark/evaluate_temporal_passage.dart --check`.
-Desktop timings are separate and are not compared byte-for-byte. This is a
-software/shadow gate; phone motion calibration and walking remain unverified.
-Previous camera-track implementation/freeze and reports remain unchanged.
-
-# Camera metric motion gate (2026-10-03)
-
-Core RC checks `camera-metric-motion-v1`, independent projection witnesses for
-observation sufficiency, a write-once development freeze, pinned NCNN outputs,
-and `dart run tool/model_benchmark/evaluate_metric_motion.dart --check`.
-RGB/depth/pose correspondences produce local velocity intervals only. The
-opt-in scene model adds motion risk and cannot clear space, cancel relative or
-semantic risk, reset physical history or release the planner's stop state.
-Functional processing clocks and separate desktop timing estimates are reported
-independently; this stage does not establish phone latency or walking readiness.
-
-# Camera scale motion gate (2026-10-03)
-
-The additive scale-motion stage has four further required gates: independent
-`camera-scale-motion-v1` visible assets and scoring-mask isolation, write-once
-development freeze, pinned NCNN reproduction, and
-`dart run tool/model_benchmark/evaluate_scale_motion.dart --check`.
-Its spatial-only ablation and scale matcher run on identical RGB; scoring masks
-are read after runtime decisions. Variable desktop timings remain separate.
-All producers and adapters remain opt-in shadow, `promotionAllowed=false`.
-
-# Camera processing age gate (2026-10-03)
-
-Two additive required gates check the write-once processing-age source/report
-contract and `evaluate_camera_processing_age.dart --check`. The latter verifies
-exact frozen/cached matcher equality on known regressions, completion/dispatch
-deadlines, a one-frame pending queue, deterministic overload and late runtime
-decisions. Previous source freezes remain intact. Use `--measure` for separate
-warmed matcher timings and live pinned NCNN elapsed replay. Measurements remain
-outside deterministic receipts; no timing threshold relaxes the 100 ms current
-capture age or oldest+400 ms expiry. Unavailable stops are reported separately
-from stops supported by fresh evidence. All paths remain experimental shadow;
-phone capture-to-command latency and active guidance are not established.
-
 # Paired Blender scenes (2026-10-04)
 
 Five additional required gates check the separate 12-scene/132-frame corpus,
@@ -242,108 +138,28 @@ The original camera shadow wiring is unchanged; this metric provider is only
 an explicit synthetic benchmark input. See
 `docs/blender-visible-body-evaluation-2026-10-04.md` and its protocol.
 
-# Complete static scan coverage (2026-10-04)
+# Retired camera-only research gates (2026-12-08)
 
-Two further required stages preserve the preceding body/source receipts and
-check independent full-pixel surface envelopes plus both scan replays.
-Pure polygon tests reject overlaps with holes, subpixel gaps, and exhausted
-fragment budgets. Separate Blender witnesses pin identical previous arrays,
-hidden-geometry invariance, and a thin foreground missed by centre rays.
-The geometry suite now contains 35 tests. Canonical shared near-plane
-vertices and exact rational polygon topology retain representable real gaps
-without accepting numerical cracks as visible slab bottoms. Separate height
-supplements preserve all depth/free-Z assets and prior positive floor proofs.
-The new provider supplies correlated first-return height and free-Z bounds;
-the separate synthetic wrapper retains the previous body/occupancy/conflict
-producer. Camera wiring and neural models are unchanged.
+The camera-only walking research below was removed from the Flutter suite and
+from `verify_core.ps1` on 2026-12-08. Its own reports rejected the candidate,
+missed the stated goal, or produced a synthetic result that was never adopted,
+and the current research plan uses recorded RGB-D instead:
 
-The 12 optical views are selected from intrinsics and the request. Geometric
-coverage on frozen snapshots and strict 100ms freshness are separate gates;
-the latter must reject every 2.2s scan, even when geometry is complete.
-This does not remeasure the 55 moving false stops, establish Android timing,
-or authorize assistive promotion. Functional outputs are write-once.
-The final replay also reproduces the original height ablation: all six
-passable snapshots retain complete body coverage but lack floor support.
-# Static scan processing evidence (2026-10-04)
+- camera-visible passage, passage recovery, camera track association and
+  temporal stability;
+- camera metric motion, scale motion and processing age;
+- independent fast motion, concurrent load, packed transport, callback stream
+  and strict SIMD;
+- single-camera observability, fresh and minimal scans, scalar, typed and
+  indexed scan processing, complete static scan coverage and the synchronized
+  synthetic rig;
+- the Depth Anything bake-off, volume-authority history and path-clear stop
+  diagnosis.
 
-The aggregate Core suite includes the indexed complete-envelope observation
-parity and scan age tests. The additional Python stage checks two versioned AOT
-elapsed receipts, live pinned NCNN load identities, exact timing arithmetic,
-strict stale rejection, fallback/false-stop counts and all previous source
-freezes. Timing values are measured observations; they are not a deterministic
-performance gate. Fresh full coverage remains unmet at the original 100 ms TTL.
-
-Reproduce measurements into new write-once paths, after compiling the current
-standalone runner; do not overwrite the saved baseline receipts:
-
-```powershell
-dart compile exe tool/model_benchmark/profile_scan_processing.dart -o scratch/scan-processing.exe
-& scratch/scan-processing.exe --output scratch/scan-processing-elapsed.json --rounds=3
-& scratch/scan-processing.exe --output scratch/scan-processing-nn.json --nn --rounds=3
-& tools/ncnn/.venv/Scripts/python.exe tool/model_benchmark/verify_scan_processing.py
-```
-
-See `docs/blender-scan-processing-protocol-2026-10-04.md` for measurement scope,
-and `docs/blender-scan-processing-evaluation-2026-10-04.md` for results. This
-experiment has no normal-camera, active planner, speech or haptic wiring.
-
-# Synchronized synthetic rig (2026-10-04)
-
-The new required integrity stage validates the new eight-state corpus, its
-independent optical witnesses, zero-skew channels/calibration, frozen coverage
-math and two v3 AOT receipts. It preserves the initially rejected v1/v2
-receipts and their exact source snapshots. The aggregate Flutter suite includes
-22 additional synchronized-rig tests. This is an ideal co-located optical rig;
-phone realization, capture/transport cost and dynamic clearance are unverified.
-
-The corpus and receipts are write-once. Reproduce elapsed samples into new paths:
-
-```powershell
-dart compile exe tool/model_benchmark/profile_synchronized_rig.dart -o scratch/rig-processing.exe
-& scratch/rig-processing.exe --output scratch/rig-elapsed.json
-& scratch/rig-processing.exe --output scratch/rig-elapsed-nn.json --nn
-python tool/model_benchmark/verify_synchronized_rig.py
-flutter test test/camera_synchronized_rig_test.dart test/camera_scan_age_gate_test.dart
-```
-
-Blender source corpus and the coherent v2 bundle can be generated into their
-versioned directories only when those completed manifests do not exist:
-
-```powershell
-& 'C:/Program Files (x86)/Steam/steamapps/common/Blender/blender.exe' --background --python-exit-code 1 --python tool/blender/generate_synchronized_rig.py -- --output test/fixtures/spatial_safety/blender-synchronized-rig-v1
-& 'C:/Program Files (x86)/Steam/steamapps/common/Blender/blender.exe' --background --python-exit-code 1 --python tool/blender/export_synchronized_rig_bundle_v2.py
-```
-
-See `docs/blender-synchronized-rig-protocol-2026-10-04.md`, its bundle supplement,
-and `docs/blender-synchronized-rig-evaluation-2026-10-04.md`. Performance is
-measured evidence, not a deterministic release pass. The 100 ms TTL is retained.
-
-
-# Fast-motion transport/allocation correction (2026-10-07)
-
-Two required stages check the versioned packed source receipt and rebuild its
-native AOT parity/worker/shadow checks. Earlier load and kernel receipts remain
-unchanged. The Flutter suite includes the new transport alignment and packed
-worker contract tests. Elapsed timing is reported separately; software checks
-do not certify the 100 ms performance gate or remove paired-scene false stops.
-See `docs/camera-fast-motion-packed-protocol-2026-10-07.md`.
-
-
-# Independent callback stream (2026-10-07)
-
-Two additional stages preserve the earlier receipts, check stream sources,
-and reproduce control/packed 109-frame diagnostic parity plus independent-feed
-and app scheduler contracts. The new elapsed CLI schedules callbacks without
-waiting for NN or fast completion. Depth load is MiDaS Small NCNN only, with
-one active job and no queue. Elapsed timing remains separate from software RC.
-See `docs/camera-fast-motion-stream-protocol-2026-10-07.md`.
-
-# Strict SIMD motion (2026-10-07)
-
-Two additional stages check the separate SIMD source receipt, preserving all
-older receipts, and rebuild both DLLs with strict arithmetic flags. They compare
-bitwise scratch results on 85 differential cases, full 109-frame kernel/worker
-reports, native ownership/freshness tests and the 67-frame shadow replay. The
-ordinary camera does not use this Windows x64 experiment. Timed trials remain
-separate from software RC and model correctness.
-See `docs/camera-fast-motion-simd-protocol-2026-10-07.md`.
+Their evaluation reports, receipts in `docs/_baseline_logs/`, fixtures and
+`lib/` code are unchanged. The deleted tests, harness files and tools are the
+ones `git log --diff-filter=D --name-only -- test tool` shows for that change.
+To reproduce one of these results, restore its files from commit `7752862`
+with `git checkout 7752862 -- <path>`. Older experiment scripts under
+`tool/model_benchmark/` that also ran these tests, such as
+`check_motion_origin.ps1`, need the same restore.
