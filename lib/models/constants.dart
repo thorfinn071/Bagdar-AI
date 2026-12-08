@@ -234,16 +234,6 @@ const Duration kStaticObjectCooldown = Duration(seconds: 10);
 
 const Duration kVibrateCooldown = Duration(milliseconds: 1500);
 
-const List<int> kHapticFarLeft = [0, 40, 30, 80];
-const List<int> kHapticFarCenter = [0, 60, 30, 60];
-const List<int> kHapticFarRight = [0, 80, 30, 40];
-
-/// V4.3: 5:1 asymmetry between leading and trailing pulse makes left/right
-/// direction unmistakable even through clothing or with damped vibrations.
-const List<int> kHapticCloseLeft = [0, 40, 60, 200];
-const List<int> kHapticCloseCenter = [0, 100, 30, 100];
-const List<int> kHapticCloseRight = [0, 200, 60, 40];
-
 // Alert vibrations (STOP, CAUTION, PROBLEM, DONE, TICK, SOS) live in
 // lib/safety/alerts/alert_cues.dart.
 

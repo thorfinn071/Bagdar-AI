@@ -23,6 +23,13 @@ class InspectionVoiceCoordinator extends ChangeNotifier {
   final Future<String?> Function(InspectionVoiceCommand) execute;
   final Future<bool> Function()? prepareInput;
   final bool Function(InspectionVoiceCommand)? isAllowed;
+
+  /// Whether the privacy notice has been heard to the end before. When it
+  /// has and the microphone is still allowed, the notice is not repeated.
+  final bool Function()? privacyNoticeHeard;
+
+  /// Called once the privacy notice has been heard to the end.
+  final void Function()? onPrivacyNoticeHeard;
   final Duration answerDuration;
   int _generation = 0;
   bool _disposed = false;
@@ -41,6 +48,8 @@ class InspectionVoiceCoordinator extends ChangeNotifier {
     required this.execute,
     this.prepareInput,
     this.isAllowed,
+    this.privacyNoticeHeard,
+    this.onPrivacyNoticeHeard,
     this.answerDuration = const Duration(seconds: 8),
   });
 
@@ -120,26 +129,36 @@ class InspectionVoiceCoordinator extends ChangeNotifier {
         return;
       }
       if (!current()) return;
-      // Explain processing before the explicit system permission request.
-      if (!await _say(
-        _text(InspectionVoiceCopy.privacy),
-        generation,
-        expected,
-      )) {
-        if (current()) {
-          _state(
-            InspectionVoicePhase.unavailable,
-            _text(InspectionVoiceCopy.speechUnavailable),
-          );
-        }
-        return;
-      }
-      _state(
-        InspectionVoicePhase.preparing,
-        _text(InspectionVoiceCopy.privacy),
-      );
-      final availability = await input.prepare(requestPermission: true);
+      // After the notice has been heard once, a returning user goes straight
+      // to the prompt, unless the microphone permission has to be asked again.
+      var availability = privacyNoticeHeard?.call() ?? false
+          ? await input.prepare(requestPermission: false)
+          : null;
       if (!current()) return;
+      if (availability == null ||
+          availability == VoiceInputAvailability.permissionDenied) {
+        // Explain processing before the explicit system permission request.
+        if (!await _say(
+          _text(InspectionVoiceCopy.privacy),
+          generation,
+          expected,
+        )) {
+          if (current()) {
+            _state(
+              InspectionVoicePhase.unavailable,
+              _text(InspectionVoiceCopy.speechUnavailable),
+            );
+          }
+          return;
+        }
+        onPrivacyNoticeHeard?.call();
+        _state(
+          InspectionVoicePhase.preparing,
+          _text(InspectionVoiceCopy.privacy),
+        );
+        availability = await input.prepare(requestPermission: true);
+        if (!current()) return;
+      }
       if (availability != VoiceInputAvailability.ready) {
         await _end(
           availability == VoiceInputAvailability.permissionDenied

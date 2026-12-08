@@ -123,13 +123,11 @@ class FallCountdownController extends ChangeNotifier {
     SpeechPriority legacyPriority = SpeechPriority.critical,
     bool Function()? isRelevant,
   }) {
-    final text = seconds == null
-        ? null
-        : '${S.alert(speechKey)} $seconds ${S.alert('sos_fall_seconds')}';
+    final text = seconds == null ? null : fallCountdownPhrase(seconds);
     final submit = onSafetyFeedback;
     if (submit == null) {
       tts.say(
-        text ?? S.alert(speechKey),
+        text ?? S.say(speechKey),
         legacyPriority,
         barge: barge,
         trackId: seconds == null ? null : _fallCountdownSpeechTrackId,
@@ -493,7 +491,7 @@ class FallCountdownController extends ChangeNotifier {
     _announce(
       'sos_sending',
       replaceKey: replaceKey,
-      cue: afterFall ? null : AlertCue.sos,
+      cue: AlertCue.sos,
       isRelevant: isSending,
     );
     SosResult result;
@@ -581,7 +579,9 @@ class FallCountdownController extends ChangeNotifier {
       cue: result.smsAccepted
           ? AlertCue.sos
           : switch (result) {
-              SosResult.composerOpened || SosResult.dialerOpened => null,
+              // The user still has to finish the send or the call.
+              SosResult.composerOpened ||
+              SosResult.dialerOpened => AlertCue.sos,
               _ => AlertCue.problem,
             },
       isRelevant: () =>

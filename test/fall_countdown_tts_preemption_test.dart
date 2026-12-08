@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:bagdar/camera/fall_countdown_controller.dart';
+import 'package:bagdar/camera/sos_ui_state.dart';
 import 'package:bagdar/models/speech_job.dart';
 import 'package:bagdar/models/strings.dart';
 import 'package:bagdar/services/sos_service.dart';
@@ -17,8 +18,7 @@ FallCountdownController _makeController(TtsService tts) {
 }
 
 /// Build the exact countdown-tick utterance the controller emits for [s].
-String _tickText(int s) =>
-    '${S.get('sos_fall_countdown')} $s ${S.get('sos_fall_seconds')}';
+String _tickText(int s) => fallCountdownPhrase(s);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -131,7 +131,7 @@ void main() {
       }
 
       final queuedTicks = tts.queueSnapshot
-          .where((job) => job.text.contains(S.get('sos_fall_countdown')))
+          .where((job) => job.text.startsWith('SOS in'))
           .toList();
       expect(
         queuedTicks,

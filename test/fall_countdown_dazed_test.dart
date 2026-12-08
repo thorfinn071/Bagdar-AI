@@ -14,11 +14,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _MockSos extends SosService {
+  _MockSos([this.result = SosResult.sent]);
+
+  final SosResult result;
   var sends = 0;
   @override
   Future<SosResult> sendSos({int retries = kSosRetries}) async {
     sends++;
-    return SosResult.sent;
+    return result;
   }
 }
 
@@ -81,6 +84,33 @@ void main() {
       expect(sos.sends, 1);
       expect(controller.uiState.result, SosResult.sent);
       expect(commands.last.hapticPattern, FeedbackHapticPattern.sos);
+    });
+  }
+
+  for (final (result, pattern) in [
+    (SosResult.composerOpened, FeedbackHapticPattern.sos),
+    (SosResult.dialerOpened, FeedbackHapticPattern.sos),
+    (SosResult.error, FeedbackHapticPattern.sensingDegraded),
+  ]) {
+    testWidgets('after a fall, ${result.name} has its own vibration', (
+      tester,
+    ) async {
+      final commands = <FeedbackCommand>[];
+      final controller = FallCountdownController(
+        tts: TtsService.forTesting(),
+        sos: _MockSos(result),
+        voice: VoiceCommandService(),
+        prepareVoiceInput: () async => false,
+        onSafetyFeedback: commands.add,
+        clock: tester.binding.clock.now,
+      )..initForTesting(secondsLeft: 15);
+      addTearDown(controller.dispose);
+      controller.sendNow();
+      await tester.pump();
+      expect(commands.map((c) => c.hapticPattern), [
+        FeedbackHapticPattern.sos,
+        pattern,
+      ]);
     });
   }
 

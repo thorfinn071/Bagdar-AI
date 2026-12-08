@@ -625,7 +625,10 @@ class TtsService {
     if (!_testMode) {
       await _trySetLanguage('ru-RU');
     }
-    AppStrings.setAlertLanguage(null);
+    // Speak Russian text with the Russian voice. Kazakh read by a Russian
+    // voice is hard to follow, and alerts must be understood at once.
+    // Anything still built in the UI language is transliterated below.
+    AppStrings.setAlertLanguage(AppLanguage.ru);
     onKazakhVoiceMissing?.call();
     _activeKkEngine = KkTtsEngine.russianFallback;
     FieldLogger.instance.log('tts_kk_engine_used', {
@@ -1237,8 +1240,32 @@ class TtsService {
       pan: pan,
       trackId: trackId,
     );
+    if (priority == SpeechPriority.warning) _interruptInformation();
     _pump();
     return true;
+  }
+
+  /// A warning must not wait behind a status report, a prompt or a page
+  /// being read aloud. The information is dropped, not resumed: it may be
+  /// out of date when the warning ends, and the user can ask for it again.
+  void _interruptInformation() {
+    if (_testMode) return;
+    final active = _activeJob;
+    // A voice-command prompt is short and the user is waiting to answer
+    // it. Cutting it off would end the voice session, so the warning plays
+    // right after it instead.
+    if (active == null ||
+        active.emergency ||
+        active.priority != SpeechPriority.info ||
+        _interactionReceipts.containsKey(active.actionId)) {
+      return;
+    }
+    FieldLogger.instance.log('tts_queue_drop', {
+      'reason': 'info_interrupted_by_warning',
+      'evicted_text': active.text,
+    });
+    _invalidatePlayback();
+    unawaited(_stopBackends());
   }
 
   bool submitFeedbackCommand(
@@ -1670,7 +1697,9 @@ class TtsService {
     }
 
     final nextJob = _queue[0];
-    if (nextJob.priority != SpeechPriority.critical) {
+    // The pause between sentences is for information only: a warning or a
+    // STOP is said as soon as the voice is free.
+    if (nextJob.priority == SpeechPriority.info) {
       final elapsed = now.difference(_lastSpeechEndedAt);
       const sentenceDelay = Duration(milliseconds: 1000);
       if (elapsed < sentenceDelay) {
@@ -1759,6 +1788,7 @@ class TtsService {
             'priority': job.priority.name,
           });
           _activeKkEngine = KkTtsEngine.russianFallback;
+          AppStrings.setAlertLanguage(AppLanguage.ru);
           try {
             await _waitPlatform(
               () => _tts.setLanguage('ru-RU'),

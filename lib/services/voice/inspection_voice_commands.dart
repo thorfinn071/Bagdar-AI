@@ -108,9 +108,9 @@ String inspectionVoiceText(InspectionVoiceCopy copy, AppLanguage language) {
       'Turn off microphone',
     ],
     InspectionVoiceCopy.privacy: [
-      'Один короткий ответ. Только локальное распознавание Android. Записи и расшифровки не сохраняются. Ожидания слова «Багдар» пока нет.',
-      'Бір қысқа жауап. Тек Android құрылғысында тану. Жазбалар мен мәтін сақталмайды. «Бағдар» сөзін күту әзірше жоқ.',
-      'One short answer. Android on-device recognition only. Audio and transcripts are not saved. Wake word is not available yet.',
+      'Один короткий ответ. Только локальное распознавание Android. Записи и расшифровки не сохраняются.',
+      'Бір қысқа жауап. Тек Android құрылғысында тану. Жазбалар мен мәтін сақталмайды.',
+      'One short answer. Android on-device recognition only. Audio and transcripts are not saved.',
     ],
     InspectionVoiceCopy.prompt: [
       'После сигнала скажите: статус, справка или настройки.',

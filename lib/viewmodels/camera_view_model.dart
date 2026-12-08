@@ -231,9 +231,9 @@ class CameraViewModel extends ChangeNotifier {
     if (transition == IndoorTransition.none) return;
     throttler.setIndoorMode(isIndoor);
     if (transition == IndoorTransition.enteredIndoor) {
-      tts.say(S.alert('indoor_mode_entered'), SpeechPriority.info, pan: 0.0);
+      tts.say(S.say('indoor_mode_entered'), SpeechPriority.info, pan: 0.0);
     } else {
-      tts.say(S.alert('indoor_mode_exited'), SpeechPriority.info, pan: 0.0);
+      tts.say(S.say('indoor_mode_exited'), SpeechPriority.info, pan: 0.0);
     }
     notifyListeners();
   }
@@ -288,7 +288,7 @@ class CameraViewModel extends ChangeNotifier {
   void togglePitchBlack() {
     isPitchBlack = !isPitchBlack;
     unawaited(Settings.instance.setPitchBlackUi(isPitchBlack));
-    final msg = isPitchBlack ? S.get('curtain_on') : S.get('curtain_off');
+    final msg = isPitchBlack ? S.say('curtain_on') : S.say('curtain_off');
 
     tts.say(msg, SpeechPriority.info, pan: 0.0);
     HapticService.playCue(AlertCue.done);
@@ -313,7 +313,7 @@ class CameraViewModel extends ChangeNotifier {
         ? 'help_summary_classic'
         : 'help_summary';
 
-    tts.say(S.get(key), SpeechPriority.info, pan: 0.0);
+    tts.say(S.say(key), SpeechPriority.info, pan: 0.0);
   }
 
   void applyA11yPrefs() {
@@ -431,7 +431,7 @@ class CameraViewModel extends ChangeNotifier {
 
     waypoints.onNearWaypoint = (wp) {
       tts.say(
-        '${S.get('waypoint_near')} ${wp.name}',
+        '${S.say('waypoint_near')} ${wp.name}',
         SpeechPriority.warning,
         pan: 0.0,
       );
@@ -450,17 +450,17 @@ class CameraViewModel extends ChangeNotifier {
 
       if (state == DevicePitch.tooHigh) {
         _lastOrientationWarnAt = now;
-        tts.say(S.get('pitch_too_high'), SpeechPriority.info, pan: 0.0);
+        tts.say(S.say('pitch_too_high'), SpeechPriority.info, pan: 0.0);
       } else if (state == DevicePitch.tooLow) {
         _lastOrientationWarnAt = now;
-        tts.say(S.get('pitch_too_low'), SpeechPriority.info, pan: 0.0);
+        tts.say(S.say('pitch_too_low'), SpeechPriority.info, pan: 0.0);
       }
     };
 
     orientation.onRollChanged = (excessive) {
       if (!excessive) return;
-      earcon.playCue(AlertCue.problem);
-      HapticService.playCue(AlertCue.problem);
+      // One PROBLEM cue, together with the words that explain it, and only
+      // if the tilt lasts: a brief tilt while walking is not worth a cue.
       Future.delayed(const Duration(seconds: 3), () {
         if (!orientation.isRollExcessive) return;
         final t = DateTime.now();
@@ -468,10 +468,11 @@ class CameraViewModel extends ChangeNotifier {
           return;
         }
         _lastRollWarnAt = t;
-        tts.say(
-          S.get('phone_tilted_sideways'),
-          SpeechPriority.warning,
-          pan: 0.0,
+        submitCameraSafety(
+          speechKey: 'phone_tilted_sideways',
+          replaceKey: 'roll',
+          now: t,
+          isRelevant: () => orientation.isRollExcessive,
         );
       });
     };
@@ -486,18 +487,18 @@ class CameraViewModel extends ChangeNotifier {
 
     nav.onInstruction = (msg) => tts.say(msg, SpeechPriority.info, pan: 0.0);
     nav.onOffRoute = () {
-      tts.say(S.get('nav_off_route'), SpeechPriority.warning, pan: 0.0);
-      tts.say(S.get('nav_rerouting_try'), SpeechPriority.info, pan: 0.0);
+      tts.say(S.say('nav_off_route'), SpeechPriority.warning, pan: 0.0);
+      tts.say(S.say('nav_rerouting_try'), SpeechPriority.info, pan: 0.0);
     };
     nav.onSoftOffRoute = () =>
-        tts.say(S.get('nav_maybe_off_route'), SpeechPriority.info, pan: 0.0);
+        tts.say(S.say('nav_maybe_off_route'), SpeechPriority.info, pan: 0.0);
     nav.onArrived = () =>
-        tts.say(S.get('nav_arrived_short'), SpeechPriority.warning, pan: 0.0);
+        tts.say(S.say('nav_arrived_short'), SpeechPriority.warning, pan: 0.0);
 
     nav.onOffRouteBearing = (bearing, distanceMeters) {
       final clockHint = _bearingToClockHint(bearing);
       tts.say(
-        '$clockHint. $distanceMeters ${S.get('meters')}.',
+        '$clockHint. $distanceMeters ${S.say('meters')}.',
         SpeechPriority.warning,
         pan: 0.0,
       );

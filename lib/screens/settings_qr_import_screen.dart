@@ -7,6 +7,7 @@ import '../theme/bagdar_theme.dart';
 import '../theme/bagdar_tokens.dart';
 import '../widgets/bagdar_ui.dart';
 import '../models/speech_job.dart';
+import '../models/spoken_numbers.dart';
 import '../models/strings.dart';
 import '../safety/alerts/alert_cues.dart';
 import '../services/haptic_service.dart';
@@ -55,8 +56,11 @@ class _SettingsQrImportScreenState extends State<SettingsQrImportScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_canInteract || _announcedReady) return;
       _announcedReady = true;
+      // TalkBack reads the screen title and hint itself; speaking over it
+      // would make both unintelligible.
+      if (MediaQuery.maybeOf(context)?.accessibleNavigation ?? false) return;
       widget.tts.say(
-        S.get('qr_import_aim_camera'),
+        S.say('qr_import_aim_camera'),
         SpeechPriority.info,
         pan: 0.0,
       );
@@ -97,23 +101,27 @@ class _SettingsQrImportScreenState extends State<SettingsQrImportScreen> {
   }
 
   void _announcePreview(Map<String, dynamic> preview) {
-    final parts = <String>[
-      S.get('qr_import_found'),
-      '${S.get('qr_import_version')} ${preview['v']}',
-    ];
+    final parts = <String>[S.say('qr_import_found')];
     final lang = preview['lang'];
     if (lang is int && lang >= 0 && lang < AppLanguage.values.length) {
-      parts.add('${S.get('qr_import_lang')} ${AppLanguage.values[lang].name}');
+      parts.add(
+        '${S.say('qr_import_lang')} '
+        '${S.say('language_name_${AppLanguage.values[lang].name}')}',
+      );
     }
     final sr = preview['speech_rate'];
     if (sr is num) {
-      parts.add('${S.get('qr_import_speech_rate')} ${sr.toStringAsFixed(1)}x');
+      // Same "1.5×" form the speech-rate setting shows and speaks.
+      parts.add('${S.say('qr_import_speech_rate')} ${sr.toStringAsFixed(1)}×');
     }
     final tv = preview['tts_volume'];
     if (tv is num) {
-      parts.add('${S.get('qr_import_tts_volume')} ${(tv * 100).round()}%');
+      parts.add(
+        '${S.say('qr_import_tts_volume')} '
+        '${spokenCount((tv * 100).round(), SpokenUnit.percent)}',
+      );
     }
-    parts.add(S.get('qr_import_hold_to_apply'));
+    parts.add(S.say('qr_import_hold_to_apply'));
     widget.tts.say(parts.join('. '), SpeechPriority.info, pan: 0.0);
   }
 
@@ -122,22 +130,15 @@ class _SettingsQrImportScreenState extends State<SettingsQrImportScreen> {
     final raw = _rawPayload;
     if (raw == null) return;
     setState(() => _applying = true);
-    HapticService.playCue(AlertCue.done);
     final ok = await SettingsCodec.instance.importFromJson(raw);
     if (!mounted || !_canInteract) return;
     if (ok) {
-      widget.tts.say(
-        S.get('qr_import_applied'),
-        SpeechPriority.warning,
-        pan: 0.0,
-      );
+      HapticService.playCue(AlertCue.done);
+      widget.tts.say(S.say('qr_import_applied'), SpeechPriority.info, pan: 0.0);
       Navigator.of(context).pop(true);
     } else {
-      widget.tts.say(
-        S.get('qr_import_failed'),
-        SpeechPriority.warning,
-        pan: 0.0,
-      );
+      HapticService.playCue(AlertCue.problem);
+      widget.tts.say(S.say('qr_import_failed'), SpeechPriority.info, pan: 0.0);
       setState(() {
         _applying = false;
         _rawPayload = null;
@@ -160,7 +161,7 @@ class _SettingsQrImportScreenState extends State<SettingsQrImportScreen> {
     } catch (_) {}
     if (!_canInteract) return;
     widget.tts.say(
-      S.get('qr_import_aim_camera'),
+      S.say('qr_import_aim_camera'),
       SpeechPriority.info,
       pan: 0.0,
     );
@@ -288,7 +289,10 @@ class _PreviewSheet extends StatelessWidget {
     final lines = <String>[];
     final lang = p['lang'];
     if (lang is int && lang >= 0 && lang < AppLanguage.values.length) {
-      lines.add('${S.get('qr_import_lang')}: ${AppLanguage.values[lang].name}');
+      lines.add(
+        '${S.get('qr_import_lang')}: '
+        '${S.get('language_name_${AppLanguage.values[lang].name}')}',
+      );
     }
     final sr = p['speech_rate'];
     if (sr is num) {
@@ -339,8 +343,9 @@ class _LongPressApplyButtonState extends State<_LongPressApplyButton> {
   }
 
   void _onDown() {
+    // No cue on press: TICK is reserved for the distance beacon. The hold
+    // ends in DONE (applied) or PROBLEM (failed).
     if (widget.applying) return;
-    HapticService.vibrate(const [0, 30]);
     _pressStartedAt = DateTime.now();
     _holdTimer?.cancel();
     _tickTimer?.cancel();

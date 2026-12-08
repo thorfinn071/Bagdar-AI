@@ -20,6 +20,7 @@ import 'models/constants.dart';
 import 'models/frame_packet.dart';
 import 'services/settings_service.dart';
 import 'models/a11y_prefs.dart';
+import 'models/spoken_numbers.dart';
 import 'services/foreground_service.dart';
 import 'services/thermal_monitor.dart';
 import 'services/haptic_service.dart';
@@ -49,6 +50,7 @@ import 'widgets/sos_controls.dart';
 import 'services/sos_service.dart';
 import 'services/fall_countdown_notification.dart';
 import 'widgets/inspection_utility_routes.dart';
+import 'camera/alert_phrases.dart';
 import 'camera/inspection_system_status.dart';
 import 'camera/ocr_read_session.dart';
 import 'camera/inspection_observation_warnings.dart';
@@ -177,7 +179,9 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     speakText: (text) => _vm.tts.say(text, SpeechPriority.info, pan: 0.0),
     onTimeout: () {
       if (!mounted) return;
-      _vm.tts.say(S.get('ocr_timeout'), SpeechPriority.info, pan: 0.0);
+      _vm.earcon.playCue(AlertCue.problem);
+      HapticService.playCue(AlertCue.problem);
+      _vm.tts.say(S.say('ocr_timeout'), SpeechPriority.info, pan: 0.0);
     },
     generationIsCurrent: (generation) =>
         mounted && _vm.cameraSession.accepts(generation),
@@ -236,10 +240,10 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         isAllowed: (command) =>
             command != InspectionVoiceCommand.finish ||
             Navigator.of(context).canPop(),
+        privacyNoticeHeard: () => Settings.instance.voicePrivacyNoticeHeard,
+        onPrivacyNoticeHeard: () =>
+            unawaited(Settings.instance.setVoicePrivacyNoticeHeard(true)),
       );
-
-  Timer? _pitchBlackHeartbeatTimer;
-  static const Duration _kPitchBlackHeartbeatInterval = Duration(seconds: 30);
 
   Timer? _heartbeatTimer;
   final PerceptionPerformance _performance = PerceptionPerformance();
@@ -432,7 +436,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       onReadTextRequested: () {
         if (!_isCameraReady && !_cameraProfileSwitching) {
           _vm.tts.say(
-            S.get('ocr_camera_not_ready'),
+            S.say('ocr_camera_not_ready'),
             SpeechPriority.warning,
             pan: 0.0,
           );
@@ -441,7 +445,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           return;
         }
         _ocrSession.start();
-        _vm.tts.say(S.get('ocr_reading'), SpeechPriority.info, pan: 0.0);
+        _vm.tts.say(S.say('ocr_reading'), SpeechPriority.info, pan: 0.0);
       },
       onSosRequested: _triggerSos,
       onDescribeSceneRequested: _describeScene,
@@ -450,7 +454,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
 
     _vm.addListener(() {
       if (mounted) setState(() {});
-      _managePitchBlackHeartbeat();
     });
     _fallCountdown.addListener(() {
       if (_fallCountdown.uiState.phase != SosUiPhase.idle) {
@@ -634,7 +637,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     }
     _lastWeatherDepthHeartbeatAt = now;
     _vm.tts.say(
-      S.get('weather_depth_off_walking'),
+      S.say('weather_depth_off_walking'),
       SpeechPriority.warning,
       pan: 0.0,
     );
@@ -654,7 +657,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     }
     _lastWinterHeartbeatAt = now;
     _vm.tts.say(
-      S.get('winter_visibility_heartbeat'),
+      S.say('winter_visibility_heartbeat'),
       SpeechPriority.warning,
       pan: 0.0,
     );
@@ -681,8 +684,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     final result = _phoneAbandoned.tick();
     if (result.fireCriticalAlert) {
       _vm.tts.say(
-        S.get(PhoneAbandonedDetector.kAnnounceKey),
-        SpeechPriority.critical,
+        S.say(PhoneAbandonedDetector.kAnnounceKey),
+        SpeechPriority.warning,
         pan: 0.0,
       );
       final pattern = result.hapticPattern;
@@ -728,7 +731,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _cameraPermissionTimer?.cancel();
     _cameraInitRetryTimer?.cancel();
     _heartbeatTimer?.cancel();
-    _pitchBlackHeartbeatTimer?.cancel();
     _resourceLogTimer?.cancel();
     _stopSpatialSafetyCadence();
     _twoFingerSosTimer?.cancel();
@@ -992,12 +994,19 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         if (Settings.instance.batteryAnnounce &&
             level != ThrottleLevel.normal) {
           final msg = switch (level) {
-            ThrottleLevel.moderate => S.get('battery_moderate'),
-            ThrottleLevel.aggressive => S.get('battery_low_depth_degraded'),
-            ThrottleLevel.critical => S.get('battery_low_critical'),
-            ThrottleLevel.normal => S.get('battery_moderate'),
+            ThrottleLevel.moderate => S.say('battery_moderate'),
+            ThrottleLevel.aggressive => S.say('battery_low_depth_degraded'),
+            ThrottleLevel.critical => S.say('battery_low_critical'),
+            ThrottleLevel.normal => S.say('battery_moderate'),
           };
-          _vm.tts.say(msg, SpeechPriority.info, pan: 0.0);
+          // Less sensing is a warning ("use your cane"); saving energy is not.
+          _vm.tts.say(
+            msg,
+            level == ThrottleLevel.moderate
+                ? SpeechPriority.info
+                : SpeechPriority.warning,
+            pan: 0.0,
+          );
         }
       };
 
@@ -1005,11 +1014,17 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       _vm.battery.onProactiveAnnounce = (pct) {
         if (!mounted || !Settings.instance.batteryAnnounce) return;
         final msg = switch (pct) {
-          kBattery50AnnounceThreshold => S.get('battery_50_remaining'),
-          kBattery30AnnounceThreshold => S.get('battery_30_warning'),
-          _ => S.get('battery_15_critical'),
+          kBattery50AnnounceThreshold => S.say('battery_50_remaining'),
+          kBattery30AnnounceThreshold => S.say('battery_30_warning'),
+          _ => S.say('battery_15_critical'),
         };
-        _vm.tts.say(msg, SpeechPriority.warning, pan: 0.0);
+        _vm.tts.say(
+          msg,
+          pct == kBattery50AnnounceThreshold
+              ? SpeechPriority.info
+              : SpeechPriority.warning,
+          pan: 0.0,
+        );
       };
 
       // V1.2: Announce when the user starts running to prompt them to slow down.
@@ -1017,14 +1032,14 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         if (!mounted || _exitingInspection) return;
         if (state == MotionState.running) {
           _vm.tts.say(
-            S.get('running_detected'),
+            S.say('running_detected'),
             SpeechPriority.warning,
             pan: 0.0,
           );
         }
       };
 
-      _vm.setStatus('Инициализация...');
+      _vm.setStatus(S.get('status_initializing'));
       await _vm.init();
       if (!mounted || _exitingInspection) return;
       if (widget.managedInspection) {
@@ -1062,7 +1077,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         await Settings.instance.setSosContactPrompted(true);
         if (!mounted || _exitingInspection) return;
         _vm.tts.say(
-          S.get('sos_setup_prompt_tts'),
+          S.say('sos_setup_prompt_tts'),
           SpeechPriority.info,
           pan: 0.0,
         );
@@ -1098,7 +1113,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       if (!mounted || _exitingInspection) return;
       unawaited(_loadInspectionDepth());
       unawaited(_loadInspectionYolo());
-      _vm.setStatus('Запуск камеры...');
+      _vm.setStatus(S.get('status_camera_starting'));
       await _initCamera(managedRevision: managedRevision);
       if (!mounted || _exitingInspection) return;
 
@@ -1150,7 +1165,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         );
         if (!available && _scanHasForeground) {
           _vm.tts.say(
-            S.get('fall_detector_unavailable'),
+            S.say('fall_detector_unavailable'),
             SpeechPriority.warning,
             pan: 0.0,
           );
@@ -1160,7 +1175,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       if (!mounted || _exitingInspection) return;
 
       _vm.tts.onKazakhVoiceMissing = () {
-        _vm.tts.say(S.get('tts_fallback_ru'), SpeechPriority.warning, pan: 0.0);
+        _vm.tts.say(S.say('tts_fallback_ru'), SpeechPriority.warning, pan: 0.0);
       };
 
       _vm.tts.onAudioRouteInterrupted = () {
@@ -1193,7 +1208,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           'audio_route_resumed_awaiting_playback',
         );
         _fieldLog.logTtsEvent('audio_resumed');
-        _vm.tts.say(S.get('audio_resumed'), SpeechPriority.info, pan: 0.0);
+        _vm.tts.say(S.say('audio_resumed'), SpeechPriority.info, pan: 0.0);
       };
       _vm.tts.onTtsStall = () {
         _noteOutputHealth(
@@ -1253,16 +1268,16 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         if (_fallCountdown.active) return;
         _vm.earcon.play(Earcon.problem);
         _vm.tts.say(
-          S.get('voice_listen_error'),
+          S.say('voice_listen_error'),
           SpeechPriority.warning,
           pan: 0.0,
         );
       };
 
       if (!_vm.tts.languageAvailable || _vm.tts.usingEnglishFallback) {
-        _vm.tts.say(S.get('tts_fallback_en'), SpeechPriority.warning, pan: 0.0);
+        _vm.tts.say(S.say('tts_fallback_en'), SpeechPriority.warning, pan: 0.0);
       } else if (_vm.tts.activeKkEngine == KkTtsEngine.russianFallback) {
-        _vm.tts.say(S.get('tts_fallback_ru'), SpeechPriority.warning, pan: 0.0);
+        _vm.tts.say(S.say('tts_fallback_ru'), SpeechPriority.warning, pan: 0.0);
       }
 
       final healthNow = DateTime.now();
@@ -1290,15 +1305,10 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     } catch (e) {
       if (!mounted || _exitingInspection) return;
       _fieldLog.logError('initAll', e.toString());
-      _vm.setStatus('Сбой: $e');
+      _vm.setStatus(S.get('status_start_failed'));
 
       try {
-        _vm.tts.say(
-          S.get('init_failed'),
-          SpeechPriority.critical,
-          pan: 0.0,
-          barge: true,
-        );
+        _vm.tts.say(S.say('init_failed'), SpeechPriority.warning, pan: 0.0);
       } catch (_) {}
       try {
         HapticService.playCue(AlertCue.problem, urgent: true);
@@ -1317,6 +1327,9 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     return kHeartbeatInterval;
   }
 
+  /// The "still running" heartbeat, one of the two sounds outside the six
+  /// alert cues (docs/bagdar-speech-policy.md). One timer serves every
+  /// mode, pitch-black included, so the heartbeat is never doubled.
   void _heartbeatTick() {
     if (widget.managedInspection && !_isCameraReady) return;
     if (!mounted) return;
@@ -1418,12 +1431,9 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     if (_exitingInspection || _fallCountdown.uiState.phase != SosUiPhase.idle) {
       return;
     }
-    final status = _inspectionStatus.spokenText;
-    final battery = S
-        .get('vc_battery_status')
-        .replaceFirst('{battery}', _vm.battery.batteryLevel.toString());
+    final status = _inspectionStatus.spokenTextFor(Settings.instance.verbosity);
     final message = Settings.instance.batteryAnnounce
-        ? '$status. $battery'
+        ? '$status ${batteryStatusPhrase(_vm.battery.batteryLevel)}'
         : status;
     _vm.tts.say(message, SpeechPriority.info, pan: 0.0);
     HapticService.playCue(AlertCue.done);
@@ -1470,7 +1480,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _fieldLog.logSosTrigger(source);
     if (_vm.isIndoor) {
       _vm.tts.say(
-        S.get('sos_indoor_warning'),
+        S.say('sos_indoor_warning'),
         SpeechPriority.warning,
         pan: 0.0,
       );
@@ -1577,7 +1587,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   ) async {
     switch (command) {
       case InspectionVoiceCommand.status:
-        return _inspectionStatus.spokenText;
+        return _inspectionStatus.spokenTextFor(Settings.instance.verbosity);
       case InspectionVoiceCommand.slower:
       case InspectionVoiceCommand.faster:
         final delta = command == InspectionVoiceCommand.slower ? -.1 : .1;
@@ -1617,24 +1627,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     return true;
   }
 
-  /// Pitch-black mode hides every visual cue, so a periodic earcon
-  /// every 30 s is the only way for a blind user to confirm the app
-  /// is still running. Started/stopped from `_vm.addListener` and
-  /// torn down in [dispose].
-  void _managePitchBlackHeartbeat() {
-    final shouldRun = _vm.isPitchBlack;
-    final isRunning = _pitchBlackHeartbeatTimer != null;
-    if (shouldRun && !isRunning) {
-      _pitchBlackHeartbeatTimer = Timer.periodic(
-        _kPitchBlackHeartbeatInterval,
-        (_) => _vm.earcon.play(Earcon.heartbeat),
-      );
-    } else if (!shouldRun && isRunning) {
-      _pitchBlackHeartbeatTimer?.cancel();
-      _pitchBlackHeartbeatTimer = null;
-    }
-  }
-
   void _onShelfTaskSelected(ShelfTask task) {
     FeatureUsageTracker.instance.increment(
       FeatureUsageKeys.gesture('shelf_${task.name}'),
@@ -1647,11 +1639,11 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         break;
       case ShelfTask.read:
         _ocrSession.start();
-        _vm.tts.say(S.get('shelf_read_started'), SpeechPriority.info, pan: 0.0);
+        _vm.tts.say(S.say('shelf_read_started'), SpeechPriority.info, pan: 0.0);
         break;
       case ShelfTask.navigate:
         _vm.tts.say(
-          S.get('shelf_navigate_started'),
+          S.say('shelf_navigate_started'),
           SpeechPriority.warning,
           pan: 0.0,
           barge: true,
@@ -1725,7 +1717,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     _lastGyroDegradedAnnounceAt = now;
     _fieldLog.log('gyro_unavailable', {'degraded': true});
     _vm.tts.say(
-      S.get('fall_detector_degraded'),
+      S.say('fall_detector_degraded'),
       SpeechPriority.warning,
       pan: 0.0,
     );
@@ -1748,10 +1740,10 @@ class _AiCameraScreenState extends State<AiCameraScreen>
             avgLuma: e.avgLuminosity,
           );
           if (_qualityCooldownOk(e.type, now)) {
-            _vm.tts.say(
-              S.alert('weather_low_vis'),
-              SpeechPriority.warning,
-              pan: 0.0,
+            _vm.submitCameraSafety(
+              speechKey: 'weather_low_vis',
+              replaceKey: 'visibility',
+              now: now,
             );
           }
           break;
@@ -1762,10 +1754,11 @@ class _AiCameraScreenState extends State<AiCameraScreen>
             avgLuma: e.avgLuminosity,
           );
           if (_qualityCooldownOk(e.type, now)) {
-            _vm.tts.say(
-              S.alert('weather_restored'),
-              SpeechPriority.info,
-              pan: 0.0,
+            _vm.submitCameraSafety(
+              speechKey: 'weather_restored',
+              replaceKey: 'visibility',
+              now: now,
+              recovered: true,
             );
           }
           break;
@@ -1775,30 +1768,31 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         case FrameQualityEventType.cameraPartiallyBlocked:
           _fieldLog.logCameraQuality('partial_block');
           if (_qualityCooldownOk(e.type, now)) {
-            _vm.tts.say(
-              S.alert('camera_partial_blocked'),
-              SpeechPriority.warning,
-              pan: 0.0,
+            _vm.submitCameraSafety(
+              speechKey: 'camera_partial_blocked',
+              replaceKey: 'lens',
+              now: now,
             );
           }
           break;
         case FrameQualityEventType.dropletDetected:
           _fieldLog.logDroplet(dirtyRegions: e.dirtyRegions ?? 0, warned: true);
           if (_qualityCooldownOk(e.type, now)) {
-            _vm.tts.say(
-              S.alert('camera_droplet'),
-              SpeechPriority.info,
-              pan: 0.0,
+            _vm.submitCameraSafety(
+              speechKey: 'camera_droplet',
+              replaceKey: 'lens',
+              now: now,
+              urgency: 0.4,
             );
           }
           break;
         case FrameQualityEventType.lensSmearDetected:
           _fieldLog.logCameraQuality('lens_smear');
           if (_qualityCooldownOk(e.type, now)) {
-            _vm.tts.say(
-              S.alert('camera_smear'),
-              SpeechPriority.warning,
-              pan: 0.0,
+            _vm.submitCameraSafety(
+              speechKey: 'camera_smear',
+              replaceKey: 'lens',
+              now: now,
             );
           }
           break;
@@ -1812,13 +1806,9 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   Future<bool> _requestCameraPermission() async {
     final status = await Permission.camera.request();
     if (status.isGranted) return true;
-    _vm.setStatus('Доступ к камере отклонён. Разрешите в настройках');
-    _vm.tts.say(
-      S.get('camera_permission_denied'),
-      SpeechPriority.critical,
-      pan: 0.0,
-    );
-    HapticService.playCue(AlertCue.problem, urgent: true);
+    // Every caller follows a refusal with _speakCameraPermissionDeniedLoop,
+    // which says what to do; speaking here too would say it twice.
+    _vm.setStatus(S.get('camera_perm_title'));
     return false;
   }
 
@@ -2043,9 +2033,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           error: 'no_cameras',
         );
         _vm.tts.say(
-          S.get('camera_not_found'),
-          SpeechPriority.critical,
-          barge: true,
+          S.say('camera_not_found'),
+          SpeechPriority.warning,
           pan: 0.0,
         );
         HapticService.playCue(AlertCue.problem, urgent: true);
@@ -2067,9 +2056,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           error: 'no_back_camera',
         );
         _vm.tts.say(
-          S.get('camera_not_found'),
-          SpeechPriority.critical,
-          barge: true,
+          S.say('camera_not_found'),
+          SpeechPriority.warning,
           pan: 0.0,
         );
         HapticService.playCue(AlertCue.problem, urgent: true);
@@ -2185,7 +2173,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         success: false,
         error: e.toString(),
       );
-      _vm.setStatus('Ошибка камеры: $e');
+      _vm.setStatus(S.get('status_camera_error'));
       // A failed switch to the reading preset falls back to the navigation
       // one, which reports its own failure.
       if (_cameraProfileSwitching &&
@@ -2199,13 +2187,12 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       _cameraInitFailureSpoken = true;
       try {
         _vm.tts.say(
-          S.get(
+          S.say(
             widget.managedInspection
                 ? 'observation_camera_unavailable'
                 : 'camera_init_failed_critical',
           ),
-          SpeechPriority.critical,
-          barge: true,
+          SpeechPriority.warning,
           pan: 0.0,
         );
       } catch (_) {}
@@ -2275,7 +2262,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         // Hazard detection matters more than reading: return to the
         // navigation preset rather than leave the camera closed.
         _ocrSession.cancel();
-        _vm.tts.say(S.get('ocr_camera_not_ready'), SpeechPriority.info, pan: 0);
+        _vm.tts.say(S.say('ocr_camera_not_ready'), SpeechPriority.info, pan: 0);
         await _reopenCamera(revision);
       }
       if (_isCameraReady) {
@@ -2284,13 +2271,12 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         // The managed lease can refuse a reopen without an exception.
         _cameraInitFailureSpoken = true;
         _vm.tts.say(
-          S.get(
+          S.say(
             widget.managedInspection
                 ? 'observation_camera_unavailable'
                 : 'camera_init_failed_critical',
           ),
-          SpeechPriority.critical,
-          barge: true,
+          SpeechPriority.warning,
           pan: 0.0,
         );
         HapticService.playCue(AlertCue.problem, urgent: true);
@@ -2512,7 +2498,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       if (_blurryStreak >= _kShakeWarnStreak &&
           now.difference(_lastShakeWarnAt) >= _kShakeWarnCooldown) {
         _lastShakeWarnAt = now;
-        _vm.tts.say(S.get('shake_warning'), SpeechPriority.info, pan: 0.0);
+        _vm.tts.say(S.say('shake_warning'), SpeechPriority.info, pan: 0.0);
       }
       final predictedTracks = _vm.tracker.predict();
       if (predictedTracks.isNotEmpty) {
@@ -2726,7 +2712,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
                 return;
               }
               _vm.tts.say(
-                S.get('calib_saved'),
+                S.say('calib_saved'),
                 SpeechPriority.warning,
                 barge: true,
               );
@@ -2830,14 +2816,14 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         if (kind == TrafficLightKind.vehicle) {
           if (!alreadyAnnounced) {
             _lastAnnouncedLight = TrafficLightColor.red;
-            _vm.tts.say(S.get('tl_vehicle'), SpeechPriority.warning, pan: 0.0);
+            _vm.tts.say(S.say('tl_vehicle'), SpeechPriority.warning, pan: 0.0);
           }
         } else if (kind == TrafficLightKind.unknown &&
             color != TrafficLightColor.unknown) {
           if (!alreadyAnnounced) {
             _lastAnnouncedLight = color;
             _vm.tts.say(
-              S.get('tl_uncertain'),
+              S.say('tl_uncertain'),
               SpeechPriority.warning,
               pan: 0.0,
             );
@@ -2850,8 +2836,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           if (color == TrafficLightColor.green) {
             final vehicleClose = _hasCloseOrApproachingVehicle(tracks);
             final msg = vehicleClose
-                ? S.get('tl_green_cars_near')
-                : S.get('tl_green_wait');
+                ? S.say('tl_green_cars_near')
+                : S.say('tl_green_wait');
             _vm.tts.say(msg, SpeechPriority.warning, pan: 0.0);
           } else {
             final key = switch (color) {
@@ -2859,7 +2845,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
               TrafficLightColor.yellow => 'tl_yellow',
               _ => 'tl_unknown',
             };
-            _vm.tts.say(S.get(key), SpeechPriority.warning, pan: 0.0);
+            _vm.tts.say(S.say(key), SpeechPriority.warning, pan: 0.0);
           }
         }
       } else {
@@ -3074,10 +3060,9 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       for (final alert in alerts) {
         if (!_acceptPerceptionResult(ticket, recordRejection: false)) return;
         final hazard = alert.hazard;
-        if (hazard.type == DepthHazardType.escalatorRiding) {
-          HapticService.playCue(AlertCue.caution);
-          continue;
-        }
+        // Riding an escalator is not a hazard to react to, and CAUTION
+        // means an obstacle to one side, so it gets no cue.
+        if (hazard.type == DepthHazardType.escalatorRiding) continue;
         final hazardKey = DepthPipelineController.hazardKeyFor(hazard.type);
         final priority = alert.isCritical
             ? SpeechPriority.critical
@@ -3315,7 +3300,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       if (newSeverity == ThermalSeverity.warm) {
         // V5.1: Proactive warning to move to shade.
         _vm.tts.say(
-          S.get('thermal_warm_move_to_shade'),
+          S.say('thermal_warm_move_to_shade'),
           SpeechPriority.info,
           pan: 0.0,
         );
@@ -3720,7 +3705,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
               onReadText: () {
                 if (!_isCameraReady && !_cameraProfileSwitching) {
                   _vm.tts.say(
-                    S.get('ocr_camera_not_ready'),
+                    S.say('ocr_camera_not_ready'),
                     SpeechPriority.warning,
                     pan: 0.0,
                   );
@@ -3730,7 +3715,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
                 }
                 _ocrSession.start();
                 _vm.tts.say(
-                  S.get('ocr_reading'),
+                  S.say('ocr_reading'),
                   SpeechPriority.info,
                   pan: 0.0,
                 );
@@ -3740,25 +3725,32 @@ class _AiCameraScreenState extends State<AiCameraScreen>
               },
               onEditSosContact: () => _showSosContactDialog(),
               onScanLeft: () => _vm.tts.say(
-                S.get('scan_left'),
+                S.say('scan_left'),
                 SpeechPriority.info,
                 pan: -1.0,
               ),
               onScanCenter: () => _vm.tts.say(
-                S.get('scan_forward'),
+                S.say('scan_forward'),
                 SpeechPriority.info,
                 pan: 0.0,
               ),
               onScanRight: () => _vm.tts.say(
-                S.get('scan_right'),
+                S.say('scan_right'),
                 SpeechPriority.info,
                 pan: 1.0,
               ),
               onVoiceWarningTest: () {
                 _vm.earcon.playCue(AlertCue.caution, pan: -1.0);
                 HapticService.playCue(AlertCue.caution);
+                // Says exactly what a real side warning says, so the
+                // test teaches the alert the user will hear on the street.
+                final phrase = objectAlertPhrase(
+                  critical: false,
+                  side: 'left',
+                  verbosity: Settings.instance.verbosity,
+                );
                 _vm.tts.say(
-                  S.get('test_alert_warning'),
+                  '${S.say('test_alert_prefix')} ${phrase.text}',
                   SpeechPriority.warning,
                   pan: -1.0,
                 );
@@ -3766,8 +3758,13 @@ class _AiCameraScreenState extends State<AiCameraScreen>
               onVoiceCriticalTest: () {
                 _vm.earcon.playCue(AlertCue.stop);
                 HapticService.playCue(AlertCue.stop);
+                final phrase = objectAlertPhrase(
+                  critical: true,
+                  side: 'ahead',
+                  verbosity: Settings.instance.verbosity,
+                );
                 _vm.tts.say(
-                  S.get('test_alert_critical'),
+                  '${S.say('test_alert_prefix')} ${phrase.text}',
                   SpeechPriority.critical,
                   pan: 0.0,
                 );
@@ -3787,7 +3784,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   }
 
   void _startCalibration() {
-    _vm.tts.say(S.get('calib_aim'), SpeechPriority.warning, barge: true);
+    _vm.tts.say(S.say('calib_aim'), SpeechPriority.warning, barge: true);
     setState(() => _isCalibrating = true);
     _calibrationTimeoutTimer?.cancel();
     _calibrationTimeoutTimer = Timer(const Duration(seconds: 12), () {
@@ -3795,7 +3792,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
         setState(() => _isCalibrating = false);
         _vm.earcon.play(Earcon.problem);
         _vm.tts.say(
-          S.get('calib_no_person'),
+          S.say('calib_no_person'),
           SpeechPriority.warning,
           barge: true,
         );
@@ -3868,7 +3865,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
 
     unawaited(pm.fetchManifest());
     if (!mounted) return;
-    _vm.tts.say(S.get('lang_pack_online_ready'), SpeechPriority.info, pan: 0.0);
+    _vm.tts.say(S.say('lang_pack_online_ready'), SpeechPriority.info, pan: 0.0);
     FieldLogger.instance.log('lang_pack_online_prompt', {});
   }
 
@@ -4045,8 +4042,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   void _speakCameraPermissionDeniedLoop() {
     _cameraPermissionTimer?.cancel();
     _vm.tts.say(
-      S.get('camera_perm_recovery_tts'),
-      SpeechPriority.critical,
+      S.say('camera_perm_recovery_tts'),
+      SpeechPriority.warning,
       pan: 0.0,
     );
     HapticService.playCue(AlertCue.problem, urgent: true);
@@ -4055,8 +4052,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     ) {
       if (mounted && _cameraPermissionDenied) {
         _vm.tts.say(
-          S.get('camera_perm_recovery_tts'),
-          SpeechPriority.critical,
+          S.say('camera_perm_recovery_tts'),
+          SpeechPriority.warning,
           pan: 0.0,
         );
         HapticService.playCue(AlertCue.problem, urgent: true);
@@ -4088,9 +4085,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   void _speakCameraInitFailedLoop() {
     _cameraInitRetryTimer?.cancel();
     _vm.tts.say(
-      S.get('camera_init_failed_critical'),
-      SpeechPriority.critical,
-      barge: true,
+      S.say('camera_init_failed_critical'),
+      SpeechPriority.warning,
       pan: 0.0,
     );
     HapticService.playCue(AlertCue.problem, urgent: true);
@@ -4099,9 +4095,8 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     ) {
       if (mounted && !_isCameraReady) {
         _vm.tts.say(
-          S.get('camera_init_failed_critical'),
-          SpeechPriority.critical,
-          barge: true,
+          S.say('camera_init_failed_critical'),
+          SpeechPriority.warning,
           pan: 0.0,
         );
         try {
@@ -4476,7 +4471,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
     }
     _lastWeakGestureAt = now;
     _vm.earcon.play(Earcon.problem);
-    _vm.tts.say(S.get('gesture_weak'), SpeechPriority.info, pan: 0.0);
+    _vm.tts.say(S.say('gesture_weak'), SpeechPriority.info, pan: 0.0);
   }
 
   void _handlePointerDown(PointerDownEvent event) {
@@ -4510,34 +4505,36 @@ class _AiCameraScreenState extends State<AiCameraScreen>
 
     final now = DateTime.now();
     if (now.difference(_lastNarrationAt) < _kNarrationCooldown) {
-      _vm.tts.say(S.get('scene_cooldown'), SpeechPriority.info, pan: 0.0);
+      _vm.tts.say(S.say('scene_cooldown'), SpeechPriority.info, pan: 0.0);
       return;
     }
     _lastNarrationAt = now;
 
-    _vm.tts.say(S.get('scene_narrating'), SpeechPriority.info, pan: 0.0);
-
+    // No "Describing…" preamble: the description itself follows at once.
     final snapshot = SceneSnapshot(
       objects: _vm.tracksNotifier.value
           .map(
             (t) => SceneObject(
               label: t.label,
-              direction: S.dir(clockDir(t.x1, t.x2, _imgW.toDouble())),
-              distance: t.dist,
-              distM: t.distM > 0 ? t.distM : null,
+              side: boxSide(
+                t.x1,
+                t.x2,
+                _imgW.toDouble(),
+                imgH: _imgH.toDouble(),
+              ),
               approaching: t.approaching,
+              // Distance only orders the objects; it is never spoken.
               threatScore: t.dist == 'very close'
                   ? 3.0
                   : t.dist == 'close'
                   ? 2.0
                   : 1.0,
+              avgConf: t.avgConf,
+              reliableFrames: t.reliableFrames,
             ),
           )
           .toList(),
       hazards: _lastDepthHazards,
-      trafficLight: _vm.trafficLight.confirmedColor,
-      trafficLightKind: _vm.trafficLight.lastKind,
-
       ocrText: null,
       isIndoor: _vm.indoorGate.state == IndoorState.indoor,
       filter: filter,
@@ -4550,9 +4547,7 @@ class _AiCameraScreenState extends State<AiCameraScreen>
       objectCount: snapshot.objects.length,
       hazardCount: snapshot.hazards.length,
       hasOcr: snapshot.ocrText != null,
-      hasTrafficLight:
-          snapshot.trafficLight != null &&
-          snapshot.trafficLight != TrafficLightColor.unknown,
+      hasTrafficLight: false,
       narrateLengthChars: text.length,
     );
   }

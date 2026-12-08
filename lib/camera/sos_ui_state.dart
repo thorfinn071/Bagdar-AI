@@ -1,4 +1,15 @@
+import '../models/spoken_numbers.dart';
+import '../models/strings.dart';
 import '../services/sos_service.dart';
+
+/// "SOS in 10 seconds." for a fall countdown at [seconds]. Speech uses the
+/// spoken language (the default); on-screen text passes the UI language.
+String fallCountdownPhrase(int seconds, {AppLanguage? language}) => countPhrase(
+  'sos_fall_countdown',
+  seconds,
+  SpokenUnit.second,
+  language: language,
+);
 
 enum SosUiPhase { idle, countdown, cancelled, sending, result }
 

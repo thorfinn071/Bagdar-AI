@@ -595,9 +595,7 @@ void main() {
         tester.getSemantics(find.byKey(const Key('sos-cancel'))).id,
         node.id,
       );
-      final message = find.text(
-        '${S.get('sos_fall_countdown')} 10 ${S.get('sos_fall_seconds')}',
-      );
+      final message = find.text(fallCountdownPhrase(10));
       expect(
         tester
             .getSemantics(message)
@@ -625,8 +623,7 @@ void main() {
     expect(tester.getSize(numeral).height, greaterThan(90));
     // The heading still carries the full sentence; the numeral adds nothing
     // for the screen reader.
-    final heading =
-        '${S.get('sos_fall_countdown')} 8 ${S.get('sos_fall_seconds')}';
+    final heading = fallCountdownPhrase(8);
     expect(find.bySemanticsLabel(heading), findsOneWidget);
     expect(find.bySemanticsLabel('8'), findsNothing);
     semantics.dispose();
