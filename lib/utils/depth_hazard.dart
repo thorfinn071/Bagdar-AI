@@ -10,6 +10,10 @@ enum DepthHazardType {
   escalatorRiding,
 
   nearFieldIntrusion,
+
+  /// Something standing on the floor in the walking lane, about 0.8-1.8 m
+  /// ahead (`LowObstacleDetector`).
+  lowObstacle,
   overhead,
   glassDoor,
   slippery,

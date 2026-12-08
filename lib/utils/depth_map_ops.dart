@@ -126,14 +126,19 @@ class DepthMapOps {
     double percentile = 0.95,
     double minScale = 1e-6,
   }) {
-    final valid = <double>[];
+    var count = 0;
     for (final v in raw) {
-      if (isValid(v)) valid.add(v);
+      if (isValid(v)) count++;
     }
     final out = Float32List(raw.length);
-    if (valid.length < 16) {
+    if (count < 16) {
       out.fillRange(0, out.length, double.nan);
       return out;
+    }
+    final valid = Float64List(count);
+    var k = 0;
+    for (final v in raw) {
+      if (isValid(v)) valid[k++] = v;
     }
     valid.sort();
     final scale = _percentileSorted(valid, percentile);

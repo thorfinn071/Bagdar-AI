@@ -23,6 +23,7 @@ import '../tracker/tracker.dart' show isVehicle;
 import '../utils/collision_risk_engine.dart';
 import '../utils/depth_hazard.dart';
 import '../utils/fusion_engine.dart';
+import '../utils/low_obstacle_detector.dart';
 import '../viewmodels/camera_view_model.dart';
 import 'camera_session.dart';
 
@@ -163,6 +164,11 @@ class DepthPipelineController {
     DepthHazardType.stepUp,
   };
 
+  final LowObstacleDetector _lowObstacle = LowObstacleDetector();
+
+  /// The low-obstacle check on the last accepted depth frame.
+  LowObstacleResult? lastLowObstacle;
+
   int _consecutiveLowConfidenceFrames = 0;
   int _consecutivePlaneFitFailures = 0;
   int _consecutiveAnalyzeFailures = 0;
@@ -206,6 +212,8 @@ class DepthPipelineController {
     lastGenericDetection = null;
     lastGenericTracks = const [];
     lastFrameRejectionReason = null;
+    _lowObstacle.reset();
+    lastLowObstacle = null;
     resetFusion();
   }
 
@@ -614,9 +622,14 @@ class DepthPipelineController {
         genericReject: genericReject,
       );
 
-      if (hazards.isEmpty) return const <DepthHazardAlert>[];
+      final lowObstacle = _updateLowObstacle(detailed, context);
+      final liveHazards = <DepthHazard>[
+        ...hazards,
+        if (lowObstacle != null) lowObstacle,
+      ];
+      if (liveHazards.isEmpty) return const <DepthHazardAlert>[];
       final rollExcessive = context.rollExcessive;
-      final filteredHazards = hazards.where((h) {
+      final filteredHazards = liveHazards.where((h) {
         if (mutedLiveHazardTypes.contains(h.type)) return false;
         if (h.type == DepthHazardType.deadZone && h.midasScore < 0.65) {
           return false;
@@ -681,6 +694,39 @@ class DepthPipelineController {
       }
       return const <DepthHazardAlert>[];
     }
+  }
+
+  /// Runs the floor-relative low-obstacle check on an accepted frame and
+  /// returns a hazard once [LowObstacleDetector] confirms one.
+  DepthHazard? _updateLowObstacle(
+    DepthAnalysisResult detailed,
+    _DepthFrameContext context,
+  ) {
+    final frame = detailed.frame;
+    final scaled = detailed.scaledProximity;
+    if (frame == null ||
+        scaled == null ||
+        scaled.length != frame.width * frame.height ||
+        context.rollExcessive) {
+      lastLowObstacle = _lowObstacle.skipFrame();
+      return null;
+    }
+    final result = _lowObstacle.update(
+      scaled,
+      width: frame.width,
+      height: frame.height,
+      pitchDeg: context.pitch,
+      cropTopFraction: frame.cropTopFraction,
+    );
+    lastLowObstacle = result;
+    if (!result.confirmed) return null;
+    final fraction = result.laneHitFraction ?? 0.0;
+    return DepthHazard(
+      midasScore: fraction,
+      type: DepthHazardType.lowObstacle,
+      zone: result.zone,
+      coverage: fraction,
+    );
   }
 
   FramePacket _buildPacket(CameraImage image, DateTime now) {
@@ -1167,6 +1213,7 @@ class DepthPipelineController {
       'glassDoor' => 'hazard_glass_door',
       'slippery' => 'hazard_slippery',
       'nearFieldIntrusion' => 'hazard_near_field',
+      'lowObstacle' => 'hazard_low_obstacle',
       _ => 'hazard_unknown',
     };
   }
@@ -1196,6 +1243,8 @@ class DepthPipelineController {
     switch (hazard.type) {
       case DepthHazardType.stairsDown:
       case DepthHazardType.overhead:
+      // About 1 m from a trip hazard: the user has to stop.
+      case DepthHazardType.lowObstacle:
         return true;
 
       case DepthHazardType.pothole:

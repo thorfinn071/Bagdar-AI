@@ -208,6 +208,11 @@ void main() {
         );
         final rawHazards = rawReference.analyze(raw, lumaMap: luma);
         expect(
+          result.scaledProximity,
+          DepthMapOps.scaleToPercentile(raw),
+          reason: 'the result carries the same scaled map',
+        );
+        expect(
           result.legacyHazards.map((h) => h.toString()),
           expected.map((h) => h.toString()),
           reason: 'frame $i',

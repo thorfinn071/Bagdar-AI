@@ -204,8 +204,9 @@ class NcnnDepthProcessor {
     // percentile. Replaying the dev Stray Scanner walks (2026-12-08) showed
     // this keeps relative shape without the false overhead edges that
     // normalizeRelativeProximity's stretch produced.
+    final scaled = DepthMapOps.scaleToPercentile(_frameValues);
     final hazards = _analyzer.analyze(
-      DepthMapOps.scaleToPercentile(_frameValues),
+      scaled,
       lumaMap: _lumaBuffer,
       userStationary: userStationary,
       weatherDegraded: weatherDegraded,
@@ -221,6 +222,7 @@ class NcnnDepthProcessor {
       alignedLuma: Uint8List.fromList(_lumaBuffer),
       legacyHazards: hazards,
       planeFitQuality: planeFitQuality,
+      scaledProximity: scaled,
       health: DepthHealth(
         capability: healthy
             ? DepthCapability.healthyRelative

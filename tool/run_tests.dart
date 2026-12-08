@@ -54,6 +54,10 @@ const ownProcessTests = <String>[
   'test/feedback_output_integration_test.dart',
   'test/inspection_scene_status_test.dart',
   'test/onboarding_native_speech_test.dart',
+  // A voice command bumps the FeatureUsageTracker singleton, which then
+  // schedules a 5 s flush. In a shared process that timer is still pending
+  // when the widget test ends.
+  'test/sos_accessibility_test.dart',
 ];
 
 const bundleDirectory = '.dart_tool/bagdar_test_bundles';
