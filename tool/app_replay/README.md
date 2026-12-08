@@ -148,6 +148,20 @@ scenes for the app's crop and camera model. It records how far the depth view re
 analyser's zone, the low-obstacle lane, and whether 12 cm and 30 cm boxes are found. Real MiDaS
 output is not exact geometry, so the detector results are an upper bound.
 
+## Low-obstacle slices
+
+`lowobs_bands_test.dart` runs the app's floor fit on every exported MiDaS frame and writes, per
+0.1 m distance band, the lane pixels and raised pixels for several floor models and residual
+thresholds. It fails if the shipped model doesn't reproduce `LowObstacleDetector.analyzeFrame`
+exactly. `lowobs_bands.py` tries slice rules on those counts, chooses one leaving each corridor
+out in turn, and fails if the rule chosen on all walks is not the one the app ships. See
+[the slice note](../../docs/low-obstacle-slices-2026-12-09.md).
+
+```powershell
+flutter test --no-pub tool/app_replay/lowobs_bands_test.dart   # about 4 minutes; writes output/app-replay/lowobs-bands/features.jsonl
+python -B tool/app_replay/lowobs_bands.py                      # about 30 s; writes report.md and report.json next to it
+```
+
 ## Tests
 
 ```powershell

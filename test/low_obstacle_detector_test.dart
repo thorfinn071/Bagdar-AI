@@ -323,6 +323,93 @@ void main() {
     );
   });
 
+  // The slice check (2026-12-09): 0.2 m slices of the lane from 1.2 to 1.8 m
+  // against a row-corrected floor, confirmed on its own 3 of 4 frames.
+  group('slice check', () {
+    test('an empty floor fills no slice', () {
+      final r = _frame(_scene());
+      expect(r.bandHitFraction, isNotNull);
+      expect(r.bandHitFraction!, lessThan(0.01));
+      expect(r.bandFrameHit, isFalse);
+    });
+
+    test(
+      'a box in the far part of the lane fills a slice before it fills '
+      '20% of the lane',
+      () {
+        final r = _frame(_scene(boxHeight: 0.30, boxForward: 1.4));
+        expect(
+          r.laneHitFraction!,
+          lessThan(LowObstacleDetector.kMinLaneHitFraction),
+        );
+        expect(
+          r.bandHitFraction!,
+          greaterThan(LowObstacleDetector.kBandMinHitFraction),
+        );
+        expect(r.frameHit, isFalse);
+        expect(r.bandFrameHit, isTrue);
+        expect(r.zone, HazardZone.center);
+      },
+    );
+
+    test('the same box beside the lane fills no slice', () {
+      final r = _frame(
+        _scene(boxHeight: 0.30, boxForward: 1.4, boxLateral: 0.8),
+      );
+      expect(r.bandHitFraction!, lessThan(0.01));
+      expect(r.bandFrameHit, isFalse);
+    });
+
+    test('a floor that MiDaS bends upward far away fills no slice', () {
+      // Inverse depth inflated by up to 18% towards 1.8 m, the same across
+      // each row, as MiDaS does on real far floors. The row correction takes
+      // it out.
+      const h = LowObstacleDetector.kCameraHeightM;
+      final raw = _scene();
+      for (var y = 0; y < _size; y++) {
+        const theta = (90 - _pitch) * math.pi / 180;
+        final ty =
+            (_crop + (y + 0.5) / _size * (1 - _crop) - 0.5) /
+            kDefaultFocalPerLongSide;
+        final down = ty * math.cos(theta) + math.sin(theta);
+        if (down <= 1e-3) continue;
+        final forward = h / down * (math.cos(theta) - ty * math.sin(theta));
+        final bend = 1 + 0.5 * math.pow(math.max(0, forward - 1.2), 2);
+        for (var x = 0; x < _size; x++) {
+          raw[y * _size + x] *= bend;
+        }
+      }
+      final r = _frame(raw);
+      expect(r.bandHitFraction!, lessThan(0.05));
+      expect(r.bandFrameHit, isFalse);
+    });
+
+    test('confirms on its own 3 of 4 frames, and reset clears it', () {
+      final far = DepthMapOps.scaleToPercentile(
+        _scene(boxHeight: 0.30, boxForward: 1.4),
+      );
+      final floor = DepthMapOps.scaleToPercentile(_scene());
+      LowObstacleResult step(LowObstacleDetector d, Float32List map) =>
+          d.update(
+            map,
+            width: _size,
+            height: _size,
+            pitchDeg: _pitch,
+            cropTopFraction: _crop,
+          );
+      final d = LowObstacleDetector();
+      expect(step(d, far).confirmed, isFalse);
+      expect(step(d, floor).confirmed, isFalse);
+      expect(step(d, far).confirmed, isFalse);
+      expect(step(d, far).confirmed, isTrue); // hit, miss, hit, hit
+      d.reset();
+      step(d, far);
+      expect(d.skipFrame().confirmed, isFalse);
+      expect(step(d, far).confirmed, isFalse); // hit, skip, hit
+      expect(step(d, far).confirmed, isTrue); // hit, skip, hit, hit
+    });
+  });
+
   group('confirmation', () {
     final box = DepthMapOps.scaleToPercentile(_scene(boxHeight: 0.30));
     final floor = DepthMapOps.scaleToPercentile(_scene());
