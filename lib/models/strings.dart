@@ -425,16 +425,14 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'obj_unknown_target': 'Не помню такой предмет. Скажите запомни {name}.',
     'obj_busy_remembering': 'Сейчас запоминаю, подождите.',
 
-    'fg_notification_title': 'Bagdar активен',
-    'fg_notification_body': 'Навигация работает в фоне.',
-
     'battery_low':
         'Низкий заряд. Работаю в экономном режиме. Будьте особенно внимательны.',
     'battery_low_depth_off':
         'Низкий заряд. Обнаружение глубины работает в экономном режиме. Будьте особенно внимательны.',
     'battery_low_critical':
-        'Пользуйтесь тростью. Заряд критический, Bagdar работает в самом экономном режиме.',
-    'battery_moderate': 'Заряд средний — экономлю энергию.',
+        'Пользуйтесь тростью. Проверка дороги под ногами приостановлена. Зарядите телефон сейчас. Заряд {count}.',
+    'battery_moderate':
+        'Пользуйтесь тростью. Bagdar сканирует реже. Заряд {count}.',
     'battery_normal': 'Заряд в норме.',
     'thermal_warning_warm':
         'Устройство нагревается. Частота сканирования снижена.',
@@ -446,10 +444,16 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Высокая температура. Обнаружение ям и ступеней временно снижено.',
     'thermal_warm_move_to_shade':
         'Если можете, зайдите в тень. Телефон нагрелся, поэтому Bagdar сканирует реже.',
+    'thermal_hot_sensing_limited':
+        'Если можете, зайдите в тень. Телефон сильно нагрелся, сканирование ограничено.',
+    'thermal_critical_sensing_limited':
+        'Пользуйтесь тростью. Телефон перегрелся, сканирование ограничено.',
+    'thermal_recovered': 'Телефон остыл.',
     'running_detected': 'Замедлитесь. Вы бежите.',
     'battery_50_remaining': 'Заряд 50 процентов.',
-    'battery_30_warning': 'Заряд 30 процентов. Скоро зарядите телефон.',
-    'battery_15_critical': 'Заряд 15 процентов. Зарядите телефон сейчас.',
+    'battery_30_warning': 'Скоро зарядите телефон. Заряд {count}.',
+    'battery_15_critical':
+        'Зарядите телефон сейчас. Заряд {count}. Bagdar сканирует реже.',
     'low_light_warning':
         'Слабое освещение. Точность обнаружения снижена. Будьте особенно осторожны.',
     'pitch_black_ui': 'Чёрный экран',
@@ -471,6 +475,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'yolo_detector_not_responding': 'Детектор объектов не отвечает.',
     'lifecycle_background':
         'Верните Bagdar на экран. Пока приложение свёрнуто, сканирование не работает.',
+    'inspection_background_paused':
+        'Верните Bagdar на экран. Сканирование приостановлено. Остановитесь и нажмите «Продолжить сканирование».',
     'lifecycle_resumed': 'Приложение восстановлено.',
 
     'night_mode_on': 'Ночной режим включён.',
@@ -1036,7 +1042,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'camera_perm_recovery_tts':
         'Разрешите доступ к камере. Без неё Bagdar ничего не видит. На экране есть кнопки «Повторить запрос камеры» и «Системные настройки камеры».',
     'battery_low_depth_degraded':
-        'Пользуйтесь тростью. Заряд низкий, поэтому Bagdar реже проверяет дорогу под ногами.',
+        'Пользуйтесь тростью. Проверка дороги под ногами приостановлена. Заряд {count}.',
     'test_alert_prefix': 'Тест.',
     'status_initializing': 'Запуск…',
     'status_camera_starting': 'Запуск камеры…',
@@ -1423,16 +1429,14 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Мұндай зат есімде жоқ. {name} есте сақта деп айтыңыз.',
     'obj_busy_remembering': 'Қазір есте сақтап жатырмын, күтіңіз.',
 
-    'fg_notification_title': 'Bagdar белсенді',
-    'fg_notification_body': 'Навигация фонда жұмыс істеуде.',
-
     'battery_low':
         'Заряд төмен. Үнемдеу режимінде жұмыс істеймін. Әсіресе мұқият болыңыз.',
     'battery_low_depth_off':
         'Заряд төмен. Тереңдік анықтау үнемдеу режимінде жұмыс істейді. Әсіресе мұқият болыңыз.',
     'battery_low_critical':
-        'Таяғыңызды қолданыңыз. Заряд өте төмен, Bagdar ең үнемді режимде жұмыс істейді.',
-    'battery_moderate': 'Заряд орташа — энергияны үнемдеймін.',
+        'Таяғыңызды қолданыңыз. Жолды тексеру уақытша тоқтатылды. Телефонды қазір зарядтаңыз. Заряд {count}.',
+    'battery_moderate':
+        'Таяғыңызды қолданыңыз. Bagdar сирек сканерлейді. Заряд {count}.',
     'battery_normal': 'Заряд қалыпты.',
     'thermal_warning_warm':
         'Құрылғы қыза бастады. Сканерлеу жиілігі төмендетілді.',
@@ -1444,10 +1448,16 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Жоғары температура. Шұңқырлар мен баспалдақтарды анықтау уақытша төмендетілді.',
     'thermal_warm_move_to_shade':
         'Мүмкін болса, көлеңкеге өтіңіз. Телефон қызып кетті, сондықтан Bagdar сирек сканерлейді.',
+    'thermal_hot_sensing_limited':
+        'Мүмкін болса, көлеңкеге өтіңіз. Телефон қатты қызды, сканерлеу шектелді.',
+    'thermal_critical_sensing_limited':
+        'Таяғыңызды қолданыңыз. Телефон шамадан тыс қызды, сканерлеу шектелді.',
+    'thermal_recovered': 'Телефон суыды.',
     'running_detected': 'Баяулаңыз. Сіз жүгіріп жатырсыз.',
     'battery_50_remaining': 'Заряд 50 пайыз.',
-    'battery_30_warning': 'Заряд 30 пайыз. Телефонды жақын арада зарядтаңыз.',
-    'battery_15_critical': 'Заряд 15 пайыз. Телефонды қазір зарядтаңыз.',
+    'battery_30_warning': 'Телефонды жақын арада зарядтаңыз. Заряд {count}.',
+    'battery_15_critical':
+        'Телефонды қазір зарядтаңыз. Заряд {count}. Bagdar сирек сканерлейді.',
     'low_light_warning':
         'Жарық аз. Анықтау дәлдігі төмендетілді. Аса абайлаңыз.',
     'pitch_black_ui': 'Қара экран',
@@ -1463,6 +1473,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'Құлауды анықтау дәлдігі төмендетілді. Гироскоп қолжетімсіз.',
     'lifecycle_background':
         'Bagdar-ды экранға қайтарыңыз. Қосымша жиналып тұрғанда сканерлеу жұмыс істемейді.',
+    'inspection_background_paused':
+        'Bagdar-ды экранға қайтарыңыз. Сканерлеу кідіртілді. Тоқтап, «Сканерлеуді жалғастыру» батырмасын басыңыз.',
     'lifecycle_resumed': 'Қосымша қалпына келтірілді.',
 
     'night_mode_on': 'Түнгі режим қосылды.',
@@ -2037,7 +2049,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'yolo_unavailable': 'Нысан тануы қолжетімсіз. Қауіп анықтау өшірілді.',
     'yolo_detector_not_responding': 'Нысан детекторы жауап бермейді.',
     'battery_low_depth_degraded':
-        'Таяғыңызды қолданыңыз. Заряд төмен, сондықтан Bagdar жолды сирек тексереді.',
+        'Таяғыңызды қолданыңыз. Жолды тексеру уақытша тоқтатылды. Заряд {count}.',
     'fall_detector_unavailable':
         'Құлау датчигі қолжетімсіз. Автоматты SOS өшірілді.',
     'test_alert_prefix': 'Тест.',
@@ -2421,15 +2433,13 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'obj_unknown_target': "I don't remember such object. Say remember {name}.",
     'obj_busy_remembering': 'Currently remembering, please wait.',
 
-    'fg_notification_title': 'Bagdar is active',
-    'fg_notification_body': 'Navigation is running in background.',
-
     'battery_low': 'Battery low. Running in eco mode. Stay extra alert.',
     'battery_low_depth_off':
         'Battery low. Depth detection in eco mode. Stay extra alert.',
     'battery_low_critical':
-        'Use your cane. Battery critical, Bagdar is in its lowest power mode.',
-    'battery_moderate': 'Battery moderate — saving energy.',
+        'Use your cane. Ground checks are paused. Charge the phone now. Battery {count}.',
+    'battery_moderate':
+        'Use your cane. Bagdar scans less often. Battery {count}.',
     'battery_normal': 'Battery normal.',
     'thermal_warning_warm': 'Device warming up. Scan rate reduced.',
     'thermal_warning_hot':
@@ -2440,10 +2450,16 @@ const Map<AppLanguage, Map<String, String>> _ui = {
         'High temperature. Pothole and step detection is temporarily reduced.',
     'thermal_warm_move_to_shade':
         'Move to shade if you can. The phone is warm, so Bagdar scans less often.',
+    'thermal_hot_sensing_limited':
+        'Move to shade if you can. The phone is hot, so scanning is limited.',
+    'thermal_critical_sensing_limited':
+        'Use your cane. The phone is very hot, so scanning is limited.',
+    'thermal_recovered': 'The phone has cooled.',
     'running_detected': 'Slow down. You are running.',
     'battery_50_remaining': 'Battery 50 percent.',
-    'battery_30_warning': 'Battery 30 percent. Charge the phone soon.',
-    'battery_15_critical': 'Battery 15 percent. Charge the phone now.',
+    'battery_30_warning': 'Charge the phone soon. Battery {count}.',
+    'battery_15_critical':
+        'Charge the phone now. Battery {count}. Bagdar scans less often.',
     'low_light_warning':
         'Low light detected. Detection accuracy is reduced. Please use additional caution.',
     'pitch_black_ui': 'Pitch Black',
@@ -2463,6 +2479,8 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'yolo_detector_not_responding': 'Object detector not responding.',
     'lifecycle_background':
         'Bring Bagdar back to the screen. Scanning stops while it is hidden.',
+    'inspection_background_paused':
+        'Bring Bagdar back to the screen. Scanning paused. Stand still, then tap Resume scan.',
     'lifecycle_resumed': 'App resumed.',
 
     'night_mode_on': 'Night mode on.',
@@ -3015,7 +3033,7 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'camera_perm_recovery_tts':
         'Allow camera access. Bagdar cannot see without it. The screen has Retry camera permission and Camera system settings buttons.',
     'battery_low_depth_degraded':
-        'Use your cane. Battery is low, so Bagdar checks the ground less often.',
+        'Use your cane. Ground checks are paused. Battery {count}.',
     'misalign_no_detections':
         'Hold the phone upright. Nothing has been recognized for a while.',
     'test_alert_prefix': 'Test.',

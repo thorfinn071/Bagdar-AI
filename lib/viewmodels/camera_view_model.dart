@@ -135,7 +135,7 @@ class CameraViewModel extends ChangeNotifier {
   String statusLine = 'Запуск Bagdar...';
   bool isCameraReady = false;
   bool showDebugHud = false;
-  bool isLowPowerMode = false;
+  bool _disposed = false;
   bool isPitchBlack = false;
   bool guideDogMode = false;
 
@@ -147,6 +147,7 @@ class CameraViewModel extends ChangeNotifier {
   /// V1.2: Notified whenever [FallDetector.motionState] changes so that
   /// camera_screen.dart can issue the "you are running" TTS cue.
   void Function(MotionState state)? onMotionStateChanged;
+  void Function()? onBatterySample;
 
   /// Service names passed to [_initService] during the last [init] call.
   /// Visible for Core boot-policy tests.
@@ -161,6 +162,10 @@ class CameraViewModel extends ChangeNotifier {
 
   CameraViewModel({DateTime Function()? cadenceClock})
     : throttler = PerformanceThrottler(clock: cadenceClock) {
+    battery.onSample = () {
+      throttler.setLowPowerMode(battery.limitsDepth);
+      onBatterySample?.call();
+    };
     proximityBeacon = ProximityBeaconService(earcon: earcon);
     alertMgr = AlertManager(
       tts: tts,
@@ -353,7 +358,9 @@ class CameraViewModel extends ChangeNotifier {
     ];
 
     await Future.wait(services);
+    if (_disposed) return;
     await feedbackOutput.refreshCapabilities();
+    if (_disposed) return;
     // Keep construction side-effect free for tests and dormant screens.  The
     // unified output path becomes authoritative only after its concrete
     // services have completed boot.
@@ -477,14 +484,6 @@ class CameraViewModel extends ChangeNotifier {
       });
     };
 
-    battery.onThrottleChanged = (level) {
-      isLowPowerMode =
-          (level == ThrottleLevel.aggressive ||
-          level == ThrottleLevel.critical);
-      throttler.setLowPowerMode(isLowPowerMode);
-      notifyListeners();
-    };
-
     nav.onInstruction = (msg) => tts.say(msg, SpeechPriority.info, pan: 0.0);
     nav.onOffRoute = () {
       tts.say(S.say('nav_off_route'), SpeechPriority.warning, pan: 0.0);
@@ -554,10 +553,34 @@ class CameraViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> startDeviceMonitoring() async {
+    if (_disposed) return;
+    await Future.wait([
+      _initService(
+        'Battery',
+        battery.init(
+          monitorConnectivity: CoreFeaturePolicy.current.mayInitialize(
+            CoreFeature.chargingJobs,
+          ),
+        ),
+      ),
+      _initService('Thermal', thermal.init()),
+      _initService('Memory', memory.init()),
+    ]);
+  }
+
+  void stopDeviceMonitoring() {
+    battery.stop();
+    thermal.stop();
+    memory.stop();
+    throttler.resetThermalRecovery();
+  }
+
   void submitCameraSafety({
     required String speechKey,
     required String replaceKey,
     required DateTime now,
+    String? localizedText,
     bool critical = false,
     bool recovered = false,
     double urgency = 0.7,
@@ -570,6 +593,7 @@ class CameraViewModel extends ChangeNotifier {
         actionId: 'camera-${now.microsecondsSinceEpoch}-$replaceKey',
         sceneRevision: -1,
         speechKey: speechKey,
+        localizedText: localizedText,
         earcon: critical
             ? FeedbackEarcon.stop
             : recovered
@@ -684,12 +708,6 @@ class CameraViewModel extends ChangeNotifier {
     switch (name) {
       case 'TTS':
         return tts.init();
-      case 'Battery':
-        return battery.init();
-      case 'Thermal':
-        return thermal.init();
-      case 'Memory':
-        return memory.init();
       case 'Earcon':
         return earcon.init();
       case 'Compass':
@@ -741,6 +759,7 @@ class CameraViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     if (CoreFeaturePolicy.current.mayInitialize(
       CoreFeature.experimentalWinter,
     )) {

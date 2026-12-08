@@ -62,12 +62,21 @@ class MemoryReadings {
 class MemoryMonitor {
   static const MethodChannel _channel = MethodChannel('bagdar/device_info');
 
+  final Future<Map<dynamic, dynamic>?> Function() _read;
   Timer? _pollTimer;
-  bool _ready = false;
+  int _generation = 0;
   MemoryReadings _current = const MemoryReadings.unavailable();
 
+  MemoryMonitor({Future<Map<dynamic, dynamic>?> Function()? read})
+    : _read = read ?? _readAndroid;
+
+  static Future<Map<dynamic, dynamic>?> _readAndroid() async {
+    if (!Platform.isAndroid) return null;
+    return _channel.invokeMethod<Map<dynamic, dynamic>>('getMemoryInfo');
+  }
+
   MemoryReadings get current => _current;
-  bool get isReady => _ready;
+  bool get isReady => _pollTimer != null;
   MemoryPressureLevel get level => _current.level;
 
   void Function(MemoryReadings readings)? onChanged;
@@ -75,34 +84,36 @@ class MemoryMonitor {
   Future<void> init({
     Duration pollInterval = kMemoryPressurePollInterval,
   }) async {
-    _ready = true;
-    await refresh();
-    _pollTimer?.cancel();
+    if (isReady) return;
+    _generation++;
     _pollTimer = Timer.periodic(pollInterval, (_) {
       unawaited(refresh());
     });
+    await refresh();
   }
 
   Future<void> refresh() async {
-    if (!Platform.isAndroid) {
-      _setCurrent(const MemoryReadings.unavailable());
-      return;
-    }
+    final generation = _generation;
     try {
-      final result = await _channel.invokeMethod<Map<dynamic, dynamic>>(
-        'getMemoryInfo',
-      );
+      final result = await _read().timeout(const Duration(seconds: 3));
+      if (generation != _generation) return;
       _setCurrent(MemoryReadings.fromMap(result));
     } catch (e) {
+      if (generation != _generation) return;
       debugPrint('MemoryMonitor: refresh failed: $e');
       _setCurrent(const MemoryReadings.unavailable());
     }
   }
 
-  void dispose() {
+  void stop() {
+    _generation++;
     _pollTimer?.cancel();
     _pollTimer = null;
-    _ready = false;
+  }
+
+  void dispose() {
+    stop();
+    onChanged = null;
   }
 
   void _setCurrent(MemoryReadings readings) {

@@ -28,7 +28,8 @@ class ModelService {
   YoloDetectionDecoder? _yoloDecoder;
   Future<Object?>? _yoloInFlight;
   Future<void>? _yoloLifecycle;
-  Future<void>? _yoloDisposal;
+  Future<void>? _disposal;
+  int _disposeGeneration = 0;
   bool _yoloInferenceTimedOut = false;
   bool _yoloLifecycleTimedOut = false;
   int _yoloLateReplies = 0;
@@ -71,10 +72,7 @@ class ModelService {
   bool get yoloLoading => _yoloLifecycle != null;
   bool get yoloQuarantined => _yoloInferenceTimedOut || _yoloLifecycleTimedOut;
   bool get canInferYolo =>
-      _yoloLoaded &&
-      _yoloInFlight == null &&
-      !yoloLoading &&
-      _yoloDisposal == null;
+      _yoloLoaded && _yoloInFlight == null && !yoloLoading && _disposal == null;
   bool get midasLoaded => _midasLoaded;
   bool get depthLoading => _depthLoading != null;
   ProductionModelSelection get productionSelection =>
@@ -125,11 +123,29 @@ class ModelService {
     return YoloInputTier.standard;
   }
 
-  Future<void> loadYolo({bool? useGpu, int? numThreads}) {
+  Future<void> loadYolo({
+    bool? useGpu,
+    int? numThreads,
+    ThermalSeverity thermalSeverity = ThermalSeverity.normal,
+  }) {
+    final closing = _disposal;
+    if (closing != null) {
+      final generation = _disposeGeneration;
+      return closing.timeout(_modelLifecycleWait).then<void>((_) async {
+        if (generation != _disposeGeneration) return;
+        await loadYolo(
+          useGpu: useGpu,
+          numThreads: numThreads,
+          thermalSeverity: thermalSeverity,
+        );
+      });
+    }
     final gpu = useGpu ?? Settings.instance.useGpu;
     final threads = numThreads ?? Settings.instance.numThreads;
     return _changeYoloBackend((revision) async {
-      final tier = await _desiredTierForDevice();
+      final tier = _heatRequestsSmall(thermalSeverity)
+          ? YoloInputTier.small
+          : await _desiredTierForDevice();
       await _loadYoloAtTier(
         tier: tier,
         gpu: gpu,
@@ -142,7 +158,7 @@ class ModelService {
   static const _modelLifecycleWait = Duration(seconds: 30);
 
   Future<void> _changeYoloBackend(Future<void> Function(int) change) {
-    if (yoloLoading || _yoloDisposal != null) {
+    if (yoloLoading || _disposal != null) {
       return Future.error(PlatformException(code: 'YOLO_LIFECYCLE_BUSY'));
     }
     final revision = ++_yoloBackendRevision;
@@ -289,20 +305,22 @@ class ModelService {
   /// pipeline continues with the standard 416×416 model — degraded perf
   /// but no functional regression.
   ///
-  /// Hysteresis: `severity` here is already committed via `PerformanceThrottler`'s
-  /// 60 s commit-dwell, so this method is safe from rapid warm↔hot flapping.
-  /// The `_yoloReloadBusy` guard further prevents concurrent reloads.
+  /// The caller supplies the committed severity after thermal recovery checks.
   Future<void> adjustForThermal(ThermalSeverity severity) async {
     if (!_yoloLoaded || _yoloReloadBusy) return;
-    final desired =
-        severity == ThermalSeverity.hot || severity == ThermalSeverity.critical
+    final generation = _disposeGeneration;
+    final desired = _heatRequestsSmall(severity)
         ? YoloInputTier.small
         : await _desiredTierForDevice();
     if (desired == _currentYoloTier) return;
     if (desired == YoloInputTier.small && !(await hasSmallYoloAsset())) {
       return;
     }
-    if (!_yoloLoaded || _yoloReloadBusy || yoloQuarantined || yoloLoading) {
+    if (generation != _disposeGeneration ||
+        !_yoloLoaded ||
+        _yoloReloadBusy ||
+        yoloQuarantined ||
+        yoloLoading) {
       return;
     }
     _yoloReloadBusy = true;
@@ -332,23 +350,35 @@ class ModelService {
     }
   }
 
+  static bool _heatRequestsSmall(ThermalSeverity severity) =>
+      severity.index >= ThermalSeverity.hot.index;
+
   @visibleForTesting
   YoloInputTier? debugDesiredTierForThermal(
     ThermalSeverity severity, {
     required bool hasSmall,
     required bool isLowEnd,
   }) {
-    final desired =
-        severity == ThermalSeverity.hot || severity == ThermalSeverity.critical
+    final desired = _heatRequestsSmall(severity)
         ? YoloInputTier.small
         : (isLowEnd ? YoloInputTier.small : YoloInputTier.standard);
     if (desired == YoloInputTier.small && !hasSmall) return null;
     return desired;
   }
 
-  Future<bool> loadMidas({int? numThreads}) => _depthLoading ??= _loadMidas(
-    numThreads: numThreads,
-  ).whenComplete(() => _depthLoading = null);
+  Future<bool> loadMidas({int? numThreads}) {
+    final closing = _disposal;
+    if (closing != null) {
+      final generation = _disposeGeneration;
+      return closing.timeout(_modelLifecycleWait).then((_) async {
+        if (generation != _disposeGeneration) return false;
+        return loadMidas(numThreads: numThreads);
+      });
+    }
+    return _depthLoading ??= _loadMidas(
+      numThreads: numThreads,
+    ).whenComplete(() => _depthLoading = null);
+  }
 
   Future<bool> _loadMidas({int? numThreads}) async {
     final generation = ++_depthGeneration;
@@ -359,6 +389,7 @@ class ModelService {
     if (previous is NcnnDepthProvider) await previous.shutdown();
     final threads = numThreads ?? Settings.instance.numThreads;
     final caps = await DeviceCapabilityProbe.probe();
+    if (generation != _depthGeneration) return false;
 
     final provider = await DepthProviderFactory.createAndInit(
       caps,
@@ -378,7 +409,15 @@ class ModelService {
     return provider.isReady;
   }
 
-  Future<void> dispose() async {
+  Future<void> dispose() {
+    _disposeGeneration++;
+    final closing = _disposal ??= _closeModels().whenComplete(
+      () => _disposal = null,
+    );
+    return closing.timeout(_modelLifecycleWait, onTimeout: () {});
+  }
+
+  Future<void> _closeModels() async {
     _yoloBackendRevision++;
     _yoloLoaded = false;
     _depthGeneration++;
@@ -386,20 +425,26 @@ class ModelService {
     _depthProvider = null;
     _midasLoaded = false;
     provider?.dispose();
-    final closing = _yoloDisposal ??= Future<void>.microtask(() async {
-      try {
-        await _yoloLifecycle;
-      } catch (_) {}
-      if (_yoloDecoder != null) {
-        try {
-          await _closeYoloModel();
-        } catch (_) {}
-      }
-    }).whenComplete(() => _yoloDisposal = null);
+    final depthLoading = _depthLoading;
     await Future.wait<void>([
-      closing,
+      _closeYoloAfterLoad(),
       if (provider is NcnnDepthProvider) provider.shutdown(),
-    ]).timeout(_modelLifecycleWait, onTimeout: () => <void>[]);
+      if (depthLoading != null)
+        depthLoading.then<void>((_) {}, onError: (Object _) {}),
+    ]);
+  }
+
+  Future<void> _closeYoloAfterLoad() async {
+    try {
+      await _yoloLifecycle;
+    } catch (_) {
+      // The lifecycle has settled. The interpreter may still need closing.
+    }
+    if (_yoloDecoder != null) {
+      try {
+        await _closeYoloModel();
+      } catch (_) {}
+    }
   }
 
   @visibleForTesting

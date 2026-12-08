@@ -66,14 +66,11 @@ const Set<String> kExcludedCorePermissions = {
   'android.permission.MODIFY_AUDIO_SETTINGS',
 };
 
-/// Boot-time Dart service names. Deferred names are appended only when the
-/// compiled policy allows initialization.
+/// Screen-lifetime services. Device resource monitors are owned by the active
+/// camera instead. Deferred services are appended when the profile allows it.
 class CoreBootServices {
   static const List<String> required = [
     'TTS',
-    'Battery',
-    'Thermal',
-    'Memory',
     'Earcon',
     'Compass',
     'Orientation',

@@ -32,8 +32,10 @@ class ThermalReadings {
   }) {
     final tempRaw = map?['batteryTempC'];
     final statusRaw = map?['thermalStatus'];
-    final temp = tempRaw is num ? tempRaw.toDouble() : null;
-    final status = statusRaw is num ? statusRaw.toInt() : null;
+    final temp = tempRaw is num && tempRaw.isFinite ? tempRaw.toDouble() : null;
+    final status = statusRaw is num && statusRaw.isFinite && statusRaw >= 0
+        ? statusRaw.toInt()
+        : null;
     return ThermalReadings(
       batteryTempC: temp,
       thermalStatus: status,
@@ -101,10 +103,19 @@ class ThermalReadings {
 class ThermalMonitor {
   static const MethodChannel _channel = MethodChannel('bagdar/device_info');
 
+  final Future<Map<dynamic, dynamic>?> Function() _read;
   Timer? _pollTimer;
-  bool _ready = false;
+  int _generation = 0;
   ThermalReadings _current = const ThermalReadings.unavailable();
   bool _winterMode = false;
+
+  ThermalMonitor({Future<Map<dynamic, dynamic>?> Function()? read})
+    : _read = read ?? _readAndroid;
+
+  static Future<Map<dynamic, dynamic>?> _readAndroid() async {
+    if (!Platform.isAndroid) return null;
+    return _channel.invokeMethod<Map<dynamic, dynamic>>('getThermalReadings');
+  }
 
   /// Winter Mode flag, normally driven by [WinterModeService]. When true,
   /// [ThermalReadings.severityFor] uses the 38 °C critical ceiling instead
@@ -129,50 +140,52 @@ class ThermalMonitor {
   bool get winterMode => _winterMode;
 
   ThermalReadings get current => _current;
-  bool get isReady => _ready;
+  bool get isReady => _pollTimer != null;
   ThermalSeverity get severity => _current.severity;
   double? get batteryTempC => _current.batteryTempC;
   int? get thermalStatus => _current.thermalStatus;
 
-  void Function(ThermalReadings readings)? onChanged;
+  /// Cooling takes multiple samples even when successive readings are equal.
+  void Function(ThermalReadings readings)? onSample;
 
   Future<void> init({
     Duration pollInterval = const Duration(seconds: 20),
   }) async {
-    _ready = true;
-    await refresh();
-    _pollTimer?.cancel();
+    if (isReady) return;
+    _generation++;
     _pollTimer = Timer.periodic(pollInterval, (_) {
       unawaited(refresh());
     });
+    await refresh();
   }
 
   Future<void> refresh() async {
-    if (!Platform.isAndroid) {
-      _setCurrent(const ThermalReadings.unavailable());
-      return;
-    }
-
+    final generation = _generation;
     try {
-      final result = await _channel.invokeMethod<Map<dynamic, dynamic>>(
-        'getThermalReadings',
-      );
+      final result = await _read().timeout(const Duration(seconds: 3));
+      if (generation != _generation) return;
       _setCurrent(ThermalReadings.fromMap(result, winterMode: _winterMode));
     } catch (e) {
+      if (generation != _generation) return;
       debugPrint('ThermalMonitor: refresh failed: $e');
       _setCurrent(const ThermalReadings.unavailable());
     }
   }
 
-  void dispose() {
+  void stop() {
+    _generation++;
     _pollTimer?.cancel();
     _pollTimer = null;
-    _ready = false;
+    _current = const ThermalReadings.unavailable();
+  }
+
+  void dispose() {
+    stop();
+    onSample = null;
   }
 
   void _setCurrent(ThermalReadings readings) {
-    if (readings == _current) return;
     _current = readings;
-    onChanged?.call(_current);
+    onSample?.call(readings);
   }
 }
