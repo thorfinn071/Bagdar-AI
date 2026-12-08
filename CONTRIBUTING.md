@@ -51,6 +51,19 @@ flutter analyze --no-pub
 flutter test --no-pub --concurrency=1
 ```
 
+While you work, a faster loop runs every test file except the slow replay
+and benchmark files listed in the script, compiled together into a few
+bundles, in about a minute:
+
+```powershell
+dart run tool/run_tests.dart
+```
+
+Bundled files share a process, so the script reruns any file that fails
+there in its own process before reporting it. `--full` adds the slow files,
+each in its own process and started first. Record verification with the
+commands above, which run every file in its own process.
+
 For the aggregate Core checks and stricter fixture requirements, follow
 [tool/verify_core.md](tool/verify_core.md). Native, device and experimental tools
 have additional prerequisites; use the relevant protocol instead of assuming
