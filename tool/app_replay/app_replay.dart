@@ -23,6 +23,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:sensors_plus/sensors_plus.dart';
 
 import 'package:bagdar/camera/alert_manager.dart';
@@ -89,6 +90,10 @@ class RecordedWalk {
   final String sha256;
   final String kind;
   final Map<String, Object?> models;
+
+  /// SHA-256 of the exported files this replay read, by extension. A
+  /// baseline is only comparable with a run on the same inputs.
+  final Map<String, String> inputs;
   final int lumaWidth;
   final int lumaHeight;
   final int sensorRotationDeg;
@@ -103,6 +108,7 @@ class RecordedWalk {
     this.sha256,
     this.kind,
     this.models,
+    this.inputs,
     this.lumaWidth,
     this.lumaHeight,
     this.sensorRotationDeg,
@@ -125,8 +131,8 @@ class RecordedWalk {
   }
 
   factory RecordedWalk.load(File metaFile) {
-    final meta =
-        jsonDecode(metaFile.readAsStringSync()) as Map<String, Object?>;
+    final metaBytes = metaFile.readAsBytesSync();
+    final meta = jsonDecode(utf8.decode(metaBytes)) as Map<String, Object?>;
     if (meta['format'] != kInputFormat) {
       throw FormatException('${metaFile.path}: not $kInputFormat');
     }
@@ -151,6 +157,13 @@ class RecordedWalk {
       meta['sha256']! as String,
       meta['kind']! as String,
       meta['models']! as Map<String, Object?>,
+      {
+        'json': crypto.sha256.convert(metaBytes).toString(),
+        'y8': crypto.sha256.convert(luma).toString(),
+        'f32': crypto.sha256
+            .convert(File(depthPath).readAsBytesSync())
+            .toString(),
+      },
       size[0],
       size[1],
       meta['sensor_rotation_deg']! as int,
@@ -549,6 +562,7 @@ Future<void> replayWalk(
     'kind': walk.kind,
     'sha256': walk.sha256,
     'models': walk.models,
+    'inputs': walk.inputs,
     'camera_frames': walk.frames.length,
     'first_t_us': walk.frames.first.tUs,
     'last_t_us': walk.frames.last.tUs,

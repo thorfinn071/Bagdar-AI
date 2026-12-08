@@ -137,6 +137,12 @@ void main() {
     final events = <Map<String, Object?>>[];
     await replayWalk(RecordedWalk.load(_writeWalk(dir)), events.add);
 
+    // The baseline check compares runs only on identical inputs.
+    final header = events.firstWhere((e) => e['type'] == 'walk');
+    final inputs = header['inputs']! as Map<String, String>;
+    expect(inputs.keys.toSet(), {'json', 'y8', 'f32'});
+    expect(inputs.values.every(RegExp(r'^[0-9a-f]{64}$').hasMatch), isTrue);
+
     final depthFrames = events.where((e) => e['type'] == 'depth_frame');
     expect(depthFrames, hasLength(6));
     expect(

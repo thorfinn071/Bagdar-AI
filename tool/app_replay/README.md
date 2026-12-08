@@ -60,6 +60,8 @@ flutter test --no-pub tool/app_replay/app_replay_test.dart          # about 3 mi
 python -B tool/app_replay/evaluate.py                               # writes output/app-replay/report/
 ```
 
+`check.ps1` (below) runs the last two commands and compares the result with the baseline.
+
 You only need to export again when a walk, a model or the MiDaS crop rule changes. After an app
 change, run only the last two commands.
 
@@ -83,6 +85,44 @@ pass `--partial`, and the report then names the missing walks.
 - **Before the arbiter:** alert-frame episodes on empty walks, both found by the analysers and
   passed on by the controller. These can be compared with the 2026-12-08 camera-gap numbers.
 - **The run header:** the git commit, and whether `lib/` had uncommitted changes.
+
+## Baseline and regression check
+
+`baseline.json` records what the app said on every walk at the commit in its `measured` field.
+It holds each walk's warnings with their times, the distance at the first warning, the report's
+metrics, and the SHA-256 of every exported input file. The replay is deterministic, so the
+check is exact:
+
+```powershell
+powershell -File tool/app_replay/check.ps1                   # replay, then compare; exit 1 on failure
+```
+
+The check fails in three cases:
+
+- **Different inputs.** The exported inputs differ from the baseline's, so the runs can't be
+  compared. Export again from the same archives, or update the baseline on purpose.
+- **A regression in the live app.** Examples: a new false warning on an empty or beside walk, a
+  caught object now missed, a first warning more than 0.1 m closer to the object, more early
+  warnings, or the railing no longer warned.
+- **Any other change in the live app's warnings.** This includes improvements.
+
+The `object_sim` stream is reported but never fails the check. `evaluate.py --check` writes the
+result to `output/app-replay/report/check.json`.
+
+When an app change alters the warnings on purpose, update the baseline in the same commit:
+
+```powershell
+powershell -File tool/app_replay/check.ps1 -UpdateBaseline
+```
+
+The update refuses a run whose live warnings got worse. `-AcceptRegressions` records such a run
+anyway, and lists the accepted regressions in the file, so the commit's diff shows them.
+`tool/verify_core.ps1` runs the check when the inputs are present. Without them, an ordinary
+run reports `missing_inputs` and a `-Rc` run fails.
+
+The inputs (about 1.5 GB) stay local and are not in the research data release yet. Anyone else
+who runs the check needs the same Stray Scanner archives (hashes in `walks.json`) and an export
+that reproduces the baseline's input hashes.
 
 ## Limits
 

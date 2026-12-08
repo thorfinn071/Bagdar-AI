@@ -9,8 +9,11 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from types import SimpleNamespace
+
 import numpy as np
 
+import baseline
 import evaluate
 from walk_geometry import SmoothedOrientation, crop_top_for_pitch, raw_pitch_roll, read_walks, walking_flags
 
@@ -68,7 +71,8 @@ def walk_events(walk_id, kind, minutes, targets=None, dispatches=(), alerts=()):
     """A replayed walk: camera frames every 100 ms, depth on every other one."""
     frames = int(minutes * 600)
     events = [{"type": "walk", "walk": walk_id, "kind": kind, "sha256": walk_id[0] * 64,
-               "models": {"yolo": "y"}, "camera_frames": frames, "first_t_us": 0,
+               "models": {"yolo": "y"}, "inputs": {"json": "j" * 64, "y8": "y" * 64, "f32": "f" * 64},
+               "camera_frames": frames, "first_t_us": 0,
                "last_t_us": (frames - 1) * 100_000}]
     for i in range(frames):
         t = i * 100_000
@@ -80,7 +84,8 @@ def walk_events(walk_id, kind, minutes, targets=None, dispatches=(), alerts=()):
                            "analyser": [{"type": a} for at, a in alerts if at == t],
                            "alerts": []})
     for t, stream, key in dispatches:
-        events.append({"walk": walk_id, "type": "dispatch", "stream": stream, "t_us": t, "speech_key": key})
+        events.append({"walk": walk_id, "type": "dispatch", "stream": stream, "t_us": t, "speech_key": key,
+                       "priority": "p0Emergency"})
     return events
 
 
@@ -109,12 +114,28 @@ class EvaluateTest(unittest.TestCase):
                                                (2_200_000, "live", "hazard_low_obstacle")])  # 1.8 m
         self.events += walk_events("e/ahead.zip", "ahead", 0.1, targets=approach)
 
-    def run_log(self, events, walks=None):
+    def read(self, events):
         with tempfile.TemporaryDirectory() as folder:
             log = Path(folder) / "replay.jsonl"
             log.write_text("\n".join(json.dumps(e) for e in events) + "\n", encoding="utf-8")
-            run, walks_seen = evaluate.read_log(log)
+            return evaluate.read_log(log)
+
+    def run_log(self, events, walks=None):
+        run, walks_seen = self.read(events)
         return evaluate.evaluate(run, walks_seen, walks or self.walks)
+
+    def baseline_of(self, events):
+        run, walks_seen = self.read(events)
+        summary, rows = evaluate.evaluate(run, walks_seen, self.walks)
+        return baseline.make_baseline(run, walks_seen, summary, rows)
+
+    def edited(self, walk_id, drop=(), add=()):
+        """self.events with some dispatches of one walk removed (by time) or added."""
+        events = [e for e in self.events
+                  if not (e.get("walk") == walk_id and e["type"] == "dispatch" and e["t_us"] in drop)]
+        events += [{"walk": walk_id, "type": "dispatch", "stream": stream, "t_us": t, "speech_key": key,
+                    "priority": "p0Emergency"} for t, stream, key in add]
+        return events
 
     def test_streams_and_kinds(self):
         summary, rows = self.run_log(self.events)
@@ -153,6 +174,90 @@ class EvaluateTest(unittest.TestCase):
     def test_a_log_without_a_run_header_is_refused(self):
         with self.assertRaises(SystemExit):
             self.run_log(self.events[1:])
+
+
+class BaselineTest(EvaluateTest):
+    """The baseline check, on the same synthetic log as EvaluateTest."""
+
+    def compare(self, events):
+        return baseline.compare(self.baseline_of(self.events), self.baseline_of(events))
+
+    def test_the_same_run_passes(self):
+        result = self.compare(self.events)
+        self.assertEqual(result, {"problems": [], "regressions": [], "changes": [], "info": []})
+
+    def test_a_new_false_warning_is_a_regression(self):
+        result = self.compare(self.edited("c/beside.zip", add=[(1_000_000, "live", "hazard_curb")]))
+        self.assertIn("live: c/beside.zip: 0 -> 1 false warnings", result["regressions"])
+        self.assertIn("live: beside_warned: 0 -> 1", result["regressions"])
+        self.assertEqual(len(result["changes"]), 1)
+
+    def test_a_missed_object_is_a_regression(self):
+        result = self.compare(self.edited("d/ahead.zip", drop=[2_200_000]))
+        self.assertIn("live: d/ahead.zip: caught at 1.8 m before, now missed", result["regressions"])
+        self.assertIn("live: ahead_caught: 1 -> 0", result["regressions"])
+
+    def test_a_later_first_warning_is_a_regression_beyond_the_tolerance(self):
+        later = self.edited("d/ahead.zip", drop=[2_200_000], add=[(2_500_000, "live", "hazard_low_obstacle")])
+        self.assertIn("live: d/ahead.zip: first warning at 1.5 m, was 1.8 m", self.compare(later)["regressions"])
+        slightly = self.edited("d/ahead.zip", drop=[2_200_000], add=[(2_300_000, "live", "hazard_low_obstacle")])
+        result = self.compare(slightly)
+        self.assertEqual(result["regressions"], [], "0.1 m later is within the tolerance")
+        self.assertEqual(len(result["changes"]), 1, "but it is still a change")
+
+    def test_an_improvement_is_a_change_not_a_regression(self):
+        result = self.compare(self.edited("a/empty.zip", drop=[1_000_000]))
+        self.assertEqual(result["regressions"], [])
+        self.assertEqual(result["changes"],
+                         ["live: a/empty.zip: warnings hazard_stairs_down@1.0s -> none"])
+
+    def test_the_real_hazard_must_stay_warned(self):
+        result = self.compare(self.edited("b/rail.zip", drop=[5_000_000]))
+        self.assertIn("live: b/rail.zip: the real hazard is no longer warned", result["regressions"])
+
+    def test_simulation_object_warnings_are_reported_not_gated(self):
+        result = self.compare(self.edited("c/beside.zip", add=[(1_000_000, "object_sim", "generic_obstacle_ahead")]))
+        self.assertEqual(result["regressions"], [])
+        self.assertEqual(result["changes"], [])
+        self.assertEqual(len(result["info"]), 1)
+
+    def test_other_inputs_cannot_be_compared(self):
+        events = [dict(e, inputs={"json": "x" * 64, "y8": "y" * 64, "f32": "f" * 64})
+                  if e["type"] == "walk" and e["walk"] == "a/empty.zip" else e for e in self.events]
+        result = self.compare(events)
+        self.assertEqual(len(result["problems"]), 1)
+        self.assertIn("exported inputs differ", result["problems"][0])
+
+    def gate(self, events, folder, **flags):
+        run, walks_seen = self.read(events)
+        summary, rows = evaluate.evaluate(run, walks_seen, self.walks)
+        path = Path(folder) / "baseline.json"
+        args = SimpleNamespace(output=Path(folder), check=None, update_baseline=None, accept_regressions=False)
+        for key, value in flags.items():
+            setattr(args, key, path if value is True else value)
+        evaluate.gate_baseline(args, run, walks_seen, summary, rows)
+        return path
+
+    def test_update_refuses_a_regression_unless_accepted(self):
+        worse = self.edited("c/beside.zip", add=[(1_000_000, "live", "hazard_curb")])
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.gate(self.events, folder, update_baseline=True)
+            self.gate(self.events, folder, check=True)
+            with self.assertRaises(SystemExit):
+                self.gate(worse, folder, check=True)
+            with self.assertRaises(SystemExit):
+                self.gate(worse, folder, update_baseline=True)
+            self.assertNotIn("accepted_regressions", json.loads(path.read_text(encoding="utf-8")))
+            self.gate(worse, folder, update_baseline=True, accept_regressions=True)
+            accepted = json.loads(path.read_text(encoding="utf-8"))["accepted_regressions"]
+            self.assertIn("live: c/beside.zip: 0 -> 1 false warnings", accepted)
+            self.gate(worse, folder, check=True)
+
+    def test_a_partial_replay_cannot_be_checked(self):
+        events = [dict(e, only="corridor") if e["type"] == "run" else e for e in self.events]
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(SystemExit):
+                self.gate(events, folder, update_baseline=True)
 
 
 if __name__ == "__main__":

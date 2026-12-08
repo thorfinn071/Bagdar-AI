@@ -138,6 +138,22 @@ The original camera shadow wiring is unchanged; this metric provider is only
 an explicit synthetic benchmark input. See
 `docs/blender-visible-body-evaluation-2026-10-04.md` and its protocol.
 
+# App replay of the dev walks (2026-12-08)
+
+The verifier also runs `tool/app_replay/check.ps1`. It replays the 41 dev
+Stray Scanner walks through the app's own depth and feedback code, and compares
+every live warning with `tool/app_replay/baseline.json`. It fails on a
+regression, such as a new false warning, a missed object or a later first
+warning. It also fails on any other change to the live warnings, and on inputs
+whose hashes differ from the baseline's. When an app change alters the warnings
+on purpose, the baseline is updated in the same commit
+(`check.ps1 -UpdateBaseline`).
+
+The exported inputs (about 1.5 GB) are local and not in the research data
+release. An ordinary run without them records the stage as `missing_inputs`,
+and a `-Rc` run fails it. This is a software replay of iPhone recordings, not
+device evidence. See `tool/app_replay/README.md`.
+
 # Retired camera-only research gates (2026-12-08)
 
 The camera-only walking research below was removed from the Flutter suite and

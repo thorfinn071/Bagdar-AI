@@ -27,6 +27,11 @@ before the arbiter, to compare with the 2026-12-08 camera-gap numbers
 (output/camera-gap-2026-12-08/results.md).
 
     python -B tool/app_replay/evaluate.py [--log output/app-replay/replay.jsonl] [--partial]
+
+With --check the run is also compared with the committed baseline (tool/app_replay/baseline.json,
+see baseline.py) and the exit code is 1 on any regression or change of the live warnings.
+--update-baseline rewrites that file from this run; it refuses when the live stream got worse
+unless --accept-regressions is given, which records the accepted regressions in the file.
 """
 
 import argparse
@@ -36,10 +41,12 @@ import json
 from pathlib import Path
 from statistics import median
 
-from walk_geometry import REPO, read_walks
+import baseline as baseline_check
+from walk_geometry import HERE, REPO, read_walks
 
 DEFAULT_LOG = REPO / "output" / "app-replay" / "replay.jsonl"
 DEFAULT_OUTPUT = REPO / "output" / "app-replay" / "report"
+DEFAULT_BASELINE = HERE / "baseline.json"
 LOG_FORMAT = "bagdar-app-replay-log-v1"
 STREAMS = ("live", "object_sim")
 CAUGHT_WITHIN_M = 2.5
@@ -55,6 +62,7 @@ class Walk:
         self.kind = header["kind"]
         self.sha256 = header["sha256"]
         self.models = header["models"]
+        self.inputs = header.get("inputs")
         self.duration_us = header["last_t_us"] - header["first_t_us"]
         self.frames = []  # (t_us, target_m, walking)
         self.depth_frames = []
@@ -307,7 +315,16 @@ def main():
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--partial", action="store_true",
                         help="score the walks in the log even if some walks.json walks are missing")
+    gate = parser.add_mutually_exclusive_group()
+    gate.add_argument("--check", type=Path, nargs="?", const=DEFAULT_BASELINE, metavar="BASELINE",
+                      help="compare with the baseline; exit 1 on a regression or change of live warnings")
+    gate.add_argument("--update-baseline", type=Path, nargs="?", const=DEFAULT_BASELINE, metavar="BASELINE",
+                      help="write the baseline from this run")
+    parser.add_argument("--accept-regressions", action="store_true",
+                        help="let --update-baseline record a run whose live warnings got worse")
     args = parser.parse_args()
+    if (args.check or args.update_baseline) and args.partial:
+        parser.error("--check and --update-baseline need every walk; drop --partial")
 
     expected = read_walks(args.walks)["walks"] if args.walks else read_walks()["walks"]
     run, walks = read_log(args.log)
@@ -324,6 +341,49 @@ def main():
     notes = [(walk["id"], walk["note"]) for walk in expected if walk.get("note") and walk["id"] in walks]
     (args.output / "report.md").write_text(markdown(summary, notes), encoding="utf-8")
     print((args.output / "report.md").read_text(encoding="utf-8"))
+    if args.check or args.update_baseline:
+        gate_baseline(args, run, walks, summary, rows)
+
+
+def print_section(title, lines):
+    if lines:
+        print(f"{title}:")
+        for line in lines:
+            print(f"  - {line}")
+
+
+def gate_baseline(args, run, walks, summary, rows):
+    if run["only"]:
+        raise SystemExit("the log replayed only some walks (BAGDAR_APP_REPLAY_ONLY); replay them all")
+    if any(walk.inputs is None for walk in walks.values()):
+        raise SystemExit("the log has no input hashes; replay again with the current app_replay_test.dart")
+    current = baseline_check.make_baseline(run, walks, summary, rows)
+    path = args.check or args.update_baseline
+    previous = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+    if args.check and previous is None:
+        raise SystemExit(f"{path} does not exist; create it with --update-baseline")
+    result = baseline_check.compare(previous, current) if previous else None
+    if result:
+        (args.output / "check.json").write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
+        print_section("Cannot compare", result["problems"])
+        print_section("REGRESSIONS (live)", result["regressions"])
+        print_section("Changes (live)", result["changes"])
+        print_section("Changes (object_sim, not gated)", result["info"])
+    if args.check:
+        if result["problems"] or result["regressions"] or result["changes"]:
+            hint = ("" if result["problems"] or result["regressions"] else
+                    " The live warnings changed without getting worse: if that is intended, run with"
+                    " --update-baseline and commit baseline.json with the change.")
+            raise SystemExit(f"app replay check: FAIL against {path}.{hint}")
+        print(f"app replay check: pass against {path}")
+        return
+    if result and result["regressions"] and not args.accept_regressions:
+        raise SystemExit("not updating the baseline: the live warnings got worse (listed above). "
+                         "Fix them, or pass --accept-regressions to record them in the baseline.")
+    if result and result["regressions"]:
+        current["accepted_regressions"] = result["regressions"]
+    path.write_text(json.dumps(current, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    print(f"wrote {path}")
 
 
 if __name__ == "__main__":
