@@ -244,42 +244,50 @@ void main() {
       );
     });
 
-    test('cold-start emits unfiltered results until buffer is full', () {
+    bool centerDeadZone(List<DepthHazard> out) => out.any(
+      (h) => h.zone == HazardZone.center && h.type == DepthHazardType.deadZone,
+    );
+
+    // Until 2026-12-08 the first four frames after start or reset passed
+    // every candidate through unconfirmed, which made single-frame curb and
+    // stairs-down warnings at the start of every scan.
+    test('cold start needs the same confirmation: a single hazard frame '
+        'gives nothing', () {
       final analyzer = GroundPlaneAnalyzer();
-      final map = makeStableHazardMap();
-
-      analyzer.analyze(map);
-      analyzer.analyze(map);
-      final out = analyzer.analyze(map);
-
-      expect(
-        out.any(
-          (h) =>
-              h.zone == HazardZone.center && h.type == DepthHazardType.deadZone,
-        ),
-        isTrue,
-      );
+      expect(analyzer.analyze(makeStableHazardMap()), isEmpty);
+      for (int i = 0; i < 4; i++) {
+        expect(analyzer.analyze(makeFlat(0.5)), isEmpty);
+      }
     });
 
-    test('resetTemporalFilter restores cold-start behaviour', () {
-      final analyzer = GroundPlaneAnalyzer();
-      final flat = makeFlat(0.5);
-      for (int i = 0; i < 5; i++) {
-        analyzer.analyze(flat);
+    /// Frames of [map] until a centre dead zone is confirmed.
+    int framesToConfirm(GroundPlaneAnalyzer analyzer) {
+      final map = makeStableHazardMap();
+      for (int frame = 1; frame <= 10; frame++) {
+        if (centerDeadZone(analyzer.analyze(map))) return frame;
       }
+      return -1;
+    }
+
+    test('cold start confirms a persistent hazard as fast as mid-scan, '
+        'and never on its first frame', () {
+      final midScan = GroundPlaneAnalyzer();
+      for (int i = 0; i < 5; i++) {
+        midScan.analyze(makeFlat(0.5));
+      }
+      final steady = framesToConfirm(midScan);
+      expect(steady, greaterThan(1));
+      expect(framesToConfirm(GroundPlaneAnalyzer()), steady);
+    });
+
+    test('resetTemporalFilter clears history: after a reset a hazard is '
+        'confirmed as from a cold start', () {
+      final analyzer = GroundPlaneAnalyzer();
+      final cold = framesToConfirm(GroundPlaneAnalyzer());
+      expect(framesToConfirm(analyzer), cold);
 
       analyzer.resetTemporalFilter();
-      final map = makeStableHazardMap();
-      analyzer.analyze(map);
-      analyzer.analyze(map);
-      final out = analyzer.analyze(map);
-      expect(
-        out.any(
-          (h) =>
-              h.zone == HazardZone.center && h.type == DepthHazardType.deadZone,
-        ),
-        isTrue,
-      );
+      expect(framesToConfirm(analyzer), cold);
     });
   });
 
