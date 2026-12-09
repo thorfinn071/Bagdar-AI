@@ -2,15 +2,18 @@
 
 Audit finding [H-07](bagdar-logic-reliability-safety-audit-2026-11-12.md#h-07): the tracker
 calls an object "approaching" when its box grows, without separating the phone's own motion. This
-note measures how often that happens to static objects on the 41 dev walks. It then tests a
-correction that uses only what an Android phone knows live.
+note measures how often that happens to static objects on the 41 dev walks. It then tests two
+corrections that use only what an Android phone knows live:
+
+- an IMU correction for the phone's walking speed;
+- a side-cut rule for boxes cut by a side edge of the frame.
 
 **Evidence scope.** Every number below comes from a software replay of the 41 dev Stray Scanner
 walks (iPhone recordings) or from synthetic geometry. Nothing was run on an emulator or a phone.
-The correction is a prototype: `Tracker.egoMotion` is null in the app, so the app's behaviour is
-unchanged. H-07 stays open.
+Both corrections are prototypes and are off in the app: `Tracker.egoMotion` is null and
+`Tracker.ignoreSideCutGrowth` is false. The app's behaviour is unchanged, and H-07 stays open.
 
-Replay run: commit `c4799fa`, no uncommitted `lib/` changes, 41 walks. The live-warning check
+Replay run: commit `a030ae3`, no uncommitted `lib/` changes, 41 walks. The live-warning check
 (`tool/app_replay/check.ps1`) passed against `baseline.json` with the new logging and the shadow
 trackers running.
 
@@ -66,14 +69,25 @@ has such an id. Something stopped each one before the arbiter: the approach cool
 **Where they come from.** All 23 frames are in 5 of the 41 walks: the 90° turn corridors
 (`corridor_05`, `corridor_06`). Every flagged track is a YOLO `person` box on something static.
 
-- **20 frames: a box cut by the left frame edge during the turn.** The box grows because more of
-  the object comes into view as the phone turns, not because of forward motion.
-- **3 frames: slow walking.** The phone moved at 0.17–0.30 m/s, below the replay's 0.3 m/s walking
-  flag, so the tracker applied no walking boost at all.
+- **21 frames: a box cut by a side edge of the frame.** In 20 of them the box touched the left
+  edge in that frame. In the other, it had touched an edge earlier in its size window.
+- **2 frames: slow walking, inside the frame.** The phone moved at 0.17 and 0.30 m/s, below the
+  replay's 0.3 m/s walking flag, so the tracker applied no walking boost at all.
 
 The "standing" rows above are therefore mostly slow walking, not a still phone.
 
-## Step 3: the correction prototype
+**The phone was mostly not turning.** The replay logs the heading change the gyroscope saw over
+the previous second (`EgoMotionEstimator.headingChangeDeg`). On 18 of the 21 side-cut frames it
+was 0.6–6.0°. Over all frames it was 2.4° at the median and 16° at the 95th percentile. The
+other 3 frames came mid-turn, at 39–70°.
+
+The growth comes from the detector re-fitting a partly visible object. In
+`corridor_05/90turn_chair_ahead`, one box's bottom jumped from row 0.46 to 0.75 within 100 ms.
+Its floor depth went from 4.2 m to 2.0 m while the phone moved about 5 cm, and its height doubled
+in the same frame. In the second take of that walk, the box bottom flipped between rows of about
+0.41 and 0.55 from one frame to the next.
+
+## Step 3: an IMU correction
 
 A static object at optical-axis depth z grows in height at d(ln h)/dt = v·cos θ / z, and in area
 twice as fast. Here v is the phone's speed over the floor and θ is the camera's downward tilt.
@@ -110,39 +124,62 @@ In the replay, two shadow trackers ran on the app's own detections:
 - `true`: the odometry speed instead. This is an oracle for scoring, not something the app can
   do.
 
-Neither shadow feeds the alerts.
+## Step 4: a side-cut rule
+
+Most false flags are a detection problem, not a speed problem, so the second prototype uses only
+the box. With `Tracker.ignoreSideCutGrowth`, a track gets no `approaching` or `dynamic` flag from
+growth when its box touched a side edge of the frame (within 1% of the frame width) at any of the
+size samples its growth rate is measured over. A box cut by the frame does not show the object's
+full size. The absolute vehicle size rule (a vehicle box over 35% of the frame) still applies.
+
+A gyroscope condition ("only while the phone turns") was considered and left out. With any
+threshold above 6° a second, it would have kept 18 of the 21 side-cut frames, because the phone
+was barely turning on them.
+
+The replay runs the rule alone (`edge`), with the IMU correction (`imu_edge`) and with the oracle
+(`true_edge`). It also logs, for every app track, whether its size window holds a side-cut box
+(`shadow.side_cut`).
+
+None of the shadow trackers feeds the alerts.
 
 ## Before and after
 
 Camera frames with an approach candidate on static objects. Software replay, 41 dev walks, 3,543
 frames.
 
-| Walks | Motion | Today | IMU prototype | True-speed oracle |
-| --- | --- | --- | --- | --- |
-| empty | walking | 0 | 0 | 0 |
-| empty | standing | 4 (1.0%) | 0 | 2 (0.5%) |
-| beside | walking | 0 | 0 | 0 |
-| beside | standing | 0 | 0 | 0 |
-| ahead | walking | 13 (1.5%) | 9 (1.0%) | 11 (1.3%) |
-| ahead | standing | 6 (0.6%) | 0 | 4 (0.4%) |
-| **all** | | **23 (0.65%)** | **9 (0.25%)** | **17 (0.48%)** |
+| Walks | Motion | Today | IMU | Oracle | Side-cut | Side-cut + IMU | Side-cut + oracle |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| empty | walking | 0 | 0 | 0 | 0 | 0 | 0 |
+| empty | standing | 4 (1.0%) | 0 | 2 (0.5%) | 1 (0.3%) | 0 | 1 (0.3%) |
+| beside | walking | 0 | 0 | 0 | 0 | 0 | 0 |
+| beside | standing | 0 | 0 | 0 | 0 | 0 | 0 |
+| ahead | walking | 13 (1.5%) | 9 (1.0%) | 11 (1.3%) | 0 | 0 | 0 |
+| ahead | standing | 6 (0.6%) | 0 | 4 (0.4%) | 1 (0.1%) | 0 | 0 |
+| **all** | | **23 (0.65%)** | **9 (0.25%)** | **17 (0.48%)** | **2 (0.06%)** | **0** | **1 (0.03%)** |
 
-The IMU prototype removes 14 of the 23 frames. The 9 that remain are all edge-cut `person` boxes
-in two turn walks. Their floor depth was known, so the old factor was not used for them.
-
-The oracle shows where most of the reduction comes from. With the exact speed, only 6 frames go
+**IMU correction.** It removes 14 of the 23 frames. The 9 that remain are all side-cut `person`
+boxes in two turn walks. Their floor depth was known, so the old factor was not used for them.
+The oracle shows where most of the reduction comes from: with the exact speed, only 6 frames go
 away. The IMU prototype removes more because its speed bound is loose, so it raises every
 threshold further. That is less sensitivity in general, not a better model of the phone's own
-motion. The edge-cut boxes are not a speed problem at all: 16 of the oracle's 17 remaining frames
-are edge-cut boxes.
+motion. 16 of the oracle's 17 remaining frames are side-cut boxes.
 
-## The cost: real approaches flagged later
+**Side-cut rule.** It removes 21 of the 23 frames. The 2 left are the slow-walking frames inside
+the frame. With the IMU correction as well, none is left.
+
+## The cost: real approaches flagged later or not at all
 
 The dev walks hold no moving objects, so they cannot show the other side. The sweep
 `tool/app_replay/approach_sensitivity_test.dart` uses exact synthetic geometry: pitch 70°, a
-1.7 m person, boxes every 100 ms from 8 m, the app's camera model and the real `Tracker`. It
-reports the ground distance at the first `approaching` flag. The prototype column uses 1.8× the
-user's speed (the replay's median IMU bound). The cap column uses 1.6 m/s.
+1.7 m person 0.5 m wide, boxes every 100 ms from 8 m, the app's camera model and the real
+`Tracker`. Boxes are exact. Real YOLO boxes jitter and drop out, so real distances would be
+shorter.
+
+### IMU correction
+
+The sweep reports the ground distance at the first `approaching` flag for a person straight
+ahead. The prototype column uses 1.8× the user's speed (the replay's median IMU bound). The cap
+column uses 1.6 m/s.
 
 | User (m/s) | Person (m/s) | Today | Exact speed | IMU prototype | At the 1.6 m/s cap |
 | --- | --- | --- | --- | --- | --- |
@@ -159,9 +196,6 @@ user's speed (the replay's median IMU bound). The cap column uses 1.6 m/s.
 | 1.0 | 1.0 | 4.2 m | 2.2 m | none | none |
 | 1.0 | 1.5 | 4.5 m | 3.3 m | none | none |
 
-Boxes in this sweep are exact. Real YOLO boxes jitter and drop out, so real distances would be
-shorter.
-
 - **Standing users keep today's behaviour.** The still case gets no allowance. This matters
   because Core is a stationary-inspection build. An allowance of 0.3 m/s would have moved the
   first flag on a person walking at 0.5 m/s from 2.9 m to 1.4 m.
@@ -170,26 +204,63 @@ shorter.
 - **With the exact speed, the same rule does what H-07 asks.** The false flags on a static person
   disappear, and most real approaches are still flagged at 2.1–4.4 m.
 
+### Side-cut rule
+
+**On the replay** the rule takes growth evidence away often. 619 of the 1,475 track frames (42%)
+had a side-cut box in their size window. So did 131 of the 189 track frames with a label the
+approach rule can flag (person, dog, cat, vehicles). Those `person` boxes are detections on
+static things at the frame edge in narrow corridors. The replay holds no real person, so it cannot
+say what the rule costs on one.
+
+**In the sweep** a person walks towards the user on a collision course from a bearing right of
+the optical axis. The detector box is clipped at the frame edge. The frame's half width is about
+27.5°. "Last" is the nearest distance at which the track was still flagged. The sweep stops at
+about 1.3 m, where the person's head leaves the top of the frame.
+
+| User (m/s) | Person (m/s) | Bearing | Today: first (last) | Side-cut rule: first (last) | Box first cut |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 1.0 | 0° | 4.2 m (1.4 m) | 4.2 m (1.4 m) | never |
+| 0 | 1.0 | 10° | 4.2 m (1.4 m) | 4.2 m (1.4 m) | never |
+| 0 | 1.0 | 15° | 4.2 m (1.4 m) | 4.2 m (1.6 m) | 1.5 m |
+| 0 | 1.0 | 20° | 4.3 m (1.5 m) | 4.3 m (2.9 m) | 2.8 m |
+| 0 | 1.0 | 25° | 4.4 m (1.5 m) | **none** | 8.0 m |
+| 0 | 0.5 | 20° | 3.0 m (1.4 m) | 3.0 m (2.9 m) | 2.8 m |
+| 0 | 0.5 | 25° | 3.0 m (1.5 m) | **none** | 8.0 m |
+| 1.0 | 1.0 | 20° | 4.2 m (1.6 m) | 4.2 m (3.0 m) | 2.8 m |
+| 1.0 | 1.0 | 25° | 4.4 m (1.6 m) | **none** | 8.0 m |
+
+- **Straight ahead, and up to 15° off, nothing changes** down to 1.6 m.
+- **At 20° the first flag is unchanged, but the flag ends at about 2.9 m,** when the head reaches
+  the frame edge. Today it lasts to about 1.5 m.
+- **Within about 2.5° of the frame edge, the person is never flagged.** The box is cut from the
+  start.
+
 ## Decision
 
-Do not turn the prototype on in the app.
+Do not turn either prototype on yet.
 
-- On these walks the false approach flags are rare (0.65% of frames) and none reached the
-  arbiter.
-- The IMU-only bound removes them mainly by being loose. In the synthetic sweep, that same
-  looseness hides real approaches while the user walks.
+- Both remove false flags that are rare (0.65% of frames) and that never reached the arbiter on
+  these walks. YOLO object warnings are off in the Core build, so neither changes what a Core
+  user hears today.
+- **The side-cut rule is the better candidate.** It needs only the box, removes 21 of the 23
+  false frames, and changes nothing for a person approaching from straight ahead. Its cost is at
+  the sides of the frame: no flag near the edge, and the flag ends once the box reaches it. That
+  cost has only been measured on synthetic boxes.
+- **The IMU correction should wait for a tighter speed.** It removes false flags mainly by being
+  loose, and in the sweep that same looseness hides real approaches while the user walks.
 
-The limit is speed accuracy, not the growth model. Next steps:
+Next steps:
 
-1. **A tighter speed.**
+1. **Moving-object recordings.** A person or bicycle approaching from ahead and from the side,
+   while the user stands and while the user walks. This measures both costs on real YOLO boxes,
+   which the dev walks cannot.
+2. **A tighter speed.**
    - Per-user step-length calibration.
    - The hardware depth sensor or ARCore pose on phones that have them (see the
      [RGB-D roadmap](bagdar-rgbd-roadmap-2026-11-10.md)).
    - Using a speed estimate instead of an upper bound, and accepting some false flags.
-2. **A frame-edge rule.** Do not read growth as approach while the box touches a side edge and the
-   gyroscope shows the phone turning. That is where all 9 remaining replay flags come from.
-3. **Moving-object recordings.** A person or bicycle approaching while the user walks and while
-   the user stands, to measure the sweep's other side on real YOLO boxes.
+3. **If the side-cut rule is turned on,** say what it means for the user: a person at the edge of
+   the view is not reported as approaching until more of them is in view.
 
 ## Limits
 
@@ -201,6 +272,10 @@ The limit is speed accuracy, not the growth model. Next steps:
   or a less clear rhythm.
 - The 5° pitch margin was measured on these same walks. The 0.75 m step bound is a generic adult
   value. The still allowance of zero was chosen from the synthetic sweep.
+- The 1% side-cut margin was not tuned. The side-cut candidate boxes on these walks end within
+  0.2% of the edge.
+- The synthetic boxes are exact and clipped at the edge. A detector's box for a partly visible
+  person may be shaped differently.
 - Corridor_08 and the `test` split were not used.
 
 ## Reproduce
@@ -216,4 +291,5 @@ flutter test --no-pub tool/app_replay/approach_sensitivity_test.dart
 ```
 
 `approach_flags.py` writes `output/app-replay/approach-flags/report.md`, `summary.json` and
-`walks.json`. The sweep writes `output/app-replay/approach-sensitivity.json`.
+`walks.json`. The sweep writes `output/app-replay/approach-sensitivity.json` and
+`output/app-replay/side-cut-sensitivity.json`.
