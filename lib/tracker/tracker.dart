@@ -5,6 +5,7 @@ import '../models/constants.dart';
 import '../services/tts_service.dart';
 import '../utils/distance_utils.dart' show smoothDistM;
 import 'appearance.dart';
+import 'ego_motion.dart';
 import 'hungarian.dart';
 import 'raw_det.dart';
 import 'track.dart';
@@ -105,6 +106,14 @@ class Tracker {
 
   bool userWalking = false;
   static const double _kEgoMotionApproachBoost = 1.8;
+
+  /// H-07 prototype, off by default. When set, every approach threshold
+  /// rises by the growth a static object could show at the phone's speed and
+  /// the box's floor depth ([StaticGrowth.relativeRateHigh]), instead of the
+  /// fixed [_kEgoMotionApproachBoost] while [userWalking]. Where that depth is
+  /// unknown (box cut off at the frame bottom, floor point above the horizon)
+  /// the fixed boost still applies. Null keeps today's rule everywhere.
+  EgoMotion? egoMotion;
 
   List<Track> update(List<RawDet> dets, int imgW, int imgH, DateTime now) {
     _predictTick = 0;
@@ -380,6 +389,24 @@ class Tracker {
           final areaRate = (ar1 - ar0) / dt;
           final heightRate = (h1 - h0) / dt;
 
+          // H-07: the growth a static object could show from the phone's own
+          // motion, as d(ln h)/dt. Null without [egoMotion] or a floor depth.
+          final staticRate = _staticRelativeRate(det.y2, imgH);
+          (double, double) egoAdjusted(double areaT, double heightT) {
+            if (staticRate != null) {
+              // Measured against the newest (largest) size: a static box grows
+              // at most h1 * staticRate, area 2 * ar1 * staticRate.
+              return (areaT + 2 * staticRate * ar1, heightT + staticRate * h1);
+            }
+            if (userWalking) {
+              return (
+                areaT * _kEgoMotionApproachBoost,
+                heightT * _kEgoMotionApproachBoost,
+              );
+            }
+            return (areaT, heightT);
+          }
+
           if (isVehicle(t.label)) {
             final closeRange = t.distM > 0 && t.distM <= 4.0;
 
@@ -402,10 +429,7 @@ class Tracker {
               areaT *= 0.6;
               heightT *= 0.6;
             }
-            if (userWalking) {
-              areaT *= _kEgoMotionApproachBoost;
-              heightT *= _kEgoMotionApproachBoost;
-            }
+            (areaT, heightT) = egoAdjusted(areaT, heightT);
             if ((areaRate >= areaT || heightRate >= heightT) &&
                 _freshGrowthConfirms(t, areaT, heightT)) {
               t.approaching = true;
@@ -427,21 +451,16 @@ class Tracker {
             double heightT = weatherDegraded
                 ? kPedApproachHeightRateT * _kPedWeatherBoost
                 : kPedApproachHeightRateT;
-            if (userWalking) {
-              areaT *= _kEgoMotionApproachBoost;
-              heightT *= _kEgoMotionApproachBoost;
-            }
+            (areaT, heightT) = egoAdjusted(areaT, heightT);
             if (areaRate >= areaT || heightRate >= heightT) {
               t.approaching = true;
             }
           }
 
-          final dynAreaT = userWalking
-              ? kPedApproachAreaRateT * _kEgoMotionApproachBoost
-              : kPedApproachAreaRateT;
-          final dynHeightT = userWalking
-              ? kPedApproachHeightRateT * _kEgoMotionApproachBoost
-              : kPedApproachHeightRateT;
+          final (dynAreaT, dynHeightT) = egoAdjusted(
+            kPedApproachAreaRateT,
+            kPedApproachHeightRateT,
+          );
           if ((areaRate >= dynAreaT || heightRate >= dynHeightT) &&
               _freshGrowthConfirms(t, dynAreaT, dynHeightT)) {
             t.dynamicThreat = true;
@@ -449,6 +468,15 @@ class Tracker {
         }
       }
     }
+  }
+
+  /// [StaticGrowth.relativeRateHigh] for a box whose bottom is at pixel row
+  /// [boxBottom] of an upright frame [imgH] high, or null without
+  /// [egoMotion].
+  double? _staticRelativeRate(double boxBottom, int imgH) {
+    final ego = egoMotion;
+    if (ego == null || imgH <= 0) return null;
+    return StaticGrowth.relativeRateHigh(bottomV: boxBottom / imgH, ego: ego);
   }
 
   bool _shouldFastTrackVeryCloseCenter(RawDet det, int imgW, DateTime now) {
