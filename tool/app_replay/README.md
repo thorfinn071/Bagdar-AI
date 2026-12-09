@@ -185,6 +185,25 @@ clearance. See [the note](../../docs/dataset-privacy-check-2026-12-09.md).
 python -B tool/app_replay/privacy_scan.py     # about 1 minute; writes output/app-replay/privacy/report.md
 ```
 
+## Demo video: LiDAR method and camera only
+
+`demo_video.py` plays recorded walks with what two frozen research methods decided on every frame:
+the depth-sensor method `flat_plus_continued_low` (LiDAR fused with YOLO boxes, plus the
+low-obstacle rule) and `camera_only` (YOLO + MiDaS). It reads the per-frame rows of the
+2026-12-08 camera-gap replay and recomputes nothing. A warning is red when it points within 0.6 m
+of the walk's object (`walks.json` `target`) and orange when it points elsewhere, such as a wall
+at a turn. Each method's warning start is a beep: high for LiDAR, low for camera only. See
+[the note](../../docs/lidar-demo-video-2026-12-09.md).
+
+```powershell
+python -B tool/app_replay/demo_video.py --replay output/camera-gap-2026-12-08/replay        # the reel, about 75 s
+python -B tool/app_replay/demo_video.py corridor_07/ahead_1_12cm.zip --replay output/camera-gap-2026-12-08/replay
+```
+
+It writes `output/demo-video/reel.mp4` (or one video per named walk) and `summary.json`. It
+refuses walks that the privacy scan found people in, unless `--allow-people` is given for a video
+that stays private.
+
 ## Low-obstacle slices
 
 `lowobs_bands_test.dart` runs the app's floor fit on every exported MiDaS frame and writes, per
