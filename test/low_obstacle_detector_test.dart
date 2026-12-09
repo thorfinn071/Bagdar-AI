@@ -333,24 +333,21 @@ void main() {
       expect(r.bandFrameHit, isFalse);
     });
 
-    test(
-      'a box in the far part of the lane fills a slice before it fills '
-      '20% of the lane',
-      () {
-        final r = _frame(_scene(boxHeight: 0.30, boxForward: 1.4));
-        expect(
-          r.laneHitFraction!,
-          lessThan(LowObstacleDetector.kMinLaneHitFraction),
-        );
-        expect(
-          r.bandHitFraction!,
-          greaterThan(LowObstacleDetector.kBandMinHitFraction),
-        );
-        expect(r.frameHit, isFalse);
-        expect(r.bandFrameHit, isTrue);
-        expect(r.zone, HazardZone.center);
-      },
-    );
+    test('a box in the far part of the lane fills a slice before it fills '
+        '20% of the lane', () {
+      final r = _frame(_scene(boxHeight: 0.30, boxForward: 1.4));
+      expect(
+        r.laneHitFraction!,
+        lessThan(LowObstacleDetector.kMinLaneHitFraction),
+      );
+      expect(
+        r.bandHitFraction!,
+        greaterThan(LowObstacleDetector.kBandMinHitFraction),
+      );
+      expect(r.frameHit, isFalse);
+      expect(r.bandFrameHit, isTrue);
+      expect(r.zone, HazardZone.center);
+    });
 
     test('the same box beside the lane fills no slice', () {
       final r = _frame(
