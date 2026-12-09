@@ -251,7 +251,7 @@ void main() {
   });
 
   test(
-    'the H-07 shadow logs both trackers and never changes the warnings',
+    'the H-07 shadow logs its trackers and never changes the warnings',
     () async {
       Future<List<Map<String, Object?>>> run({required bool imu}) async {
         final events = <Map<String, Object?>>[];
@@ -278,8 +278,19 @@ void main() {
         track.keys,
         containsAll(['id', 'approaching', 'dynamic', 'dist_m']),
       );
-      expect((track['shadow']! as Map).keys, {'imu', 'true', 'static_rate'});
+      expect((track['shadow']! as Map).keys, {
+        'imu',
+        'true',
+        'edge',
+        'imu_edge',
+        'true_edge',
+        'static_rate',
+        'side_cut',
+      });
+      expect((track['shadow']! as Map)['side_cut'], isFalse);
       expect((tracked.last['ego']! as Map)['true_speed'], 0.5);
+      // The synthetic phone never turns.
+      expect((tracked.last['ego']! as Map)['turn_1s'], closeTo(0, 1e-9));
       expect(
         shadowed.firstWhere((e) => e['type'] == 'walk')['imu'],
         isA<Map<String, Object?>>(),

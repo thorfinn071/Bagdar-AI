@@ -12,6 +12,11 @@
 // real distances are shorter. The speed bound follows the replay's IMU bound:
 // 1.8 times the true speed (its median), and the 1.6 m/s cap it falls back to
 // when the step rhythm is unclear.
+//
+// A second sweep measures the cost of Tracker.ignoreSideCutGrowth: a person
+// on a collision course from off-centre bearings, whose box reaches a side
+// edge of the frame as they come near. Writes
+// output/app-replay/side-cut-sensitivity.json.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -61,6 +66,86 @@ RawDet? _person(double groundM) {
     dist: groundM < 2 ? 'close' : 'medium',
     distM: groundM,
   );
+}
+
+/// A person [groundM] ahead along a bearing [bearingDeg] right of the
+/// optical axis, their box clipped to the frame as a detector reports it.
+/// Null once no part is in view.
+RawDet? _personAtBearing(double groundM, double bearingDeg) {
+  final bearing = bearingDeg * math.pi / 180;
+  final forward = groundM * math.cos(bearing);
+  final lateral = groundM * math.sin(bearing);
+  final (bottom, zFeet) = _project(forward, 0);
+  final (top, zHead) = _project(forward, _personM);
+  if (bottom >= 1 || top <= 0) return null;
+  // The tilted camera sees the head nearer than the feet, so the upper body
+  // lies further from the image centre: the box spans both.
+  const focalPx = kDefaultFocalPerLongSide * _h;
+  double left(double z) => _w / 2 + (lateral - _personWidthM / 2) / z * focalPx;
+  double right(double z) =>
+      _w / 2 + (lateral + _personWidthM / 2) / z * focalPx;
+  final x1 = math.max(0.0, math.min(left(zFeet), left(zHead)));
+  final x2 = math.min(_w.toDouble(), math.max(right(zFeet), right(zHead)));
+  if (x2 <= x1) return null;
+  return RawDet(
+    label: 'person',
+    x1: x1,
+    y1: top * _h,
+    x2: x2,
+    y2: bottom * _h,
+    cx: (x1 + x2) / 2,
+    cy: (top + bottom) / 2 * _h,
+    conf: 0.9,
+    dist: groundM < 2 ? 'close' : 'medium',
+    distM: groundM,
+  );
+}
+
+/// For a person closing at [closingMps] along [bearingDeg]: the ground
+/// distance (m) at the first and the last `approaching` flag with today's
+/// rule and with the side-cut rule, and where the box first touches a side
+/// edge. Nulls when it never happens before 0.5 m or the person leaves the
+/// frame.
+Map<String, double?> _sideCutRun(
+  double bearingDeg,
+  double closingMps, {
+  required bool userWalking,
+}) {
+  Tracker make(bool rule) => Tracker()
+    ..userWalking = userWalking
+    ..isCalibrated = false
+    ..ignoreSideCutGrowth = rule;
+  final today = make(false);
+  final rule = make(true);
+  double? todayAt, ruleAt, cutAt, todayLast, ruleLast;
+  final t0 = DateTime(2026, 12, 9);
+  for (var i = 0; i <= 400; i++) {
+    final ground = _startM - closingMps * 0.1 * i;
+    if (ground < 0.5) break;
+    final det = _personAtBearing(ground, bearingDeg);
+    if (det == null) break;
+    if (cutAt == null && Tracker.touchesSide(det.x1, det.x2, _w)) {
+      cutAt = ground;
+    }
+    final at = t0.add(Duration(milliseconds: 100 * i));
+    final a = today.update([det], _w, _h, at);
+    final b = rule.update([det], _w, _h, at);
+    if (a.isNotEmpty && a.single.approaching) {
+      todayAt ??= ground;
+      todayLast = ground;
+    }
+    if (b.isNotEmpty && b.single.approaching) {
+      ruleAt ??= ground;
+      ruleLast = ground;
+    }
+  }
+  return {
+    'today_m': todayAt,
+    'today_last_m': todayLast,
+    'side_cut_rule_m': ruleAt,
+    'side_cut_rule_last_m': ruleLast,
+    'first_cut_m': cutAt,
+  };
 }
 
 /// Ground distance (m) at the first `approaching` flag, or null if none
@@ -144,6 +229,48 @@ void main() {
     // A person standing still is never flagged by the prototype.
     for (final r in rows.where((r) => r['person_mps'] == 0)) {
       expect(r['prototype_m'], isNull, reason: '$r');
+    }
+  });
+
+  test('approach flag distance off-centre, today vs the side-cut rule', () {
+    // The frame's half width is atan(240 / (0.72 * 640)), about 27.5 degrees.
+    const bearings = <double>[0, 10, 15, 20, 25];
+    final rows = <Map<String, Object?>>[];
+    for (final (user, person) in [(0.0, 1.0), (0.0, 0.5), (1.0, 1.0)]) {
+      for (final bearing in bearings) {
+        rows.add({
+          'user_mps': user,
+          'person_mps': person,
+          'bearing_deg': bearing,
+          ..._sideCutRun(bearing, user + person, userWalking: user > 0),
+        });
+      }
+    }
+    final out = File('output/app-replay/side-cut-sensitivity.json')
+      ..parent.createSync(recursive: true);
+    out.writeAsStringSync(
+      const JsonEncoder.withIndent(
+        ' ',
+      ).convert({'pitch_deg': _pitch, 'start_m': _startM, 'rows': rows}),
+    );
+    String m(Object? v) => v == null ? '-' : (v as double).toStringAsFixed(1);
+    final table = [
+      'user  person  bearing  today (last)  side-cut rule (last)  first cut',
+      for (final r in rows)
+        [
+          r['user_mps'],
+          r['person_mps'],
+          r['bearing_deg'],
+          '${m(r['today_m'])} (${m(r['today_last_m'])})',
+          '${m(r['side_cut_rule_m'])} (${m(r['side_cut_rule_last_m'])})',
+          m(r['first_cut_m']),
+        ].join('  '),
+    ];
+    // ignore: avoid_print
+    print(table.join('\n'));
+    // Straight ahead the box never reaches a side edge: no change.
+    for (final r in rows.where((r) => r['bearing_deg'] == 0)) {
+      expect(r['side_cut_rule_m'], r['today_m'], reason: '$r');
     }
   });
 }

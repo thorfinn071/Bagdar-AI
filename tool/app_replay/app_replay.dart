@@ -278,12 +278,27 @@ class EgoShadow {
   final StreamController<AccelerometerEvent> _accel = StreamController();
   final Tracker imuTracker = Tracker();
   final Tracker trueTracker = Tracker();
+
+  /// The same three rules with [Tracker.ignoreSideCutGrowth]: today's rule,
+  /// the IMU prototype, the odometry oracle.
+  final Tracker edgeTracker = Tracker()..ignoreSideCutGrowth = true;
+  final Tracker imuEdgeTracker = Tracker()..ignoreSideCutGrowth = true;
+  final Tracker trueEdgeTracker = Tracker()..ignoreSideCutGrowth = true;
   final ImuTicker _motionTicks;
   final ImuTicker _pitchTicks;
   EgoMotion? lastImu;
   double? lastTrueSpeed;
-  Map<int, Track> _imuTracks = const {};
-  Map<int, Track> _trueTracks = const {};
+  double? lastTurnDeg;
+  Map<String, Map<int, Track>> _tracks = const {};
+
+  /// Shadow tracker names, as logged per track.
+  static const List<String> kShadowTrackers = [
+    'imu',
+    'true',
+    'edge',
+    'imu_edge',
+    'true_edge',
+  ];
 
   EgoShadow(this.imu)
     // FallDetector reads both sensors every 50 ms, OrientationService the
@@ -334,6 +349,7 @@ class EgoShadow {
     }
     lastImu = ego;
     lastTrueSpeed = trueSpeed;
+    lastTurnDeg = estimator.headingChangeDeg(now);
     final oracle = ego == null
         ? null
         : EgoMotion(
@@ -341,22 +357,24 @@ class EgoShadow {
             pitchDeg: ego.pitchDeg,
             pitchUncertaintyDeg: ego.pitchUncertaintyDeg,
           );
-    for (final (tracker, motion) in [
-      (imuTracker, ego),
-      (trueTracker, oracle),
+    final next = <String, Map<int, Track>>{};
+    for (final (name, tracker, motion) in [
+      ('imu', imuTracker, ego),
+      ('true', trueTracker, oracle),
+      ('edge', edgeTracker, null),
+      ('imu_edge', imuEdgeTracker, ego),
+      ('true_edge', trueEdgeTracker, oracle),
     ]) {
       tracker
         ..userWalking = walking
         ..isCalibrated = false
         ..depthProviderAvailable = depthReady
         ..egoMotion = motion;
+      next[name] = {
+        for (final t in tracker.update(dets, imgW, imgH, now)) t.id: t,
+      };
     }
-    _imuTracks = {
-      for (final t in imuTracker.update(dets, imgW, imgH, now)) t.id: t,
-    };
-    _trueTracks = {
-      for (final t in trueTracker.update(dets, imgW, imgH, now)) t.id: t,
-    };
+    _tracks = next;
   }
 
   Map<String, Object?> frameJson() => {
@@ -370,10 +388,15 @@ class EgoShadow {
       final e => _round(e.pitchUncertaintyDeg, 2),
     },
     'true_speed': lastTrueSpeed,
+    'turn_1s': switch (lastTurnDeg) {
+      null => null,
+      final d => _round(d, 2),
+    },
   };
 
   /// The shadow trackers' flags for the app tracker's [t] (same detections,
-  /// so the same track ids), and the static growth bound used.
+  /// so the same track ids), the static growth bound used, and whether the
+  /// box touched a side edge within its size window.
   Map<String, Object?> trackJson(Track t, double uprightH) {
     List<bool>? flags(Track? s) =>
         s == null ? null : [s.approaching, s.dynamicThreat];
@@ -382,9 +405,9 @@ class EgoShadow {
         ? null
         : StaticGrowth.relativeRateHigh(bottomV: t.y2 / uprightH, ego: ego);
     return {
-      'imu': flags(_imuTracks[t.id]),
-      'true': flags(_trueTracks[t.id]),
+      for (final name in kShadowTrackers) name: flags(_tracks[name]?[t.id]),
       'static_rate': rate == null ? null : _round(rate, 4),
+      'side_cut': Tracker.sideCutInWindow(t),
     };
   }
 

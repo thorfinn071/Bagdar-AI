@@ -59,16 +59,17 @@ class ExportImuTest(unittest.TestCase):
             export_imu.read_imu_csv("header\n")
 
 
-def track(id_, app=(False, False), imu=(False, False), true=(False, False), conf=0.9, dist="medium", dist_m=3.0,
-          static_rate=0.3):
+def track(id_, app=(False, False), imu=(False, False), true=(False, False), edge=(False, False), conf=0.9,
+          dist="medium", dist_m=3.0, static_rate=0.3, side_cut=False):
     return {"label": "person", "id": id_, "conf": conf, "dist": dist, "dist_m": dist_m,
             "approaching": app[0], "dynamic": app[1],
-            "shadow": {"imu": list(imu), "true": list(true), "static_rate": static_rate}}
+            "shadow": {"imu": list(imu), "true": list(true), "edge": list(edge), "imu_edge": list(imu),
+                       "true_edge": list(true), "static_rate": static_rate, "side_cut": side_cut}}
 
 
-def frame(walk, t_us, walking, tracks):
+def frame(walk, t_us, walking, tracks, turn=None):
     return {"type": "camera_frame", "walk": walk, "t_us": t_us, "walking": walking, "tracks": tracks,
-            "ego": {"speed_high": 0.9, "true_speed": 0.5 if walking else 0.0}}
+            "ego": {"speed_high": 0.9, "true_speed": 0.5 if walking else 0.0, "turn_1s": turn}}
 
 
 class ScorerTest(unittest.TestCase):
@@ -90,7 +91,7 @@ class ScorerTest(unittest.TestCase):
             frame("w/empty", 200_000, True, [track(1), track(2, app=(False, True), true=(False, True))]),
             frame("w/empty", 300_000, False, [track(2, app=(True, False))]),
         ]}}
-        groups, speed, rows = approach_flags.score(walks)
+        groups, speed, rows, turn = approach_flags.score(walks)
         walking = groups[("empty", "walking")]
         self.assertEqual(walking["frames"], 3)
         self.assertEqual(walking["track_frames"], 4)
@@ -106,7 +107,7 @@ class ScorerTest(unittest.TestCase):
         self.assertEqual(speed["frames"], 4)
         self.assertEqual(rows[0]["app_candidate_frames"], 4)
 
-        summary = approach_flags.summarise(groups, speed)
+        summary = approach_flags.summarise(groups, speed, turn)
         empty_walking = summary["groups"][0]
         self.assertEqual((empty_walking["kind"], empty_walking["motion"]), ("empty", "walking"))
         self.assertAlmostEqual(empty_walking["app"]["candidate_frame_share"], 1.0)
@@ -120,7 +121,7 @@ class ScorerTest(unittest.TestCase):
             {"stream": "object_sim", "event": "delivered", "action_id": approach},
         ], "dispatch": [{"stream": "object_sim", "action_id": approach},
                         {"stream": "object_sim", "action_id": "object-1-2"}]}
-        _, _, rows = approach_flags.score({"w": walk})
+        _, _, rows, _ = approach_flags.score({"w": walk})
         self.assertEqual((rows[0]["approach_admissions"], rows[0]["approach_dispatches"]), (1, 1))
 
     def test_a_still_phone_is_not_scored_as_a_bound(self):
@@ -128,10 +129,40 @@ class ScorerTest(unittest.TestCase):
         still["ego"] = {"speed_high": 0.0, "true_speed": 0.2}
         moving = frame("w", 100_000, True, [])
         moving["ego"] = {"speed_high": 0.4, "true_speed": 0.5}
-        _, speed, _ = approach_flags.score({"w": {"header": {"kind": "empty"}, "dispatch": [],
-                                                  "frames": [still, moving]}})
+        _, speed, _, _ = approach_flags.score({"w": {"header": {"kind": "empty"}, "dispatch": [],
+                                                     "frames": [still, moving]}})
         self.assertEqual((speed["still_frames"], speed["still_true_max"]), (1, 0.2))
         self.assertEqual((speed["frames"], speed["below_true"]), (1, 1))
+
+    def test_side_cut_cost_and_heading_change_at_candidates(self):
+        walks = {"w/ahead": {"header": {"kind": "ahead"}, "dispatch": [], "frames": [
+            # A side-cut candidate the edge rule drops, while the phone barely turns.
+            frame("w/ahead", 0, True, [track(1, app=(True, True), side_cut=True),
+                                       track(2, side_cut=True)], turn=2.5),
+            # A candidate inside the frame, which the edge rule keeps.
+            frame("w/ahead", 100_000, True, [track(3, app=(True, False), edge=(True, False))], turn=30.0),
+            frame("w/ahead", 200_000, True, [], turn=None),
+        ]}}
+        groups, speed, rows, turn = approach_flags.score(walks)
+        group = groups[("ahead", "walking")]
+        self.assertEqual(group["side_cut_track_frames"], 2)
+        self.assertEqual(group["app"]["candidate_frames"], 2)
+        self.assertEqual(group["edge"]["candidate_frames"], 1)
+        self.assertEqual(turn["frames"], [2.5, 30.0])
+        self.assertEqual(turn["side_cut_candidates"], [2.5])
+        self.assertEqual(turn["other_candidates"], [30.0])
+        summary = approach_flags.summarise(groups, speed, turn)
+        self.assertEqual(summary["groups"][0]["side_cut_track_frames"], 2)
+        self.assertIsNone(summary["groups"][0]["edge"]["candidates_without_floor_depth"])
+        self.assertEqual(summary["heading_change_1s"]["side_cut_candidates"], {"frames": 1, "values": [2.5]})
+        report = approach_flags.markdown({"commit": "abcdef0"}, summary, rows)
+        self.assertIn("| app | imu | true | edge | imu_edge | true_edge |", report)
+
+    def test_a_log_from_before_the_edge_rule_is_refused(self):
+        old = track(1)
+        del old["shadow"]["edge"]
+        with self.assertRaises(ValueError):
+            approach_flags.flags_of(old, "edge")
 
     def test_a_log_without_the_shadow_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
