@@ -32,6 +32,30 @@ DateTime _after(double seconds) =>
 
 double _sin(double hz, double t) => math.sin(2 * math.pi * hz * t);
 
+/// Feeds [seconds] of still accelerometer and a gyroscope of [gyro](t) every
+/// 50 ms, for a portrait phone at 70 degrees pitch.
+void _feedGyro(
+  EgoMotionEstimator e,
+  double seconds,
+  (double, double, double) Function(double t) gyro,
+) {
+  const pitch = 70 * math.pi / 180;
+  for (var i = 0; i * 0.05 <= seconds + 1e-9; i++) {
+    final t = i * 0.05;
+    final at = _t0.add(Duration(milliseconds: i * 50));
+    final (x, y, z) = gyro(t);
+    e
+      ..addAccelerometer(at, 0, _g * math.sin(pitch), _g * math.cos(pitch))
+      ..addGyroscope(at, x, y, z);
+  }
+}
+
+/// A turn about the vertical at [radPerS], in the axes of [_feedGyro]'s phone.
+(double, double, double) _aboutGravity(double radPerS) {
+  const pitch = 70 * math.pi / 180;
+  return (0, radPerS * math.sin(pitch), radPerS * math.cos(pitch));
+}
+
 void main() {
   test('no estimate without enough fresh history', () {
     final e = EgoMotionEstimator();
@@ -107,5 +131,30 @@ void main() {
       e.pitchUncertaintyDeg(_t0),
       EgoMotionEstimator.kMaxPitchUncertaintyDeg,
     );
+  });
+
+  test('the heading change integrates the gyroscope about gravity', () {
+    final e = EgoMotionEstimator();
+    _feedGyro(e, 2.0, (_) => _aboutGravity(0.5));
+    // 0.5 rad/s over the last second.
+    expect(e.headingChangeDeg(_after(2.0)), closeTo(0.5 * 180 / math.pi, 1e-6));
+
+    final tilt = EgoMotionEstimator();
+    _feedGyro(tilt, 2.0, (_) => (0.5, 0, 0));
+    expect(tilt.headingChangeDeg(_after(2.0)), closeTo(0, 1e-9));
+
+    // Side-to-side sway at 1 Hz returns to the same heading each second.
+    final sway = EgoMotionEstimator();
+    _feedGyro(sway, 2.0, (t) => _aboutGravity(0.5 * _sin(1, t)));
+    expect(sway.headingChangeDeg(_after(2.0)), closeTo(0, 0.05));
+  });
+
+  test('no heading change without a fresh gyroscope', () {
+    final e = EgoMotionEstimator();
+    expect(e.headingChangeDeg(_t0), isNull);
+    _feedGyro(e, 2.0, (_) => _aboutGravity(0.5));
+    expect(e.headingChangeDeg(_after(2.6)), isNull, reason: 'stale');
+    e.reset();
+    expect(e.headingChangeDeg(_after(2.0)), isNull);
   });
 }

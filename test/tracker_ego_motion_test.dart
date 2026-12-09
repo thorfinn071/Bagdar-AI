@@ -1,6 +1,8 @@
 // Audit finding H-07: box growth from the phone's own walking must not read
 // as an approaching object. Tracker.egoMotion (off by default) raises the
-// approach thresholds by the growth a static object could show.
+// approach thresholds by the growth a static object could show;
+// Tracker.ignoreSideCutGrowth (off by default) ignores the growth of boxes cut
+// by a side edge of the frame.
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -77,6 +79,37 @@ EgoMotion _ego(double speedHigh) => EgoMotion(
 );
 
 double _cos(double pitchDeg) => math.cos((90 - pitchDeg) * math.pi / 180);
+
+/// A person box at [x1]..[x1] + 0.2 of the frame width, bottom at 0.75 of
+/// the height, [height] high (fraction of the frame).
+RawDet _sidePerson(double height, {double x1 = 0}) {
+  final left = x1 * _w;
+  final right = left + 0.2 * _w;
+  const bottom = 0.75 * _h;
+  final top = bottom - height * _h;
+  return RawDet(
+    label: 'person',
+    x1: left,
+    y1: top,
+    x2: right,
+    y2: bottom,
+    cx: (left + right) / 2,
+    cy: (top + bottom) / 2,
+    conf: 0.9,
+    dist: 'medium',
+    distM: 2.0,
+  );
+}
+
+/// The confirmed track of each frame (null before confirmation), 100 ms
+/// apart; frame i shows [det](i).
+List<Track?> _frames(Tracker tracker, int count, RawDet Function(int i) det) =>
+    [
+      for (var i = 0; i < count; i++)
+        tracker
+            .update([det(i)], _w, _h, _t0.add(Duration(milliseconds: 100 * i)))
+            .singleOrNull,
+    ];
 
 void main() {
   group('StaticGrowth', () {
@@ -187,6 +220,112 @@ void main() {
       expect(with_.approaching, without.approaching);
       expect(with_.dynamicThreat, without.dynamicThreat);
       expect(with_.approaching, isTrue);
+    });
+  });
+
+  group('Tracker.ignoreSideCutGrowth', () {
+    test('a box within 1% of the frame width of a side edge is cut', () {
+      expect(Tracker.touchesSide(0, 100, _w), isTrue);
+      expect(Tracker.touchesSide(0.01 * _w, 100, _w), isTrue);
+      expect(Tracker.touchesSide(0.011 * _w, 100, _w), isFalse);
+      expect(Tracker.touchesSide(300, 0.99 * _w, _w), isTrue);
+      expect(Tracker.touchesSide(300, 0.989 * _w, _w), isFalse);
+      expect(Tracker.touchesSide(0, 100, 0), isFalse);
+    });
+
+    // The dev-walk false flags: a box cut by the left edge whose height
+    // doubled in 0.7 s while YOLO re-fitted a partly visible static object.
+    RawDet doubling(int i, {double x1 = 0}) =>
+        _sidePerson(0.28 + 0.04 * i, x1: x1);
+
+    test('a side-cut box that doubles in height is flagged today, not with '
+        'the rule', () {
+      final today = _frames(Tracker()..isCalibrated = false, 8, doubling).last!;
+      expect(today.approaching, isTrue);
+      expect(today.dynamicThreat, isTrue);
+      expect(today.lastSideCutAt, _t0.add(const Duration(milliseconds: 700)));
+      expect(Tracker.sideCutInWindow(today), isTrue);
+
+      final rule = _frames(
+        Tracker()
+          ..isCalibrated = false
+          ..ignoreSideCutGrowth = true,
+        8,
+        doubling,
+      ).last!;
+      expect(rule.approaching, isFalse);
+      expect(rule.dynamicThreat, isFalse);
+    });
+
+    test('the same growth inside the frame is still flagged with the rule', () {
+      final t = _frames(
+        Tracker()
+          ..isCalibrated = false
+          ..ignoreSideCutGrowth = true,
+        8,
+        (i) => doubling(i, x1: 0.3),
+      ).last!;
+      expect(t.lastSideCutAt, isNull);
+      expect(t.approaching, isTrue);
+      expect(t.dynamicThreat, isTrue);
+    });
+
+    test('growth counts again once no sample of the window was cut', () {
+      // Cut for frames 0-2, then 2% inside the edge. Frame 0 only creates the
+      // track; the window holds the last $kApproachHistLen samples, so frame 8
+      // is the first whose window has no cut sample.
+      RawDet leaving(int i) => doubling(i, x1: i < 3 ? 0 : 0.02);
+      // Track is mutable: read each frame's state as it happens.
+      List<(bool, bool)?> run(Tracker tracker) => [
+        for (var i = 0; i < 9; i++)
+          switch (tracker
+              .update(
+                [leaving(i)],
+                _w,
+                _h,
+                _t0.add(Duration(milliseconds: 100 * i)),
+              )
+              .singleOrNull) {
+            null => null,
+            final t => (t.approaching, Tracker.sideCutInWindow(t)),
+          },
+      ];
+      expect(kApproachHistLen, 6);
+      final rule = run(
+        Tracker()
+          ..isCalibrated = false
+          ..ignoreSideCutGrowth = true,
+      );
+      expect(rule[7], (false, true));
+      expect(rule[8], (true, false));
+
+      final today = run(Tracker()..isCalibrated = false);
+      expect(today[7], (true, true));
+    });
+
+    test('a side-cut vehicle still trips the absolute size rule', () {
+      RawDet car(int _) => const RawDet(
+        label: 'car',
+        x1: 0,
+        y1: 0.2 * _h,
+        x2: 0.7 * _w,
+        y2: 0.8 * _h,
+        cx: 0.35 * _w,
+        cy: 0.5 * _h,
+        conf: 0.9,
+        dist: 'medium',
+        distM: 3.0,
+      );
+      final t = _frames(
+        Tracker()
+          ..isCalibrated = false
+          ..ignoreSideCutGrowth = true,
+        7,
+        car,
+      ).last!;
+      expect(Tracker.sideCutInWindow(t), isTrue);
+      expect(t.areaHist.last.$2, greaterThanOrEqualTo(kVehBboxDangerAreaRatio));
+      expect(t.approaching, isTrue);
     });
   });
 }

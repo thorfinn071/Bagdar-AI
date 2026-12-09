@@ -72,8 +72,12 @@ class EgoMotionEstimator {
 
   static const double kMaxPitchUncertaintyDeg = 15.0;
 
+  /// Gyroscope history [headingChangeDeg] integrates.
+  static const Duration kTurnWindow = Duration(seconds: 1);
+
   final ListQueue<(DateTime, double)> _vertical = ListQueue();
   final ListQueue<(DateTime, double)> _tiltRate = ListQueue();
+  final ListQueue<(DateTime, double)> _turnRate = ListQueue();
   double _gx = 0, _gy = 0, _gz = 0;
   DateTime? _lastAccelAt;
   DateTime? _lastGyroAt;
@@ -108,6 +112,34 @@ class EgoMotionEstimator {
     // Pitch (atan2(|y|, z)) turns about the device x axis.
     _tiltRate.addLast((at, x.abs()));
     _trim(_tiltRate, at.subtract(kTiltWindow));
+    // The heading turns about gravity: the rate is the gyroscope's component
+    // along the low-passed gravity direction. Needs an accelerometer first.
+    final g = math.sqrt(_gx * _gx + _gy * _gy + _gz * _gz);
+    if (_lastAccelAt != null && g >= 1.0 && y.isFinite && z.isFinite) {
+      _turnRate.addLast((at, (x * _gx + y * _gy + z * _gz) / g));
+      _trim(_turnRate, at.subtract(kTurnWindow));
+    }
+  }
+
+  /// How far the phone's heading turned (degrees, unsigned) over the last
+  /// [kTurnWindow], from the gyroscope about gravity. Null when the gyroscope
+  /// is stale or has fewer than two samples in the window.
+  double? headingChangeDeg(DateTime now) {
+    final last = _lastGyroAt;
+    if (last == null || now.difference(last) > kMaxSampleAge) return null;
+    final from = now.subtract(kTurnWindow);
+    final samples = [
+      for (final s in _turnRate)
+        if (!s.$1.isBefore(from) && !s.$1.isAfter(now)) s,
+    ];
+    if (samples.length < 2) return null;
+    var radians = 0.0;
+    for (var i = 1; i < samples.length; i++) {
+      final dt =
+          samples[i].$1.difference(samples[i - 1].$1).inMicroseconds / 1e6;
+      radians += (samples[i].$2 + samples[i - 1].$2) / 2 * dt;
+    }
+    return radians.abs() * 180 / math.pi;
   }
 
   static void _trim(ListQueue<(DateTime, double)> q, DateTime from) {
@@ -223,6 +255,7 @@ class EgoMotionEstimator {
   void reset() {
     _vertical.clear();
     _tiltRate.clear();
+    _turnRate.clear();
     _lastAccelAt = null;
     _lastGyroAt = null;
   }
