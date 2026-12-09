@@ -175,6 +175,16 @@ camera model, and counts which warnings a lane gate (0.4 m half-width, within 2.
 python -B tool/app_replay/object_ground.py    # about 5 s; writes output/app-replay/object-ground/report.md
 ```
 
+## Privacy scan
+
+`privacy_scan.py` lists the walks where YOLO sees a person, with a contact sheet, and checks each
+video for an audio track and location, device or date tags. It is a first pass before sharing, not a
+clearance. See [the note](../../docs/dataset-privacy-check-2026-12-09.md).
+
+```powershell
+python -B tool/app_replay/privacy_scan.py     # about 1 minute; writes output/app-replay/privacy/report.md
+```
+
 ## Low-obstacle slices
 
 `lowobs_bands_test.dart` runs the app's floor fit on every exported MiDaS frame and writes, per
