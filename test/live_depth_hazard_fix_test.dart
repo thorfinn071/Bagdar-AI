@@ -3,11 +3,15 @@
 //    (raw / frame 95th percentile) instead of raw values around 40-1000;
 //  * DepthPipelineController does not speak nearFieldIntrusion, pothole or
 //    stepUp until a LiDAR-tuned detector replaces them.
+// 2026-12-09: overhead is passed on only when the rows it reads can see the
+// horizon, which at the app's crop needs a pitch above about 101 degrees.
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 
 import 'package:bagdar/camera/depth_pipeline_controller.dart';
 import 'package:bagdar/services/depth_provider.dart';
@@ -15,6 +19,7 @@ import 'package:bagdar/services/device_capability.dart';
 import 'package:bagdar/services/model_service.dart';
 import 'package:bagdar/services/ncnn_depth_processor.dart';
 import 'package:bagdar/services/ncnn_depth_worker_types.dart';
+import 'package:bagdar/services/orientation_service.dart';
 import 'package:bagdar/utils/depth_hazard.dart';
 import 'package:bagdar/utils/depth_map_ops.dart';
 import 'package:bagdar/utils/ground_plane_analyzer.dart';
@@ -241,8 +246,23 @@ void main() {
       });
     });
 
-    test('muted types are not spoken; stairs, overhead and curb are', () async {
+    /// Feeds six hazards through the controller with the phone held at
+    /// [pitchDeg] and returns the types it passes on.
+    Future<Set<DepthHazardType>> passedOn(double pitchDeg) async {
       final vm = CameraViewModel();
+      final sensor = StreamController<AccelerometerEvent>();
+      await vm.orientation.init(accelerometer: sensor.stream);
+      final radians = pitchDeg * math.pi / 180;
+      sensor.add(
+        AccelerometerEvent(
+          0,
+          9.81 * math.sin(radians),
+          9.81 * math.cos(radians),
+          DateTime.utc(2026, 12, 9),
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(vm.orientation.pitch, closeTo(pitchDeg, 1e-6));
       final controller = DepthPipelineController(
         vm: vm,
         models: ModelService.instance,
@@ -278,11 +298,56 @@ void main() {
         ),
       );
       final alerts = await pending;
-      expect(alerts.map((a) => a.hazard.type).toSet(), {
+      vm.orientation.dispose();
+      await sensor.close();
+      return alerts.map((a) => a.hazard.type).toSet();
+    }
+
+    test('at the advised pitch muted types and overhead are not spoken; '
+        'stairs and curb are', () async {
+      expect(await passedOn(70), {
+        DepthHazardType.stairsDown,
+        DepthHazardType.curb,
+      });
+    });
+
+    test('overhead is spoken once its rows can see the horizon', () async {
+      expect(await passedOn(105), {
         DepthHazardType.stairsDown,
         DepthHazardType.overhead,
         DepthHazardType.curb,
       });
+    });
+  });
+
+  group('overhead rows and the horizon', () {
+    bool reach(double pitch, double crop) =>
+        GroundPlaneAnalyzer.overheadRowsReachHorizon(
+          pitchDeg: pitch,
+          cropTopFraction: crop,
+        );
+
+    test(
+      'at the app crop the rows look at the floor up to about 101 degrees',
+      () {
+        for (final pitch in [0.0, 30.0, 60.0, 68.0, 75.0, 89.0, 100.0]) {
+          final crop = OrientationService.cropTopFracForPitch(pitch);
+          expect(reach(pitch, crop), isFalse, reason: 'pitch $pitch');
+        }
+        expect(reach(102, 0.55), isTrue);
+      },
+    );
+
+    test('an uncropped map held upright reaches the horizon', () {
+      // Without the crop, row 50 of 256 is above the image centre, which is
+      // what the check was written for.
+      expect(reach(90, 0), isTrue);
+      expect(reach(80, 0), isTrue);
+    });
+
+    test('an unknown pitch or crop keeps the check', () {
+      expect(reach(double.nan, 0.55), isTrue);
+      expect(reach(70, double.nan), isTrue);
     });
   });
 }

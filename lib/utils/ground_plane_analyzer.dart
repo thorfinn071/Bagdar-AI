@@ -2,6 +2,7 @@ import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import '../models/constants.dart';
 import '../models/plane_fit_quality.dart';
 import 'depth_hazard.dart';
 
@@ -725,6 +726,32 @@ class GroundPlaneAnalyzer {
   static const double _kOverheadMinCoverage = 0.05;
   static const int _kOverheadMaxVerticalSpread = 25;
   static const double _kOverheadMinHorizontalSpan = 0.30;
+
+  /// Whether the highest row the overhead check reads looks at or above the
+  /// horizon, for a map cropped at [cropTopFraction] from a phone held at
+  /// [pitchDeg] (90 = upright). Below the horizon those rows only see floor
+  /// and walls below the camera, so what the check finds there is not an
+  /// overhead obstacle.
+  ///
+  /// The check was written for rows near chest height. Since the crop follows
+  /// pitch (0.55 from 60 degrees), its top row looks about 11 degrees below the
+  /// optical axis, so up to a pitch of about 101 degrees it reads the floor
+  /// 2-4 m ahead. On the 41 dev walks it fired once, on an empty corridor, as
+  /// an emergency stop (docs/overhead-check-geometry-2026-12-09.md).
+  ///
+  /// An unknown pitch or crop keeps the check: returns true.
+  static bool overheadRowsReachHorizon({
+    required double pitchDeg,
+    required double cropTopFraction,
+  }) {
+    if (!pitchDeg.isFinite || !cropTopFraction.isFinite) return true;
+    final v =
+        cropTopFraction +
+        (_kOverheadRowLo + 0.5) / kMapSize * (1 - cropTopFraction);
+    final ty = (v - 0.5) / kDefaultFocalPerLongSide;
+    final theta = (90 - pitchDeg) * math.pi / 180;
+    return ty * math.cos(theta) + math.sin(theta) <= 0;
+  }
 
   static const double _kEdgeMinSpanFrac = 0.40;
   static const int _kEdgeResponseThreshold = 30;

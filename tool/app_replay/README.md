@@ -148,6 +148,76 @@ scenes for the app's crop and camera model. It records how far the depth view re
 analyser's zone, the low-obstacle lane, and whether 12 cm and 30 cm boxes are found. Real MiDaS
 output is not exact geometry, so the detector results are an upper bound.
 
+## Reviewing each warning
+
+`review_page.py` turns `replay.jsonl` into one page with a card per warning, live and simulated YOLO:
+
+- the camera frame with YOLO boxes (red at confidence 0.6 or more), the top of the depth view, floor
+  distance ticks and the low-obstacle lane (yellow 0.8–1.2 m, orange slices 1.2–1.8 m);
+- the frames 0.4, 0.8 and 1.2 s before, the MiDaS map with the same lane, and what the app saw;
+- right / wrong / unsure buttons with a note. The browser keeps the marks; **Save marks** writes
+  `review-marks.json`, which **Load marks** reads back.
+
+```powershell
+python -B tool/app_replay/review_page.py      # about 10 s; writes output/app-replay/review/index.html
+```
+
+Open `index.html` in a browser. The frames show real corridors and can show people, so keep
+`output/` private.
+
+## Where YOLO's warned objects stand
+
+`object_ground.py` puts the bottom of each simulated YOLO warning's box on the floor with the app's
+camera model, and counts which warnings a lane gate (0.4 m half-width, within 2.5 m) would keep. See
+[the note](../../docs/yolo-object-warnings-floor-2026-12-09.md).
+
+```powershell
+python -B tool/app_replay/object_ground.py    # about 5 s; writes output/app-replay/object-ground/report.md
+```
+
+## Privacy scan
+
+`privacy_scan.py` lists the walks where YOLO sees a person, with a contact sheet, and checks each
+video for an audio track and location, device or date tags. It is a first pass before sharing, not a
+clearance. See [the note](../../docs/dataset-privacy-check-2026-12-09.md).
+
+```powershell
+python -B tool/app_replay/privacy_scan.py     # about 1 minute; writes output/app-replay/privacy/report.md
+```
+
+## Demo video: LiDAR method and camera only
+
+`demo_video.py` plays recorded walks with what two frozen research methods decided on every frame:
+the depth-sensor method `flat_plus_continued_low` (LiDAR fused with YOLO boxes, plus the
+low-obstacle rule) and `camera_only` (YOLO + MiDaS). It reads the per-frame rows of the
+2026-12-08 camera-gap replay and recomputes nothing. A warning is red when it points within 0.6 m
+of the walk's object (`walks.json` `target`) and orange when it points elsewhere, such as a wall
+at a turn. Each method's warning start is a beep: high for LiDAR, low for camera only. See
+[the note](../../docs/lidar-demo-video-2026-12-09.md).
+
+```powershell
+python -B tool/app_replay/demo_video.py --replay output/camera-gap-2026-12-08/replay        # the reel, about 75 s
+python -B tool/app_replay/demo_video.py corridor_07/ahead_1_12cm.zip --replay output/camera-gap-2026-12-08/replay
+```
+
+It writes `output/demo-video/reel.mp4` (or one video per named walk) and `summary.json`. It
+refuses walks that the privacy scan found people in, unless `--allow-people` is given for a video
+that stays private.
+
+## Low-obstacle slices
+
+`lowobs_bands_test.dart` runs the app's floor fit on every exported MiDaS frame and writes, per
+0.1 m distance band, the lane pixels and raised pixels for several floor models and residual
+thresholds. It fails if the shipped model doesn't reproduce `LowObstacleDetector.analyzeFrame`
+exactly. `lowobs_bands.py` tries slice rules on those counts, chooses one leaving each corridor
+out in turn, and fails if the rule chosen on all walks is not the one the app ships. See
+[the slice note](../../docs/low-obstacle-slices-2026-12-09.md).
+
+```powershell
+flutter test --no-pub tool/app_replay/lowobs_bands_test.dart   # about 4 minutes; writes output/app-replay/lowobs-bands/features.jsonl
+python -B tool/app_replay/lowobs_bands.py                      # about 30 s; writes report.md and report.json next to it
+```
+
 ## Tests
 
 ```powershell
