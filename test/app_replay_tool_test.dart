@@ -66,8 +66,58 @@ Float32List _scene({double? boxHeight = 0.30, double boxForward = 1.1}) {
   return out;
 }
 
+/// A centred person box (upright, 0..1) growing frame by frame, as a walker
+/// closing in on someone who stands still would see.
+List<Object> _growingPerson(int frame) {
+  final height = 0.35 + 0.03 * frame;
+  return [
+    ['person', 0.9, 0.4, 0.85 - height, 0.6, 0.85],
+  ];
+}
+
+/// Writes an IMU sidecar in export_imu.py's format for [_writeWalk]'s walk.
+File _writeImu(Directory dir, {String sha256 = _walkSha}) {
+  const radians = _pitch * math.pi / 180;
+  return File('${dir.path}/imu.json')..writeAsStringSync(
+    jsonEncode({
+      'format': kImuFormat,
+      'walk': 'synthetic/box_ahead.zip',
+      'sha256': sha256,
+      'dropped_duplicate_rows': 0,
+      'imu': [
+        for (var t = 0; t <= 1300000; t += 10000)
+          () {
+            final a = _gravity + 0.8 * math.sin(2 * math.pi * 1.25 * t / 1e6);
+            return [
+              t,
+              0.0,
+              a * math.sin(radians),
+              a * math.cos(radians),
+              0.0,
+              0.0,
+              0.0,
+            ];
+          }(),
+      ],
+      'scoring_only': {
+        'speed_mps': [
+          for (var i = 0; i < 12; i++) [i * 100000, 0.5],
+        ],
+      },
+    }),
+  );
+}
+
+const _walkSha =
+    '0000000000000000000000000000000000000000000000000000000000000000';
+
 /// Writes a 12-frame walk in the exporter's format and returns its JSON file.
-File _writeWalk(Directory dir, {double crop = _crop, bool box = true}) {
+File _writeWalk(
+  Directory dir, {
+  double crop = _crop,
+  bool box = true,
+  List<Object> Function(int frame)? detections,
+}) {
   const cameraFrames = 12, stepUs = 100000, width = 640, height = 480;
   final random = math.Random(7);
   final luma = Uint8List(cameraFrames * width * height);
@@ -87,7 +137,7 @@ File _writeWalk(Directory dir, {double crop = _crop, bool box = true}) {
       jsonEncode({
         'format': kInputFormat,
         'walk': 'synthetic/box_ahead.zip',
-        'sha256': '0' * 64,
+        'sha256': _walkSha,
         'kind': 'ahead',
         'native_size': [1920, 1440],
         'luma_size': [width, height],
@@ -112,7 +162,7 @@ File _writeWalk(Directory dir, {double crop = _crop, bool box = true}) {
               't_us': i * stepUs,
               'walking': true,
               'target_m': 1.1,
-              'detections': <Object>[],
+              'detections': detections?.call(i) ?? <Object>[],
               if (i.isEven) ...{'depth': i ~/ 2, 'crop': crop, 'pitch': _pitch},
             },
         ],
@@ -198,6 +248,87 @@ void main() {
       ),
       isEmpty,
     );
+  });
+
+  test(
+    'the H-07 shadow logs both trackers and never changes the warnings',
+    () async {
+      Future<List<Map<String, Object?>>> run({required bool imu}) async {
+        final events = <Map<String, Object?>>[];
+        await replayWalk(
+          RecordedWalk.load(_writeWalk(dir, detections: _growingPerson)),
+          events.add,
+          imu: imu ? ReplayImu.load(_writeImu(dir)) : null,
+        );
+        return events;
+      }
+
+      final plain = await run(imu: false);
+      final shadowed = await run(imu: true);
+
+      final frames = shadowed
+          .where((e) => e['type'] == 'camera_frame')
+          .toList();
+      final tracked = frames.where((e) => (e['tracks']! as List).isNotEmpty);
+      expect(tracked, isNotEmpty);
+      final track = (tracked.last['tracks']! as List).first as Map;
+      expect(track['label'], 'person');
+      expect(track['box'], hasLength(4));
+      expect(
+        track.keys,
+        containsAll(['id', 'approaching', 'dynamic', 'dist_m']),
+      );
+      expect((track['shadow']! as Map).keys, {'imu', 'true', 'static_rate'});
+      expect((tracked.last['ego']! as Map)['true_speed'], 0.5);
+      expect(
+        shadowed.firstWhere((e) => e['type'] == 'walk')['imu'],
+        isA<Map<String, Object?>>(),
+      );
+      expect(plain.firstWhere((e) => e['type'] == 'walk')['imu'], isNull);
+
+      // Everything but the shadow's own fields is identical.
+      Map<String, Object?> strip(Map<String, Object?> e) => switch (e['type']) {
+        'walk' => {...e}..remove('imu'),
+        'camera_frame' => {
+          ...e,
+          'tracks': [
+            for (final t in e['tracks']! as List)
+              {...(t as Map)}..remove('shadow'),
+          ],
+        }..remove('ego'),
+        _ => e,
+      };
+      expect(
+        jsonEncode(shadowed.map(strip).toList()),
+        jsonEncode(plain.map(strip).toList()),
+      );
+    },
+  );
+
+  test('an IMU sidecar for another archive is refused', () async {
+    await expectLater(
+      replayWalk(
+        RecordedWalk.load(_writeWalk(dir)),
+        (_) {},
+        imu: ReplayImu.load(_writeImu(dir, sha256: 'f' * 64)),
+      ),
+      throwsA(isA<StateError>()),
+    );
+  });
+
+  test('the IMU ticker reads the newest sample at or before each tick', () {
+    final ticker = ImuTicker([
+      [0, 1],
+      [30000, 2],
+      [70000, 3],
+    ], const Duration(milliseconds: 50));
+    expect(ticker.until(120000).map((e) => (e.$1, e.$2[1])).toList(), [
+      (0, 1),
+      (50000, 2),
+      (100000, 3),
+    ]);
+    expect(ticker.until(120000), isEmpty);
+    expect(ticker.until(150000).map((e) => e.$1), [150000]);
   });
 
   test('a walk exported with another crop is refused', () async {

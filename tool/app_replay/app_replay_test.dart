@@ -31,6 +31,13 @@ const _output = String.fromEnvironment(
   defaultValue: 'output/app-replay/replay.jsonl',
 );
 const _only = String.fromEnvironment('BAGDAR_APP_REPLAY_ONLY');
+// The H-07 shadow's IMU sidecars (tool/app_replay/export_imu.py). Without
+// this folder the shadow is off and the log says so (`"imu": null` per
+// walk); with it, every replayed walk needs its sidecar.
+const _imu = String.fromEnvironment(
+  'BAGDAR_APP_REPLAY_IMU',
+  defaultValue: 'output/app-replay/imu',
+);
 
 String _git(List<String> args) {
   final result = Process.runSync('git', args);
@@ -58,6 +65,8 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       await Settings.instance.init();
       AppStrings.setLanguage(AppLanguage.en);
+      final imuDir = Directory(_imu);
+      final withImu = imuDir.existsSync();
       final out = File(_output)..parent.createSync(recursive: true);
       final sink = out.openWrite()
         ..writeln(
@@ -69,6 +78,7 @@ void main() {
             // commit alone; the report shows this.
             'lib_changes': _git(['status', '--porcelain', '--', 'lib']),
             'inputs': _inputs,
+            'imu': withImu ? _imu : null,
             'only': _only,
           }),
         );
@@ -79,7 +89,21 @@ void main() {
           if (_only.isNotEmpty && !walk.id.contains(_only)) continue;
           final started = DateTime.now();
           final spoken = <String, int>{};
-          await replayWalk(walk, (event) {
+          ReplayImu? imu;
+          if (withImu) {
+            final name = file.path.split(RegExp(r'[\\/]')).last;
+            final sidecar = File('$_imu/$name');
+            expect(
+              sidecar.existsSync(),
+              isTrue,
+              reason:
+                  '${sidecar.path} is missing: run '
+                  'tool/app_replay/export_imu.py, or remove $_imu to replay '
+                  'without the H-07 shadow',
+            );
+            imu = ReplayImu.load(sidecar);
+          }
+          await replayWalk(walk, imu: imu, (event) {
             if (event['type'] == 'output' && event['channel'] == 'speech') {
               final stream = event['stream']! as String;
               spoken[stream] = (spoken[stream] ?? 0) + 1;
