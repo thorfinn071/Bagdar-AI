@@ -2,8 +2,8 @@
  "format": "bagdar-app-replay-baseline-v1",
  "about": "App replay of the dev walks; see tool/app_replay/README.md. Software replay, not a phone result.",
  "measured": {
-  "commit": "a5600f9f6c63d645d1f73f6f2e6f8ffc7abbf902",
-  "lib_changes": ""
+  "commit": "ddb8eeef9f836119f5eb01435571b687ff80bbdc",
+  "lib_changes": "M lib/camera/depth_pipeline_controller.dart\n M lib/utils/ground_plane_analyzer.dart"
  },
  "settings": {
   "caught_within_m": 2.5,
@@ -225,7 +225,7 @@
  "streams": {
   "live": {
    "metrics": {
-    "empty_warnings": 1,
+    "empty_warnings": 0,
     "empty_minutes": 1.69,
     "beside_warned": 0,
     "real_hazard_warned": 1,
@@ -526,13 +526,7 @@
     },
     "second-test/empty_corridor_01.zip": {
      "role": "empty",
-     "warnings": [
-      [
-       10003154,
-       "hazard_overhead",
-       "p0Emergency"
-      ]
-     ]
+     "warnings": []
     },
     "second-test/no_chair.zip": {
      "role": "empty",

@@ -24,6 +24,7 @@ import '../tracker/tracker.dart' show isVehicle;
 import '../utils/collision_risk_engine.dart';
 import '../utils/depth_hazard.dart';
 import '../utils/fusion_engine.dart';
+import '../utils/ground_plane_analyzer.dart';
 import '../utils/low_obstacle_detector.dart';
 import '../viewmodels/camera_view_model.dart';
 import 'camera_session.dart';
@@ -158,7 +159,10 @@ class DepthPipelineController {
   /// 21 episodes a minute) and fired about as often where LiDAR saw nothing
   /// as where it saw an obstacle. With them muted and the analyser fed
   /// 0-1 scaled depth, empty walks drop to about 0.5 episodes a minute.
-  /// Stairs, overhead, glass door, curb, step down and the rest still speak.
+  /// Stairs, glass door, curb, step down and the rest still speak. Overhead
+  /// speaks only when its rows can see the horizon
+  /// ([GroundPlaneAnalyzer.overheadRowsReachHorizon]); at the advised pitch
+  /// they look at the floor 2-4 m ahead.
   static const Set<DepthHazardType> mutedLiveHazardTypes = {
     DepthHazardType.nearFieldIntrusion,
     DepthHazardType.pothole,
@@ -632,6 +636,13 @@ class DepthPipelineController {
       final rollExcessive = context.rollExcessive;
       final filteredHazards = liveHazards.where((h) {
         if (mutedLiveHazardTypes.contains(h.type)) return false;
+        if (h.type == DepthHazardType.overhead &&
+            !GroundPlaneAnalyzer.overheadRowsReachHorizon(
+              pitchDeg: context.pitch,
+              cropTopFraction: packet.cropTopFraction,
+            )) {
+          return false;
+        }
         if (h.type == DepthHazardType.deadZone && h.midasScore < 0.65) {
           return false;
         }
