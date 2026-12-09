@@ -13,6 +13,7 @@ A passing replay or emulator run does not establish physical-device readiness.
 - [App replay: the app's own warnings on the dev walks](../tool/app_replay/README.md)
 - [Phone pitch: what the app advises and what was tested, 2026-12-08](app-pitch-range-2026-12-08.md)
 - [What the app says when the camera or depth fails, 2026-12-08](failure-behaviour-2026-12-08.md)
+- [Approach flags while the phone moves (H-07), 2026-12-09](approach-flags-ego-motion-2026-12-09.md)
 - [Research plan v2: what a phone's depth sensor can warn about, 2026-12-06](bagdar-research-plan-v2-2026-12-06.md)
 - [Interview kit for RQ3: approval, letter, consent form and questions, 2026-12-09](interview-kit-2026-12-09.md)
 - [Earlier low-obstacle warnings: lane slices, 2026-12-09](low-obstacle-slices-2026-12-09.md)
@@ -131,6 +132,7 @@ records what was actually measured.
 
 ### Perception, scene experiments and replay evidence
 
+- [Approach flags while the phone moves (H-07), 2026-12-09](approach-flags-ego-motion-2026-12-09.md)
 - [Bagdar AI — план исследования предупреждений о препятствиях](bagdar-obstacle-warning-research-plan.md)
 - [Bagdar research plan v2: what a phone's depth sensor can warn about](bagdar-research-plan-v2-2026-12-06.md)
 - [Interview kit for RQ3, 2026-12-09](interview-kit-2026-12-09.md)

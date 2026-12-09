@@ -5,6 +5,7 @@ import '../models/constants.dart';
 import '../services/tts_service.dart';
 import '../utils/distance_utils.dart' show smoothDistM;
 import 'appearance.dart';
+import 'ego_motion.dart';
 import 'hungarian.dart';
 import 'raw_det.dart';
 import 'track.dart';
@@ -22,6 +23,7 @@ class _GraveyardEntry {
   final double x1, y1, x2, y2;
   final ListQueue<(DateTime, double)> areaHist;
   final ListQueue<(DateTime, double)> heightHist;
+  final DateTime? lastSideCutAt;
 
   /// Time of the last real detection, not of the track's removal: a track
   /// lingers for several predict-only updates after the object disappears.
@@ -35,6 +37,7 @@ class _GraveyardEntry {
     required this.y2,
     required ListQueue<(DateTime, double)> areaHist,
     required ListQueue<(DateTime, double)> heightHist,
+    required this.lastSideCutAt,
     required this.lastSeenAt,
   }) : areaHist = ListQueue.of(areaHist),
        heightHist = ListQueue.of(heightHist);
@@ -105,6 +108,40 @@ class Tracker {
 
   bool userWalking = false;
   static const double _kEgoMotionApproachBoost = 1.8;
+
+  /// H-07 prototype, off by default. When set, every approach threshold
+  /// rises by the growth a static object could show at the phone's speed and
+  /// the box's floor depth ([StaticGrowth.relativeRateHigh]), instead of the
+  /// fixed [_kEgoMotionApproachBoost] while [userWalking]. Where that depth is
+  /// unknown (box cut off at the frame bottom, floor point above the horizon)
+  /// the fixed boost still applies. Null keeps today's rule everywhere.
+  EgoMotion? egoMotion;
+
+  /// H-07 prototype, off by default. When true, a track whose box touched a
+  /// side edge of the frame ([touchesSide]) at any size sample of the growth
+  /// window ([sideCutInWindow]) gets no `approaching` or `dynamicThreat` from
+  /// box growth. Such a box does not show the object's full size, and the
+  /// detector re-fits it as more of the object comes into view. The absolute
+  /// vehicle size rule ([kVehBboxDangerAreaRatio]) still applies.
+  bool ignoreSideCutGrowth = false;
+
+  /// A box within this fraction of the frame width of a side edge is cut.
+  static const double kSideCutFraction = 0.01;
+
+  /// Whether a box from [x1] to [x2] (pixels) touches a side edge of a frame
+  /// [imgW] pixels wide.
+  static bool touchesSide(double x1, double x2, int imgW) =>
+      imgW > 0 &&
+      (x1 <= kSideCutFraction * imgW || x2 >= (1 - kSideCutFraction) * imgW);
+
+  /// Whether [t]'s box touched a side edge at any sample of its current size
+  /// window, the samples its growth rate is measured over.
+  static bool sideCutInWindow(Track t) {
+    final cutAt = t.lastSideCutAt;
+    return cutAt != null &&
+        t.areaHist.isNotEmpty &&
+        !cutAt.isBefore(t.areaHist.first.$1);
+  }
 
   List<Track> update(List<RawDet> dets, int imgW, int imgH, DateTime now) {
     _predictTick = 0;
@@ -197,6 +234,7 @@ class Tracker {
           for (final entry in g.heightHist) {
             t.heightHist.addLast(entry);
           }
+          t.lastSideCutAt = g.lastSideCutAt;
           if (t.areaHist.isNotEmpty) {
             _inheritedHistoryUntil[t.id] = t.areaHist.last.$1;
           }
@@ -216,6 +254,7 @@ class Tracker {
             y2: t.y2,
             areaHist: t.areaHist,
             heightHist: t.heightHist,
+            lastSideCutAt: t.lastSideCutAt,
             lastSeenAt: t.centerHist.last.$1,
           );
           if (!entry.isExpiredAt(now)) _graveyard.add(entry);
@@ -365,6 +404,7 @@ class Tracker {
       t.heightHist.addLast((now, bh / imgH));
       if (t.areaHist.length > kApproachHistLen) t.areaHist.removeFirst();
       if (t.heightHist.length > kApproachHistLen) t.heightHist.removeFirst();
+      if (touchesSide(det.x1, det.x2, imgW)) t.lastSideCutAt = now;
 
       t.approaching = preserveApproaching;
       t.dynamicThreat = false;
@@ -379,6 +419,27 @@ class Tracker {
           final h1 = t.heightHist.last.$2;
           final areaRate = (ar1 - ar0) / dt;
           final heightRate = (h1 - h0) / dt;
+
+          // H-07: the growth a static object could show from the phone's own
+          // motion, as d(ln h)/dt. Null without [egoMotion] or a floor depth.
+          final staticRate = _staticRelativeRate(det.y2, imgH);
+          (double, double) egoAdjusted(double areaT, double heightT) {
+            if (staticRate != null) {
+              // Measured against the newest (largest) size: a static box grows
+              // at most h1 * staticRate, area 2 * ar1 * staticRate.
+              return (areaT + 2 * staticRate * ar1, heightT + staticRate * h1);
+            }
+            if (userWalking) {
+              return (
+                areaT * _kEgoMotionApproachBoost,
+                heightT * _kEgoMotionApproachBoost,
+              );
+            }
+            return (areaT, heightT);
+          }
+
+          // H-07: a side-cut box's size change is not evidence of approach.
+          final growthUsable = !(ignoreSideCutGrowth && sideCutInWindow(t));
 
           if (isVehicle(t.label)) {
             final closeRange = t.distM > 0 && t.distM <= 4.0;
@@ -402,11 +463,9 @@ class Tracker {
               areaT *= 0.6;
               heightT *= 0.6;
             }
-            if (userWalking) {
-              areaT *= _kEgoMotionApproachBoost;
-              heightT *= _kEgoMotionApproachBoost;
-            }
-            if ((areaRate >= areaT || heightRate >= heightT) &&
+            (areaT, heightT) = egoAdjusted(areaT, heightT);
+            if (growthUsable &&
+                (areaRate >= areaT || heightRate >= heightT) &&
                 _freshGrowthConfirms(t, areaT, heightT)) {
               t.approaching = true;
             }
@@ -427,28 +486,33 @@ class Tracker {
             double heightT = weatherDegraded
                 ? kPedApproachHeightRateT * _kPedWeatherBoost
                 : kPedApproachHeightRateT;
-            if (userWalking) {
-              areaT *= _kEgoMotionApproachBoost;
-              heightT *= _kEgoMotionApproachBoost;
-            }
-            if (areaRate >= areaT || heightRate >= heightT) {
+            (areaT, heightT) = egoAdjusted(areaT, heightT);
+            if (growthUsable && (areaRate >= areaT || heightRate >= heightT)) {
               t.approaching = true;
             }
           }
 
-          final dynAreaT = userWalking
-              ? kPedApproachAreaRateT * _kEgoMotionApproachBoost
-              : kPedApproachAreaRateT;
-          final dynHeightT = userWalking
-              ? kPedApproachHeightRateT * _kEgoMotionApproachBoost
-              : kPedApproachHeightRateT;
-          if ((areaRate >= dynAreaT || heightRate >= dynHeightT) &&
+          final (dynAreaT, dynHeightT) = egoAdjusted(
+            kPedApproachAreaRateT,
+            kPedApproachHeightRateT,
+          );
+          if (growthUsable &&
+              (areaRate >= dynAreaT || heightRate >= dynHeightT) &&
               _freshGrowthConfirms(t, dynAreaT, dynHeightT)) {
             t.dynamicThreat = true;
           }
         }
       }
     }
+  }
+
+  /// [StaticGrowth.relativeRateHigh] for a box whose bottom is at pixel row
+  /// [boxBottom] of an upright frame [imgH] high, or null without
+  /// [egoMotion].
+  double? _staticRelativeRate(double boxBottom, int imgH) {
+    final ego = egoMotion;
+    if (ego == null || imgH <= 0) return null;
+    return StaticGrowth.relativeRateHigh(bottomV: boxBottom / imgH, ego: ego);
   }
 
   bool _shouldFastTrackVeryCloseCenter(RawDet det, int imgW, DateTime now) {

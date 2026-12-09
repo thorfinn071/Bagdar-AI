@@ -148,6 +148,41 @@ scenes for the app's crop and camera model. It records how far the depth view re
 analyser's zone, the low-obstacle lane, and whether 12 cm and 30 cm boxes are found. Real MiDaS
 output is not exact geometry, so the detector results are an upper bound.
 
+## Approach flags (H-07)
+
+Audit finding H-07: the tracker reads box growth as "approaching" without separating the phone's
+own walking. Each `camera_frame` event lists every track the app's tracker returned, with its
+`id`, `box` (upright, 0–1), `dist_m`, and the two flags `AlertManager._handleApproaching` reads,
+`approaching` and `dynamic`. These fields are logging only.
+
+With the IMU sidecars, the replay also runs five shadow trackers on the same detections. Their
+flags are logged per track under `shadow`, and the motion per frame under `ego`. They never feed
+the alerts, so the check above is unaffected.
+
+- `imu` sets `Tracker.egoMotion` from only what a phone knows: `EgoMotionEstimator` on the
+  recorded accelerometer and gyroscope, read every 50 ms as `FallDetector` does, and the pitch of
+  a second `OrientationService` fed the recorded accelerometer every 60 ms.
+- `true` swaps in the odometry speed. It is an oracle for scoring, not something the app can do.
+- `edge`, `imu_edge` and `true_edge` are today's rule, `imu` and `true` with
+  `Tracker.ignoreSideCutGrowth`: no growth evidence from a box that touched a side edge of the
+  frame within its size window. `shadow.side_cut` says whether the app track's window holds such
+  a box. `ego.turn_1s` is the heading change the gyroscope saw over the previous second.
+
+```powershell
+python -B tool/app_replay/export_imu.py                         # once: output/app-replay/imu/, a few seconds a walk
+powershell -File tool/app_replay/check.ps1                      # the replay now runs the shadow too
+python -B tool/app_replay/approach_flags.py                     # writes output/app-replay/approach-flags/
+flutter test --no-pub tool/app_replay/approach_sensitivity_test.dart   # synthetic: how late real approaches are flagged
+```
+
+The sweep writes `output/app-replay/approach-sensitivity.json` (walking speed) and
+`output/app-replay/side-cut-sensitivity.json` (a person approaching from off-centre bearings).
+
+Without `output/app-replay/imu` the shadow is off and every walk header says `"imu": null`.
+`approach_flags.py` refuses such a log. If the folder exists, every replayed walk needs its
+sidecar. The results are in
+[the H-07 note](../../docs/approach-flags-ego-motion-2026-12-09.md).
+
 ## Reviewing each warning
 
 `review_page.py` turns `replay.jsonl` into one page with a card per warning, live and simulated YOLO:
@@ -223,4 +258,5 @@ python -B tool/app_replay/lowobs_bands.py                      # about 30 s; wri
 ```powershell
 python -m unittest discover -s tool/app_replay -p "test_*.py" -v
 flutter test --no-pub test/app_replay_tool_test.dart
+flutter test --no-pub test/tracker_ego_motion_test.dart test/ego_motion_estimator_test.dart
 ```

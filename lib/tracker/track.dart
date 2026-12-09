@@ -43,6 +43,10 @@ class Track {
       ListQueue<(DateTime, double)>();
   final ListQueue<(DateTime, double)> heightHist =
       ListQueue<(DateTime, double)>();
+
+  /// Time of the newest size sample whose box touched a side edge of the
+  /// frame ([Tracker.touchesSide]), or null if none did.
+  DateTime? lastSideCutAt;
   final ListQueue<String> distHist = ListQueue<String>();
 
   Track({

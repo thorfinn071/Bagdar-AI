@@ -39,11 +39,15 @@ import 'package:bagdar/safety/alerts/feedback_command.dart';
 import 'package:bagdar/safety/alerts/feedback_dispatcher.dart';
 import 'package:bagdar/safety/alerts/haptic_policy.dart';
 import 'package:bagdar/safety/runtime/safety_feedback_runtime.dart';
+import 'package:bagdar/services/ego_motion_estimator.dart';
 import 'package:bagdar/services/fall_detector.dart';
 import 'package:bagdar/services/model_service.dart';
 import 'package:bagdar/services/ncnn_depth_provider.dart';
 import 'package:bagdar/services/ncnn_depth_worker.dart';
 import 'package:bagdar/services/orientation_service.dart';
+import 'package:bagdar/tracker/ego_motion.dart';
+import 'package:bagdar/tracker/raw_det.dart';
+import 'package:bagdar/tracker/track.dart';
 import 'package:bagdar/tracker/tracker.dart';
 import 'package:bagdar/utils/alert_filter.dart';
 import 'package:bagdar/utils/depth_hazard.dart';
@@ -185,6 +189,231 @@ class RecordedWalk {
       cameraFrameIndex * area,
       (cameraFrameIndex + 1) * area,
     );
+  }
+}
+
+const String kImuFormat = 'bagdar-app-replay-imu-v1';
+
+/// The recorded IMU of one walk (`tool/app_replay/export_imu.py`), for the
+/// H-07 shadow trackers only. Nothing from it reaches the app's own chain.
+class ReplayImu {
+  final String sha256;
+  final int droppedDuplicateRows;
+
+  /// [t_us, ax, ay, az (m/s^2, Android sign), gx, gy, gz (rad/s)].
+  final List<List<num>> rows;
+
+  /// Odometry speed per camera frame. Scoring only: the app cannot know it;
+  /// it drives the labelled true-speed oracle.
+  final Map<int, double> trueSpeedByTimeUs;
+
+  /// SHA-256 of the sidecar file.
+  final String fileSha256;
+
+  ReplayImu._(
+    this.sha256,
+    this.droppedDuplicateRows,
+    this.rows,
+    this.trueSpeedByTimeUs,
+    this.fileSha256,
+  );
+
+  factory ReplayImu.load(File file) {
+    final bytes = file.readAsBytesSync();
+    final meta = jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;
+    if (meta['format'] != kImuFormat) {
+      throw FormatException('${file.path}: not $kImuFormat');
+    }
+    final scoring = meta['scoring_only']! as Map<String, Object?>;
+    return ReplayImu._(
+      meta['sha256']! as String,
+      meta['dropped_duplicate_rows']! as int,
+      [
+        for (final row in meta['imu']! as List<Object?>)
+          (row! as List<Object?>).cast<num>(),
+      ],
+      {
+        for (final row in scoring['speed_mps']! as List<Object?>)
+          ((row! as List<Object?>)[0]! as int):
+              ((row as List<Object?>)[1]! as num).toDouble(),
+      },
+      crypto.sha256.convert(bytes).toString(),
+    );
+  }
+}
+
+/// Feeds a [ReplayImu] the way the app's sensor listeners would read it: the
+/// newest row at or before each tick of a fixed period.
+class ImuTicker {
+  final List<List<num>> rows;
+  final int periodUs;
+  int _next = 0;
+  int _tick = 0;
+
+  ImuTicker(this.rows, Duration period) : periodUs = period.inMicroseconds;
+
+  /// Every reading due up to [tUs], oldest first, as (tick time, row).
+  Iterable<(int, List<num>)> until(int tUs) sync* {
+    while (_tick <= tUs) {
+      while (_next + 1 < rows.length && rows[_next + 1][0] <= _tick) {
+        _next++;
+      }
+      if (rows.isNotEmpty && rows[_next][0] <= _tick) {
+        yield (_tick, rows[_next]);
+      }
+      _tick += periodUs;
+    }
+  }
+}
+
+/// The H-07 shadow: two extra trackers on the same detections, with
+/// [Tracker.egoMotion] set. `imu` gets only what a phone knows (the
+/// recorded accelerometer and gyroscope through [EgoMotionEstimator], and the
+/// pitch of a second [OrientationService] fed the recorded accelerometer).
+/// `true` swaps in the odometry speed: an oracle for scoring, not a design.
+class EgoShadow {
+  final ReplayImu imu;
+  final EgoMotionEstimator estimator = EgoMotionEstimator();
+  final OrientationService orientation = OrientationService();
+  final StreamController<AccelerometerEvent> _accel = StreamController();
+  final Tracker imuTracker = Tracker();
+  final Tracker trueTracker = Tracker();
+
+  /// The same three rules with [Tracker.ignoreSideCutGrowth]: today's rule,
+  /// the IMU prototype, the odometry oracle.
+  final Tracker edgeTracker = Tracker()..ignoreSideCutGrowth = true;
+  final Tracker imuEdgeTracker = Tracker()..ignoreSideCutGrowth = true;
+  final Tracker trueEdgeTracker = Tracker()..ignoreSideCutGrowth = true;
+  final ImuTicker _motionTicks;
+  final ImuTicker _pitchTicks;
+  EgoMotion? lastImu;
+  double? lastTrueSpeed;
+  double? lastTurnDeg;
+  Map<String, Map<int, Track>> _tracks = const {};
+
+  /// Shadow tracker names, as logged per track.
+  static const List<String> kShadowTrackers = [
+    'imu',
+    'true',
+    'edge',
+    'imu_edge',
+    'true_edge',
+  ];
+
+  EgoShadow(this.imu)
+    // FallDetector reads both sensors every 50 ms, OrientationService the
+    // accelerometer every 60 ms.
+    : _motionTicks = ImuTicker(imu.rows, const Duration(milliseconds: 50)),
+      _pitchTicks = ImuTicker(imu.rows, const Duration(milliseconds: 60));
+
+  Future<void> init() => orientation.init(accelerometer: _accel.stream);
+
+  /// Queues the sensor readings due by [tUs]; settle before [update].
+  void feed(int tUs) {
+    for (final (tick, r) in _motionTicks.until(tUs)) {
+      final at = kReplayEpoch.add(Duration(microseconds: tick));
+      estimator
+        ..addAccelerometer(
+          at,
+          r[1].toDouble(),
+          r[2].toDouble(),
+          r[3].toDouble(),
+        )
+        ..addGyroscope(at, r[4].toDouble(), r[5].toDouble(), r[6].toDouble());
+    }
+    for (final (tick, r) in _pitchTicks.until(tUs)) {
+      _accel.add(
+        AccelerometerEvent(
+          r[1].toDouble(),
+          r[2].toDouble(),
+          r[3].toDouble(),
+          kReplayEpoch.add(Duration(microseconds: tick)),
+        ),
+      );
+    }
+  }
+
+  void update(
+    List<RawDet> dets,
+    int imgW,
+    int imgH,
+    DateTime now,
+    int tUs, {
+    required bool walking,
+    required bool depthReady,
+  }) {
+    final ego = estimator.estimate(now, orientation.pitch);
+    final trueSpeed = imu.trueSpeedByTimeUs[tUs];
+    if (trueSpeed == null) {
+      throw StateError('IMU sidecar has no odometry speed at $tUs us');
+    }
+    lastImu = ego;
+    lastTrueSpeed = trueSpeed;
+    lastTurnDeg = estimator.headingChangeDeg(now);
+    final oracle = ego == null
+        ? null
+        : EgoMotion(
+            speedHighMps: trueSpeed,
+            pitchDeg: ego.pitchDeg,
+            pitchUncertaintyDeg: ego.pitchUncertaintyDeg,
+          );
+    final next = <String, Map<int, Track>>{};
+    for (final (name, tracker, motion) in [
+      ('imu', imuTracker, ego),
+      ('true', trueTracker, oracle),
+      ('edge', edgeTracker, null),
+      ('imu_edge', imuEdgeTracker, ego),
+      ('true_edge', trueEdgeTracker, oracle),
+    ]) {
+      tracker
+        ..userWalking = walking
+        ..isCalibrated = false
+        ..depthProviderAvailable = depthReady
+        ..egoMotion = motion;
+      next[name] = {
+        for (final t in tracker.update(dets, imgW, imgH, now)) t.id: t,
+      };
+    }
+    _tracks = next;
+  }
+
+  Map<String, Object?> frameJson() => {
+    'speed_high': switch (lastImu) {
+      null => null,
+      final e => _round(e.speedHighMps, 3),
+    },
+    'pitch': _round(orientation.pitch, 2),
+    'pitch_unc': switch (lastImu) {
+      null => null,
+      final e => _round(e.pitchUncertaintyDeg, 2),
+    },
+    'true_speed': lastTrueSpeed,
+    'turn_1s': switch (lastTurnDeg) {
+      null => null,
+      final d => _round(d, 2),
+    },
+  };
+
+  /// The shadow trackers' flags for the app tracker's [t] (same detections,
+  /// so the same track ids), the static growth bound used, and whether the
+  /// box touched a side edge within its size window.
+  Map<String, Object?> trackJson(Track t, double uprightH) {
+    List<bool>? flags(Track? s) =>
+        s == null ? null : [s.approaching, s.dynamicThreat];
+    final ego = lastImu;
+    final rate = ego == null
+        ? null
+        : StaticGrowth.relativeRateHigh(bottomV: t.y2 / uprightH, ego: ego);
+    return {
+      for (final name in kShadowTrackers) name: flags(_tracks[name]?[t.id]),
+      'static_rate': rate == null ? null : _round(rate, 4),
+      'side_cut': Tracker.sideCutInWindow(t),
+    };
+  }
+
+  Future<void> dispose() async {
+    await _accel.close();
+    orientation.dispose();
   }
 }
 
@@ -494,6 +723,28 @@ Future<void> _settle() async {
   }
 }
 
+double _round(double v, int digits) => double.parse(v.toStringAsFixed(digits));
+
+/// One tracker output for the `camera_frame` event. `approaching` and
+/// `dynamic` are the two flags `AlertManager._handleApproaching` reads; `box`
+/// is the matched detection in the upright frame, normalised to 0..1
+/// (x1, y1, x2, y2). Logging only: nothing here feeds back into the app.
+Map<String, Object?> trackJson(Track t, double uprightW, double uprightH) => {
+  'label': t.label,
+  'dist': t.dist,
+  'conf': t.avgConf,
+  'id': t.id,
+  'approaching': t.approaching,
+  'dynamic': t.dynamicThreat,
+  'dist_m': _round(t.distM, 3),
+  'box': [
+    _round(t.x1 / uprightW, 4),
+    _round(t.y1 / uprightH, 4),
+    _round(t.x2 / uprightW, 4),
+    _round(t.y2 / uprightH, 4),
+  ],
+};
+
 Map<String, Object?> _hazardJson(DepthHazard h) => {
   'type': h.type.name,
   'zone': h.zone.name,
@@ -501,17 +752,26 @@ Map<String, Object?> _hazardJson(DepthHazard h) => {
 };
 
 /// Replays one walk and writes its events through [log].
+///
+/// With [imu], the H-07 shadow ([EgoShadow]) also runs and its flags are
+/// logged beside the app tracker's; it never feeds the alerts.
 Future<void> replayWalk(
   RecordedWalk walk,
   void Function(Map<String, Object?> event) log, {
   List<String>? labels,
+  ReplayImu? imu,
 }) async {
+  if (imu != null && imu.sha256 != walk.sha256) {
+    throw StateError('${walk.id}: the IMU sidecar is for another archive');
+  }
   final clock = ReplayClock();
   final vm = ReplayViewModel()
     ..cameraSensorRotationDeg = walk.sensorRotationDeg
     ..cameraMirrored = false;
   final accelerometer = StreamController<AccelerometerEvent>();
   await vm.orientation.init(accelerometer: accelerometer.stream);
+  final shadow = imu == null ? null : EgoShadow(imu);
+  await shadow?.init();
 
   final indexByTimestamp = <int, int>{
     for (final frame in walk.frames)
@@ -566,6 +826,12 @@ Future<void> replayWalk(
     'camera_frames': walk.frames.length,
     'first_t_us': walk.frames.first.tUs,
     'last_t_us': walk.frames.last.tUs,
+    'imu': imu == null
+        ? null
+        : {
+            'sha256': imu.fileSha256,
+            'dropped_duplicate_rows': imu.droppedDuplicateRows,
+          },
   });
 
   var nextSensor = 0;
@@ -585,6 +851,7 @@ Future<void> replayWalk(
           ),
         );
       }
+      shadow?.feed(f.tUs);
       await _settle();
       live.output.advance();
       objects.output.advance();
@@ -648,6 +915,15 @@ Future<void> replayWalk(
         transform: transform,
         now: clock.now,
       );
+      shadow?.update(
+        dets,
+        upright.width,
+        upright.height,
+        clock.now,
+        f.tUs,
+        walking: f.walking,
+        depthReady: provider.isReady,
+      );
       log({
         'type': 'camera_frame',
         'walk': walk.id,
@@ -657,8 +933,12 @@ Future<void> replayWalk(
         'target_m': f.targetM,
         'tracks': [
           for (final t in tracks)
-            {'label': t.label, 'dist': t.dist, 'conf': t.avgConf},
+            {
+              ...trackJson(t, w, h),
+              if (shadow != null) 'shadow': shadow.trackJson(t, h),
+            },
         ],
+        if (shadow != null) 'ego': shadow.frameJson(),
       });
 
       // Depth lane on every other camera frame, as camera_screen does it.
@@ -742,5 +1022,6 @@ Future<void> replayWalk(
     await provider.shutdown();
     await accelerometer.close();
     vm.orientation.dispose();
+    await shadow?.dispose();
   }
 }
