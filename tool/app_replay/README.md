@@ -165,6 +165,16 @@ python -B tool/app_replay/review_page.py      # about 10 s; writes output/app-re
 Open `index.html` in a browser. The frames show real corridors and can show people, so keep
 `output/` private.
 
+## Where YOLO's warned objects stand
+
+`object_ground.py` puts the bottom of each simulated YOLO warning's box on the floor with the app's
+camera model, and counts which warnings a lane gate (0.4 m half-width, within 2.5 m) would keep. See
+[the note](../../docs/yolo-object-warnings-floor-2026-12-09.md).
+
+```powershell
+python -B tool/app_replay/object_ground.py    # about 5 s; writes output/app-replay/object-ground/report.md
+```
+
 ## Low-obstacle slices
 
 `lowobs_bands_test.dart` runs the app's floor fit on every exported MiDaS frame and writes, per
