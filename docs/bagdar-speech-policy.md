@@ -203,6 +203,7 @@ All Kazakh below is new or changed and needs a native speaker.
 | `inspection_short_limited` | Кейбір қызметтер шектеулі жұмыс істейді. | Some services are limited. |
 | `scene_hazard_*` | төмен баспалдақ, жоғары баспалдақ, шұңқыр, бордюр, төмен баспалдақ (low curb), төмен түсетін баспалдақтар, кеуде деңгейіндегі кедергі, шыны есік болуы мүмкін, тайғанақ жер болуы мүмкін, кедергі | step down, step up, pothole, curb, low curb, stairs down, obstacle at chest height, possible glass door, possibly slippery ground, obstacle |
 | `scene_hazard_near_feet` | Аяғыңыздың жанында бір нәрсе бар. | Something near your feet. |
+| `depth_unavailable_street` (2026-12-09: the last two sentences were missing in Kazakh) | Назар аударыңыз: еден деңгейіндегі кедергілерге қауіпсіздік өшірілген. Бордюр, баспалдақ және шұңқырды анықтау жұмыс істемейді. Таяғыңызды қолданыңыз. | Warning: floor-level obstacle safety is off on this device. Curb, stair and pothole detection are not active. Please use your cane |
 | Voice privacy notice (`inspection_voice_commands.dart`) | Бір қысқа жауап. Тек Android құрылғысында тану. Жазбалар мен мәтін сақталмайды. | One short answer. Android on-device recognition only. Audio and transcripts are not saved. |
 
 Existing Kazakh lines that also look doubtful:
