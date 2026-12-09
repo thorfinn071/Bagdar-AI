@@ -148,6 +148,23 @@ scenes for the app's crop and camera model. It records how far the depth view re
 analyser's zone, the low-obstacle lane, and whether 12 cm and 30 cm boxes are found. Real MiDaS
 output is not exact geometry, so the detector results are an upper bound.
 
+## Reviewing each warning
+
+`review_page.py` turns `replay.jsonl` into one page with a card per warning, live and simulated YOLO:
+
+- the camera frame with YOLO boxes (red at confidence 0.6 or more), the top of the depth view, floor
+  distance ticks and the low-obstacle lane (yellow 0.8–1.2 m, orange slices 1.2–1.8 m);
+- the frames 0.4, 0.8 and 1.2 s before, the MiDaS map with the same lane, and what the app saw;
+- right / wrong / unsure buttons with a note. The browser keeps the marks; **Save marks** writes
+  `review-marks.json`, which **Load marks** reads back.
+
+```powershell
+python -B tool/app_replay/review_page.py      # about 10 s; writes output/app-replay/review/index.html
+```
+
+Open `index.html` in a browser. The frames show real corridors and can show people, so keep
+`output/` private.
+
 ## Low-obstacle slices
 
 `lowobs_bands_test.dart` runs the app's floor fit on every exported MiDaS frame and writes, per
