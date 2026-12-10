@@ -12,7 +12,12 @@ the same cues and the same words.
   "Nothing recognized."
 - No distance in metres from the single camera. The scene description and
   the object finder use distance only to sort objects or to decide that an
-  object was found; they never say it.
+  object was found; they never say it. Object alerts, corridor hints,
+  livestock announcements, the research status panel and the box overlay
+  don't say or show it either. Only measured ranges may use the metre word
+  (`approx_meters`): the smart-cane pod's range and GPS navigation
+  distances. `test/no_camera_metres_test.dart` fails if any other file
+  uses it.
 - Objects are named by the alert rule: a name only after 3 frames at
   average confidence 0.6 or higher, otherwise "obstacle" ("something" when
   it is approaching). Alerts name only person, bicycle, motorcycle,

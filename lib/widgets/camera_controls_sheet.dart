@@ -57,7 +57,10 @@ class CameraSettingsSheet extends StatefulWidget {
   final ValueChanged<DominantHand> onDominantHandChanged;
   final VoidCallback onReplayTutorial;
   final VoidCallback onReadText;
-  final VoidCallback onCalibrationTap;
+
+  /// Shows the focal calibration entry when set. Core leaves it null:
+  /// `CoreFeature.focalCalibration` is research-only.
+  final VoidCallback? onCalibrationTap;
   final VoidCallback onEditSosContact;
   final VoidCallback onScanLeft;
   final VoidCallback onScanCenter;
@@ -115,7 +118,7 @@ class CameraSettingsSheet extends StatefulWidget {
     required this.onDominantHandChanged,
     required this.onReplayTutorial,
     required this.onReadText,
-    required this.onCalibrationTap,
+    this.onCalibrationTap,
     required this.onEditSosContact,
     required this.onScanLeft,
     required this.onScanCenter,
@@ -573,31 +576,33 @@ class _CameraSettingsSheetState extends State<CameraSettingsSheet> {
                   ),
                 ),
                 Divider(color: colors.divider, height: 20),
-                Semantics(
-                  label: S.get('settings_calibration'),
-                  button: true,
-                  child: ListTile(
-                    textColor: colors.textPrimary,
-                    iconColor: colors.accentPrimary,
-                    leading: Icon(
-                      Icons.straighten,
-                      color: colors.accentPrimary,
-                    ),
-                    title: Text(S.get('settings_calibration')),
-                    subtitle: Text(
-                      S.get('settings_calibration_desc'),
-                      style: TextStyle(
-                        color: colors.textSecondary,
-                        fontSize: 16,
+                if (widget.onCalibrationTap case final onCalibrationTap?) ...[
+                  Semantics(
+                    label: S.get('settings_calibration'),
+                    button: true,
+                    child: ListTile(
+                      textColor: colors.textPrimary,
+                      iconColor: colors.accentPrimary,
+                      leading: Icon(
+                        Icons.straighten,
+                        color: colors.accentPrimary,
                       ),
+                      title: Text(S.get('settings_calibration')),
+                      subtitle: Text(
+                        S.get('settings_calibration_desc'),
+                        style: TextStyle(
+                          color: colors.textSecondary,
+                          fontSize: 16,
+                        ),
+                      ),
+                      onTap: () {
+                        Navigator.pop(context);
+                        onCalibrationTap();
+                      },
                     ),
-                    onTap: () {
-                      Navigator.pop(context);
-                      widget.onCalibrationTap();
-                    },
                   ),
-                ),
-                Divider(color: colors.divider, height: 20),
+                  Divider(color: colors.divider, height: 20),
+                ],
                 Semantics(
                   label: S.get('sos_settings'),
                   button: true,
@@ -1021,99 +1026,6 @@ class _CameraSettingsSheetState extends State<CameraSettingsSheet> {
       case null:
         return 'Auto-detect';
     }
-  }
-}
-
-class CameraCalibrationDialog extends StatefulWidget {
-  final String title;
-  final String description;
-  final String labelText;
-  final String saveLabel;
-  final String cancelLabel;
-  final String initialValue;
-
-  const CameraCalibrationDialog({
-    super.key,
-    this.title = 'Калибровка расстояния',
-    this.description =
-        'Введите точное расстояние до человека в кадре (в метрах).',
-    this.labelText = 'Расстояние (м)',
-    this.saveLabel = 'Сохранить',
-    this.cancelLabel = 'Отмена',
-    this.initialValue = '2.0',
-  });
-
-  @override
-  State<CameraCalibrationDialog> createState() =>
-      _CameraCalibrationDialogState();
-}
-
-class _CameraCalibrationDialogState extends State<CameraCalibrationDialog> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.initialValue);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = BagdarTheme.colorsOf(context);
-    return AlertDialog(
-      backgroundColor: colors.surfaceElevated,
-      title: Text(widget.title, style: TextStyle(color: colors.textPrimary)),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            widget.description,
-            style: TextStyle(color: colors.textSecondary, fontSize: 16),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _controller,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            style: TextStyle(color: colors.textPrimary),
-            decoration: InputDecoration(
-              labelText: widget.labelText,
-              labelStyle: TextStyle(color: colors.textSecondary),
-              suffixText: 'м',
-              suffixStyle: TextStyle(color: colors.textSecondary),
-              enabledBorder: UnderlineInputBorder(
-                borderSide: BorderSide(color: colors.controlBorder),
-              ),
-              focusedBorder: UnderlineInputBorder(
-                borderSide: BorderSide(color: colors.accentPrimary),
-              ),
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(
-            widget.cancelLabel,
-            style: TextStyle(color: colors.textSecondary),
-          ),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, _controller.text.trim()),
-          child: Text(
-            widget.saveLabel,
-            style: TextStyle(color: colors.accentPrimary),
-          ),
-        ),
-      ],
-    );
   }
 }
 

@@ -8,6 +8,7 @@ import 'package:bagdar/camera/camera_session.dart';
 import 'package:bagdar/camera/depth_pipeline_controller.dart';
 import 'package:bagdar/camera/yolo_detection.dart';
 import 'package:bagdar/camera/yuv420_frame.dart';
+import 'package:bagdar/core/core_feature_policy.dart';
 import 'package:bagdar/core/performance/perception_scheduler.dart';
 import 'package:bagdar/models/constants.dart';
 import 'package:bagdar/models/depth_frame.dart';
@@ -112,9 +113,15 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await Settings.instance.init();
     // Existing focal-distance formula, with a controlled calibration fixture:
-    // 230 px on the fixture's 480 px long side.
+    // 230 px on the fixture's 480 px long side. Saving a calibration is
+    // research-only, so the fixture is loaded under that policy; the test
+    // itself runs as Core.
+    Settings.instance.debugSetPolicy(
+      const CoreFeaturePolicy(BuildProfile.research),
+    );
     await Settings.instance.setFocalPerLongSide(230.0 / 480);
     loadFocalLength();
+    Settings.instance.debugResetPolicy();
     calls = [];
     response = native;
     pending = null;
@@ -207,7 +214,6 @@ void main() {
           imgW: upright.width,
           imgH: upright.height,
           now: at,
-          isCalibrated: true,
           frameCount: i + 1,
           completeObservation: decoded.complete,
         );
@@ -354,7 +360,6 @@ void main() {
         imgW: 320,
         imgH: 480,
         now: t0.add(Duration(seconds: seconds)),
-        isCalibrated: false,
         frameCount: seconds + 1,
         completeObservation: complete,
       );

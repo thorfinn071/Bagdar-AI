@@ -108,8 +108,8 @@ class BazaarLivestockService {
   /// window are suppressed.
   ///
   /// [trackDistances] maps label → approximate distance in meters
-  /// (may be null when no depth is available). The announcement
-  /// includes distance when known.
+  /// (may be null when no depth is available). It sets urgency only: the
+  /// distance comes from the camera, so the announcement never says it.
   void feedLabels(List<String> labels, {Map<String, double>? trackDistances}) {
     if (!isLivestock) return;
 
@@ -130,9 +130,6 @@ class BazaarLivestockService {
       }
 
       final dist = trackDistances?[label];
-      if (dist != null && dist > 0) {
-        text = '$text, ~${dist.toStringAsFixed(1)} ${S.alert('approx_meters')}';
-      }
 
       try {
         onHazard?.call(

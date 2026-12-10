@@ -21,4 +21,8 @@ enum CoreFeature {
   paddleOcr,
   kazakhStackV2,
   localAsrAdaptation,
+
+  /// "Stand a person 2 m away" focal calibration. A blind user cannot check
+  /// the 2 m, and Core never states distances in metres (audit H-10).
+  focalCalibration,
 }

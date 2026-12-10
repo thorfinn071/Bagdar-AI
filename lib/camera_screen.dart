@@ -2765,7 +2765,6 @@ class _AiCameraScreenState extends State<AiCameraScreen>
           imgW: upright.width,
           imgH: upright.height,
           now: now,
-          isCalibrated: _isCalibrated,
           frameCount: yoloTicket.frame.frameNumber,
           completeObservation: decoded.complete,
         );
@@ -3788,9 +3787,12 @@ class _AiCameraScreenState extends State<AiCameraScreen>
                   pan: 0.0,
                 );
               },
-              onCalibrationTap: () {
-                _startCalibration();
-              },
+              onCalibrationTap:
+                  CoreFeaturePolicy.current.mayShowInUi(
+                    CoreFeature.focalCalibration,
+                  )
+                  ? _startCalibration
+                  : null,
               onEditSosContact: () => _showSosContactDialog(),
               onScanLeft: () => _vm.tts.say(
                 S.say('scan_left'),
@@ -3852,6 +3854,11 @@ class _AiCameraScreenState extends State<AiCameraScreen>
   }
 
   void _startCalibration() {
+    if (!CoreFeaturePolicy.current.mayInitialize(
+      CoreFeature.focalCalibration,
+    )) {
+      return;
+    }
     _vm.tts.say(S.say('calib_aim'), SpeechPriority.warning, barge: true);
     setState(() => _isCalibrating = true);
     _calibrationTimeoutTimer?.cancel();

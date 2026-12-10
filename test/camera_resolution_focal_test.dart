@@ -1,6 +1,7 @@
 // The camera opens at different presets (navigation and reading), so box
 // sizes in pixels must not change the distances they imply.
 import 'package:bagdar/camera/camera_capture_profile.dart';
+import 'package:bagdar/core/core_feature_policy.dart';
 import 'package:bagdar/models/constants.dart';
 import 'package:bagdar/services/settings_service.dart';
 import 'package:bagdar/utils/distance_utils.dart';
@@ -22,6 +23,18 @@ void main() {
       1.80 * ratio * longSide / meters;
 
   group('focal length per long side', () {
+    // Saving and reading a calibration is research-only; Core ignores it
+    // (see no_camera_metres_test.dart).
+    setUp(() {
+      Settings.instance.debugSetPolicy(
+        const CoreFeaturePolicy(BuildProfile.research),
+      );
+    });
+    tearDown(() {
+      Settings.instance.debugResetPolicy();
+      loadFocalLength();
+    });
+
     test('one scene gives one distance at every preset', () async {
       await initSettings({});
       for (final longSide in [320, 720, 1280]) {

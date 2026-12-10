@@ -516,7 +516,6 @@ class AlertManager {
     required int imgH,
     double? viewportAspect,
     required DateTime now,
-    required bool isCalibrated,
     required int frameCount,
     bool completeObservation = true,
   }) {
@@ -599,24 +598,8 @@ class AlertManager {
     }
 
     _handleApproaching(tracks, frameScores, imgW, imgH, viewportAspect, now);
-    _handleVeryClose(
-      tracks,
-      frameScores,
-      imgW,
-      imgH,
-      viewportAspect,
-      now,
-      isCalibrated,
-    );
-    _handleCloseFar(
-      tracks,
-      frameScores,
-      imgW,
-      imgH,
-      viewportAspect,
-      now,
-      isCalibrated,
-    );
+    _handleVeryClose(tracks, frameScores, imgW, imgH, viewportAspect, now);
+    _handleCloseFar(tracks, frameScores, imgW, imgH, viewportAspect, now);
     if (legacyCorridorHintsEnabledFor(_buildProfile)) {
       _handleNavHint(tracks, imgW, imgH, viewportAspect, now);
     }
@@ -738,13 +721,11 @@ class AlertManager {
           forAlert: true,
         );
         final v = Settings.instance.verbosity;
-        final approachDist = top.distM > 0
-            ? ', ~${top.distM.toStringAsFixed(1)} ${S.alert('approx_meters')}'
-            : '';
+        // No distance in the text: a single camera cannot state metres.
         final text = switch (v) {
           Verbosity.minimal => '$dir.',
-          Verbosity.normal => '${S.alert(phraseKey)}, $dir$approachDist.',
-          Verbosity.detailed => '${S.alert(phraseKey)}, $dir$approachDist.',
+          Verbosity.normal => '${S.alert(phraseKey)}, $dir.',
+          Verbosity.detailed => '${S.alert(phraseKey)}, $dir.',
         };
         _filter.add(
           AlertCandidate(
@@ -770,7 +751,6 @@ class AlertManager {
     int imgH,
     double? viewportAspect,
     DateTime now,
-    bool isCalibrated,
   ) {
     final legacyOutput = _safetyFeedback == null;
     final candidates = <Track>[];
@@ -805,14 +785,11 @@ class AlertManager {
         forAlert: true,
       );
       final label = S.alertLabel(track.label);
-      final distPart = (isCalibrated && track.distM > 0)
-          ? ' (~${track.distM.toStringAsFixed(1)} ${S.alert('approx_meters')})'
-          : '';
       final v = Settings.instance.verbosity;
       final text = switch (v) {
         Verbosity.minimal => '${S.alert('stop')}. $dir.',
-        Verbosity.normal => '${S.alert('stop')}. $label $dir$distPart.',
-        Verbosity.detailed => '${S.alert('stop')}. $label $dir$distPart.',
+        Verbosity.normal => '${S.alert('stop')}. $label $dir.',
+        Verbosity.detailed => '${S.alert('stop')}. $label $dir.',
       };
       final admission = _submitObjectWinner(
         AlertCandidate(
@@ -865,7 +842,6 @@ class AlertManager {
     int imgH,
     double? viewportAspect,
     DateTime now,
-    bool isCalibrated,
   ) {
     final indoor = _isIndoorMode();
 
@@ -954,9 +930,6 @@ class AlertManager {
         forAlert: true,
       );
       final label = S.alertLabel(t.label);
-      final distPart = (isCalibrated && t.distM > 0)
-          ? ' (~${t.distM.toStringAsFixed(1)} ${S.alert('approx_meters')})'
-          : '';
       final pan = _pan(t.cx, imgW, imgH, viewportAspect);
       final score = frameScores[t.id] ?? 0.0;
 
@@ -990,8 +963,8 @@ class AlertManager {
 
         final text = switch (verb) {
           Verbosity.minimal => '${S.alert('close')}, $dir.',
-          Verbosity.normal => '$label ${S.alert('close')}, $dir$distPart.',
-          Verbosity.detailed => '$label ${S.alert('close')}, $dir$distPart.',
+          Verbosity.normal => '$label ${S.alert('close')}, $dir.',
+          Verbosity.detailed => '$label ${S.alert('close')}, $dir.',
         };
         _filter.add(
           AlertCandidate(
@@ -1009,8 +982,8 @@ class AlertManager {
       } else {
         final text = switch (verb) {
           Verbosity.minimal => '$dir.',
-          Verbosity.normal => '$label $dir$distPart.',
-          Verbosity.detailed => '$label $dir$distPart.',
+          Verbosity.normal => '$label $dir.',
+          Verbosity.detailed => '$label $dir.',
         };
         _filter.add(
           AlertCandidate(
@@ -1116,17 +1089,9 @@ class AlertManager {
     String? unifiedHint;
     if (needGuide || corridorDir != null) {
       final dir = corridorDir ?? (needGuide ? hint5 : null);
-      if (dir != null) {
-        final corridorWidthM = corridor?.$1;
-        if (corridorWidthM != null && corridorWidthM >= 0.6) {
-          unifiedHint =
-              '${S.alert('deviate')} $dir. '
-              '${S.alert('passage')} ${corridorWidthM.toStringAsFixed(1)} '
-              '${S.alert('approx_meters')}.';
-        } else {
-          unifiedHint = '${S.alert('deviate')} $dir.';
-        }
-      }
+      // The passage width comes from camera boxes, so it is never said in
+      // metres.
+      if (dir != null) unifiedHint = '${S.alert('deviate')} $dir.';
     }
 
     if (_guidanceGiven && !needGuide && corridorDir == null) {

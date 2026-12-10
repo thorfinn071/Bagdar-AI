@@ -61,9 +61,9 @@ class DecisionEngine {
         return null;
       }
       final dirText = pos == 'left' ? S.get('nav_left') : S.get('nav_right');
+      // The width comes from camera boxes, so it is never said in metres.
       result = NavigationDecision(
-        '${S.get('narrow')} ${S.get('deviate')} $dirText, '
-        '${avgWidth.toStringAsFixed(1)} ${S.get('approx_meters')}.',
+        '${S.get('narrow')} ${S.get('deviate')} $dirText.',
         SpeechPriority.warning,
         pos == 'left' ? -0.6 : 0.6,
         category,

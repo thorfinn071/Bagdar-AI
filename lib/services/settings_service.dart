@@ -150,9 +150,14 @@ class SettingsService {
       _prefs!.getBool(_kUseHardwareDepthMode) ?? false;
   int get numThreads => _prefs!.getInt(_kNumThreads) ?? 3;
   /// Calibrated focal length as a fraction of the upright frame's long side,
-  /// or null before a calibration.
-  double? get focalPerLongSide => _prefs!.getDouble(_kFocalPerLongSide);
-  bool get isCalibrated => _prefs!.getBool(_kIsCalibrated) ?? false;
+  /// or null before a calibration. Core ignores a saved calibration and uses
+  /// the default lens, as if none had been made.
+  double? get focalPerLongSide => _deferredAllowed(CoreFeature.focalCalibration)
+      ? _prefs!.getDouble(_kFocalPerLongSide)
+      : null;
+  bool get isCalibrated =>
+      _deferredAllowed(CoreFeature.focalCalibration) &&
+      (_prefs!.getBool(_kIsCalibrated) ?? false);
   bool get pitchBlackUi => _prefs!.getBool(_kPitchBlackUi) ?? false;
   bool get guideDogMode => _prefs!.getBool(_kGuideDogMode) ?? false;
   bool get fieldLogging => _prefs!.getBool(_kFieldLogging) ?? false;
@@ -230,11 +235,15 @@ class SettingsService {
 
   Future<void> setNumThreads(int v) async => _prefs!.setInt(_kNumThreads, v);
 
-  Future<void> setFocalPerLongSide(double v) async =>
-      _prefs!.setDouble(_kFocalPerLongSide, v);
+  Future<void> setFocalPerLongSide(double v) async {
+    if (!_deferredAllowed(CoreFeature.focalCalibration)) return;
+    await _prefs!.setDouble(_kFocalPerLongSide, v);
+  }
 
-  Future<void> setIsCalibrated(bool v) async =>
-      _prefs!.setBool(_kIsCalibrated, v);
+  Future<void> setIsCalibrated(bool v) async {
+    if (!_deferredAllowed(CoreFeature.focalCalibration)) return;
+    await _prefs!.setBool(_kIsCalibrated, v);
+  }
 
   Future<void> setPitchBlackUi(bool v) async =>
       _prefs!.setBool(_kPitchBlackUi, v);
