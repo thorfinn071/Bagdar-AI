@@ -50,7 +50,6 @@ class StatusPanel extends StatelessWidget {
             String label = '—';
             String distText = '—';
             String dirText = '—';
-            String distM = '';
 
             if (top != null && imgH > 0 && imgW > 0) {
               label = S.label(top.label);
@@ -62,9 +61,6 @@ class StatusPanel extends StatelessWidget {
                 imgH: imgH.toDouble(),
                 viewportAspect: viewportAspect,
               );
-              distM = top.distM > 0
-                  ? ' • ~${top.distM.toStringAsFixed(1)} ${S.get('approx_meters')}'
-                  : '';
             }
 
             final approaching = tracks.any((t) => t.approaching);
@@ -72,7 +68,7 @@ class StatusPanel extends StatelessWidget {
             final level = _distLevel(top?.dist);
 
             final semanticsLabel =
-                '${S.get('lbl_object')}: $label$distM. '
+                '${S.get('lbl_object')}: $label. '
                 '${S.get('lbl_status')}: $distText, $dirText'
                 '${approaching ? ", ${S.get('approaching')}" : ""}';
 
@@ -95,7 +91,7 @@ class StatusPanel extends StatelessWidget {
                     ),
                     const SizedBox(height: BagdarSpacing.s),
                     Text(
-                      '${S.get('lbl_object')}: $label$distM',
+                      '${S.get('lbl_object')}: $label',
                       style: BagdarTypography.body.copyWith(
                         color: BagdarOverlay.foreground,
                         fontWeight: BagdarTypography.weightBold,

@@ -906,7 +906,6 @@ Future<void> replayWalk(
         imgW: upright.width,
         imgH: upright.height,
         now: clock.now,
-        isCalibrated: false,
         frameCount: i,
         completeObservation: decoded.complete,
       );

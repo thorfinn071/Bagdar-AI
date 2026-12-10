@@ -127,7 +127,6 @@ void main() {
         imgW: _w,
         imgH: _h,
         now: _now,
-        isCalibrated: true,
         frameCount: 1,
       );
       await Future<void>.delayed(Duration.zero);

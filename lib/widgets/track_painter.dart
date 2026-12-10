@@ -67,10 +67,10 @@ class TrackPainter extends CustomPainter {
         canvas.drawRect(rect.inflate(3), glowPaint);
       }
 
-      final distLabel = t.distM > 0 ? ' ~${t.distM.toStringAsFixed(1)}m' : '';
-
+      // The box colour shows how near it is; a single camera cannot state
+      // metres, so none are drawn.
       textPainter.text = TextSpan(
-        text: '${t.label}$distLabel',
+        text: t.label,
         style: const TextStyle(
           color: Colors.white,
           fontSize: 13,

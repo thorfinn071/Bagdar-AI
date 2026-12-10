@@ -108,7 +108,6 @@ void main() {
           imgW: 640,
           imgH: 480,
           now: t0,
-          isCalibrated: true,
           frameCount: 1,
         );
 
@@ -167,7 +166,6 @@ void main() {
           imgW: 640,
           imgH: 480,
           now: t0,
-          isCalibrated: true,
           frameCount: 1,
         );
 
@@ -176,7 +174,6 @@ void main() {
           imgW: 640,
           imgH: 480,
           now: t0.add(const Duration(seconds: 5)),
-          isCalibrated: true,
           frameCount: 2,
         );
 
@@ -197,7 +194,6 @@ void main() {
           imgW: 640,
           imgH: 480,
           now: t0.add(const Duration(seconds: 11)),
-          isCalibrated: true,
           frameCount: 3,
         );
 
@@ -230,7 +226,6 @@ void main() {
         imgW: 640,
         imgH: 480,
         now: t0,
-        isCalibrated: true,
         frameCount: 1,
       );
 
@@ -262,7 +257,6 @@ void main() {
           imgW: 640,
           imgH: 480,
           now: t0,
-          isCalibrated: true,
           frameCount: 1,
         );
 
@@ -288,7 +282,6 @@ void main() {
           imgW: 640,
           imgH: 480,
           now: t0.add(const Duration(seconds: 4)),
-          isCalibrated: true,
           frameCount: 2,
         );
 
@@ -316,7 +309,6 @@ void main() {
         imgW: 640,
         imgH: 480,
         now: t0,
-        isCalibrated: true,
         frameCount: 1,
       );
 
@@ -325,7 +317,6 @@ void main() {
         imgW: 640,
         imgH: 480,
         now: t0.add(const Duration(seconds: 4)),
-        isCalibrated: true,
         frameCount: 2,
       );
 
@@ -353,7 +344,6 @@ void main() {
         imgW: 640,
         imgH: 480,
         now: t0,
-        isCalibrated: true,
         frameCount: 1,
       );
 
@@ -362,7 +352,6 @@ void main() {
         imgW: 640,
         imgH: 480,
         now: t0.add(const Duration(seconds: 4)),
-        isCalibrated: true,
         frameCount: 2,
       );
 
@@ -377,7 +366,6 @@ void main() {
         imgW: 640,
         imgH: 480,
         now: t0.add(const Duration(seconds: 8)),
-        isCalibrated: true,
         frameCount: 3,
       );
 

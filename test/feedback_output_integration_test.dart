@@ -591,7 +591,6 @@ void main() {
         imgW: 640,
         imgH: 480,
         now: now,
-        isCalibrated: false,
         frameCount: 1,
       );
       await tester.pump();

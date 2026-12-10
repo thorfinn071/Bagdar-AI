@@ -79,7 +79,6 @@ void main() {
           imgW: 640,
           imgH: 480,
           now: t0,
-          isCalibrated: true,
           frameCount: 1,
         );
         expect(
@@ -94,7 +93,6 @@ void main() {
           imgW: 640,
           imgH: 480,
           now: t1,
-          isCalibrated: true,
           frameCount: 2,
         );
         expect(
@@ -125,7 +123,6 @@ void main() {
               imgW: 640,
               imgH: 480,
               now: now,
-              isCalibrated: true,
               frameCount: i + 1,
             );
           }
@@ -153,7 +150,6 @@ void main() {
           imgW: 640,
           imgH: 480,
           now: t0,
-          isCalibrated: true,
           frameCount: 1,
         );
 
@@ -162,7 +158,6 @@ void main() {
           imgW: 640,
           imgH: 480,
           now: t0.add(const Duration(milliseconds: 500)),
-          isCalibrated: true,
           frameCount: 2,
         );
         expect(

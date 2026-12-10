@@ -53,7 +53,9 @@ class DesignScanner extends MobileScannerPlatform {
   Future<void> dispose() async {}
 }
 
-CameraSettingsSheet settingsSheet() => CameraSettingsSheet(
+/// The Core sheet unless [calibrate] is set: focal calibration is
+/// research-only.
+Widget settingsSheet({VoidCallback? calibrate}) => CameraSettingsSheet(
   currentLanguage: AppStrings.current,
   useGpu: false,
   useNativeDepthBridge: false,
@@ -92,7 +94,7 @@ CameraSettingsSheet settingsSheet() => CameraSettingsSheet(
   onDominantHandChanged: (_) {},
   onReplayTutorial: () {},
   onReadText: () {},
-  onCalibrationTap: () {},
+  onCalibrationTap: calibrate,
   onEditSosContact: () {},
   onScanLeft: () {},
   onScanCenter: () {},
@@ -358,6 +360,32 @@ void main() {
       ).colorScheme.primary,
       BagdarColors.light.accentPrimary,
     );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Core settings have no focal calibration entry (H-10)', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      BagdarApp(
+        home: Scaffold(body: SingleChildScrollView(child: settingsSheet())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(S.get('settings_calibration')), findsNothing);
+
+    // A research build passes a callback and gets the entry back.
+    await tester.pumpWidget(
+      BagdarApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: settingsSheet(calibrate: () {}),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(S.get('settings_calibration')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

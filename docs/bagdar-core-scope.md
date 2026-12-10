@@ -55,6 +55,7 @@ gate and must not suppress hazard alerts.
 | Paddle OCR init | `paddleOcr` | no production models packaged |
 | Kazakh stack v2 | `kazakhStackV2` | placeholder ZIPs only |
 | Local ASR adaptation | `localAsrAdaptation` | none |
+| Focal calibration ("stand a person 2 m away"), added 2026-12-10 | `focalCalibration` | none; Core hides the entry and ignores a saved calibration |
 
 ---
 

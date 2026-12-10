@@ -104,7 +104,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'phone_tilted_sideways': 'Держите телефон вертикально. Он наклонён вбок.',
 
     'deviate': 'Отклонитесь',
-    'passage': 'Проход',
     'maneuver_ok': 'Хорошо.',
     'nav_left': 'влево',
     'nav_right': 'вправо',
@@ -1118,7 +1117,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'phone_tilted_sideways': 'Телефонды тіктеп ұстаңыз. Ол бүйірге еңкейген.',
 
     'deviate': 'Ауытқыңыз',
-    'passage': 'Өту',
     'maneuver_ok': 'Жақсы.',
     'nav_left': 'солға',
     'nav_right': 'оңға',
@@ -2137,7 +2135,6 @@ const Map<AppLanguage, Map<String, String>> _ui = {
     'phone_tilted_sideways': 'Hold the phone upright. It is tilted sideways.',
 
     'deviate': 'Deviate',
-    'passage': 'Passage',
     'maneuver_ok': 'Good.',
     'nav_left': 'left',
     'nav_right': 'right',
