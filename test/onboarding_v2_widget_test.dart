@@ -248,6 +248,109 @@ void main() {
     }
   }
 
+  // TalkBack emulator pass, 2026-12-10: Flutter's ExpansionTile on Android
+  // added a nameless "Collapsed" stop, in English, before "Speech rate".
+  testWidgets('signals step offers speech rate without a collapsed stop', (
+    tester,
+  ) async {
+    final c = await show(tester);
+    final semantics = tester.ensureSemantics();
+    await c.goTo(OnboardingStep.feedback);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ExpansionTile), findsNothing);
+    expect(
+      find.bySemanticsLabel(RegExp(r'^(Collapsed|Expanded)$')),
+      findsNothing,
+    );
+    final title = find.byKey(const Key('speech-rate-title'));
+    expect(
+      tester.getSemantics(title).getSemanticsData().flagsCollection.isHeader,
+      isTrue,
+    );
+    for (final rate in ['0.75×', '1×', '1.25×']) {
+      expect(find.bySemanticsLabel(rate), findsOneWidget, reason: rate);
+    }
+    final faster = find.bySemanticsLabel('1.25×');
+    await tester.ensureVisible(faster);
+    await tester.tap(faster);
+    await tester.pumpAndSettle();
+    expect(c.rate, 1.25);
+
+    await tester.pumpWidget(const SizedBox());
+    semantics.dispose();
+  });
+
+  // TalkBack emulator pass, 2026-12-10: four buttons were all read as
+  // "Listen to an example", with nothing to tell them apart.
+  for (final language in AppLanguage.values) {
+    testWidgets(
+      '${language.name}: each vocabulary Listen button names its cue',
+      (tester) async {
+        final c = await show(
+          tester,
+          language: language,
+          size: const Size(390, 2400),
+        );
+        final semantics = tester.ensureSemantics();
+        await c.goTo(OnboardingStep.vocabulary);
+        await tester.pumpAndSettle();
+
+        final listen = c.copy.t(OnboardingText.listen);
+        expect(find.bySemanticsLabel(listen), findsNothing);
+        for (final cue in [
+          c.stopCue,
+          c.sideCue,
+          c.lostCue,
+          c.copy.t(OnboardingText.pauseCue),
+        ]) {
+          final button = find.bySemanticsLabel('$listen: $cue');
+          expect(button, findsOneWidget, reason: cue);
+          expect(
+            tester
+                .getSemantics(button)
+                .getSemanticsData()
+                .flagsCollection
+                .isButton,
+            isTrue,
+            reason: cue,
+          );
+        }
+
+        await tester.pumpWidget(const SizedBox());
+        semantics.dispose();
+      },
+    );
+  }
+
+  // TalkBack emulator pass, 2026-12-10: the second identical mistake was
+  // silent. Android reads a live region again only when its text changes or
+  // the node is new, and a repeated mistake keeps the text.
+  testWidgets('A03: a repeated wrong practice answer is announced again', (
+    tester,
+  ) async {
+    final c = await show(tester);
+    final semantics = tester.ensureSemantics();
+    await c.goTo(OnboardingStep.practice);
+    await tester.pumpAndSettle();
+    final feedback = find.byKey(const Key('practice-feedback'));
+
+    await c.practiceAction(PracticeAction.move);
+    await tester.pumpAndSettle();
+    final first = tester.getSemantics(feedback);
+    expect(first.getSemanticsData().flagsCollection.isLiveRegion, isTrue);
+
+    await c.practiceAction(PracticeAction.move);
+    await tester.pumpAndSettle();
+    final second = tester.getSemantics(feedback);
+    expect(find.text(c.copy.t(OnboardingText.wrongStop)), findsOneWidget);
+    expect(second.getSemanticsData().flagsCollection.isLiveRegion, isTrue);
+    expect(second.id, isNot(first.id));
+
+    await tester.pumpWidget(const SizedBox());
+    semantics.dispose();
+  });
+
   testWidgets(
     'selected language screen is native, interactive and captured with Inter',
     (tester) async {

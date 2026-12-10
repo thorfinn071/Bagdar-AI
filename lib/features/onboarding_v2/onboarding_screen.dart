@@ -47,9 +47,11 @@ class _OnboardingV2ScreenState extends State<OnboardingV2Screen>
   final FocusNode _exerciseHeading = FocusNode(
     debugLabel: 'onboarding-exercise',
   );
-  final GlobalKey _practiceFeedbackKey = GlobalKey();
+  // Replaced on every practice answer: a new live-region node is read again
+  // even when the text repeats, which an unchanged node is not (A03).
+  GlobalKey _practiceFeedbackKey = GlobalKey();
   late OnboardingStep _lastStep;
-  OnboardingText? _lastPracticeMessage;
+  int _lastPracticeFeedbackRevision = 0;
   int _lastExercise = 0;
   bool _lastQuickCheck = false;
   bool _lastUserHasControl = true;
@@ -91,7 +93,7 @@ class _OnboardingV2ScreenState extends State<OnboardingV2Screen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _lastStep = c.step;
-    _lastPracticeMessage = c.message;
+    _lastPracticeFeedbackRevision = c.practiceFeedbackRevision;
     _lastExercise = c.practiceIndex;
     _lastQuickCheck = c.isQuickCheck;
     _lastUserHasControl = c.userHasControl;
@@ -121,9 +123,13 @@ class _OnboardingV2ScreenState extends State<OnboardingV2Screen>
     final changedExercise =
         c.step == OnboardingStep.practice && c.practiceIndex != _lastExercise;
     final changedFeedback =
-        _hasPracticeFeedback && c.message != _lastPracticeMessage;
+        _hasPracticeFeedback &&
+        c.practiceFeedbackRevision != _lastPracticeFeedbackRevision;
+    if (c.practiceFeedbackRevision != _lastPracticeFeedbackRevision) {
+      _practiceFeedbackKey = GlobalKey();
+    }
     _lastStep = c.step;
-    _lastPracticeMessage = c.message;
+    _lastPracticeFeedbackRevision = c.practiceFeedbackRevision;
     _lastExercise = c.practiceIndex;
     _lastQuickCheck = c.isQuickCheck;
     _lastUserHasControl = c.userHasControl;
@@ -801,18 +807,25 @@ class _OnboardingV2ScreenState extends State<OnboardingV2Screen>
       ),
     ),
     const SizedBox(height: 16),
-    ExpansionTile(
-      title: Text(t(OnboardingText.speechSpeed)),
-      children: [
-        _choices<double>(
-          value: c.rate,
-          onChanged: c.changeRate,
-          options: const [
-            (0.75, '0.75×', null),
-            (1, '1×', null),
-            (1.25, '1.25×', null),
-          ],
-        ),
+    // Shown inline, not in an ExpansionTile: on Android that tile adds a
+    // nameless live region which TalkBack stops on and reads as "Collapsed",
+    // in English (TalkBack emulator pass, 2026-12-10).
+    Semantics(
+      header: true,
+      child: Text(
+        t(OnboardingText.speechSpeed),
+        key: const Key('speech-rate-title'),
+        style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+      ),
+    ),
+    const SizedBox(height: 8),
+    _choices<double>(
+      value: c.rate,
+      onChanged: c.changeRate,
+      options: const [
+        (0.75, '0.75×', null),
+        (1, '1×', null),
+        (1.25, '1.25×', null),
       ],
     ),
   ];
@@ -1497,7 +1510,12 @@ class _OnboardingV2ScreenState extends State<OnboardingV2Screen>
           child: TextButton.icon(
             onPressed: c.busy ? null : () => c.listen(cue, critical: critical),
             icon: const Icon(Icons.volume_up_outlined),
-            label: Text(t(OnboardingText.listen)),
+            // Four of these share one visible label; the spoken name keeps
+            // that label first and adds the cue, so each one is distinct.
+            label: Text(
+              t(OnboardingText.listen),
+              semanticsLabel: '${t(OnboardingText.listen)}: $cue',
+            ),
           ),
         ),
       ],

@@ -84,6 +84,7 @@ records what was actually measured.
 - [Bagdar onboarding v2 — selected direction and wireflow](bagdar-onboarding-wireflow.md)
 - [SOS: первый этап доступного самостоятельного сценария](bagdar-sos-accessibility-2026-10-11.md)
 - [Bagdar: протокол проверки самостоятельного использования на Android](bagdar-talkback-acceptance-2026-10-12.md)
+- [Bagdar: проход с TalkBack на эмуляторе — 2026-12-10](bagdar-talkback-emulator-pass-2026-12-10.md)
 - [Bagdar AI: управление голосом и звуковой onboarding](bagdar-voice-first-interface.md)
 - [Bagdar AI: первый срез голосового onboarding](bagdar-voice-onboarding-stage1-2026-10-13.md)
 - [Bagdar AI: голосовые разрешения и проверки устройства](bagdar-voice-onboarding-stage2-2026-10-13.md)
