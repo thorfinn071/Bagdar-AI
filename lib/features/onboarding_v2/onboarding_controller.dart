@@ -36,6 +36,11 @@ class OnboardingController extends ChangeNotifier {
   int practiceIndex = 0;
   bool practiceAnswered = false;
   bool practicePaused = false;
+
+  /// Counts practice answers, pauses and resumes. Repeating the same wrong
+  /// answer leaves [message] unchanged, so the screen uses this to replace
+  /// the spoken feedback and make TalkBack read it again (A03).
+  int practiceFeedbackRevision = 0;
   bool _disposed = false;
   int _generation = 0;
   int _permissionRevision = 0;
@@ -849,6 +854,7 @@ class OnboardingController extends ChangeNotifier {
     if (action == PracticeAction.pause) {
       practicePaused = true;
       message = OnboardingText.practicePaused;
+      practiceFeedbackRevision++;
       await gateway.stop();
       _notify();
       return;
@@ -857,6 +863,7 @@ class OnboardingController extends ChangeNotifier {
       practicePaused = false;
       if (practiceIndex == 3) practiceAnswered = true;
       message = practiceAnswered ? OnboardingText.correctAction : null;
+      practiceFeedbackRevision++;
       _notify();
       return;
     }
@@ -875,6 +882,7 @@ class OnboardingController extends ChangeNotifier {
             2 => OnboardingText.wrongLost,
             _ => OnboardingText.wrongPause,
           };
+    practiceFeedbackRevision++;
     _notify();
   }
 
