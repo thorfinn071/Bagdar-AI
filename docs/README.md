@@ -6,6 +6,15 @@ A passing replay or emulator run does not establish physical-device readiness.
 
 ## Current entry points
 
+- [Holding the side-unknown follow-up while a nearer warning is armed, 2026-12-15](research-followup-hold-2026-12-15.md)
+- [Turn timing and movement direction in Research replay, 2026-12-14](research-turn-heading-2026-12-14.md)
+- [Investigation of 17 later Research warning requests, 2026-12-14](research-warning-delays-2026-12-14.md)
+- [Android Research warning and side evidence audit, 2026-12-14](research-warning-audit-2026-12-14.md)
+- [Stationary side check and voice experiment, 2026-12-13](stationary-side-check-2026-12-13.md)
+- [Stage 3 reminder decision, overhead coverage and motion checks, 2026-12-12](bagdar-stage3-followup-2026-12-12.md)
+- [Stage 3 replay of chair warnings, turns and reminders, 2026-12-12](bagdar-stage3-geometry-2026-12-12.md)
+- [LiDAR through the app's warning code on 41 development walks, 2026-12-12](bagdar-lidar-replay-2026-12-12.md)
+- [Bagdar obstacle warning reliability plan for LiDAR, ARKit and ARCore, 2026-12-12](bagdar-lidar-reliability-plan-2026-12-12.md)
 - [Аудит логики, надёжности и безопасности Bagdar, 2026-11-12](bagdar-logic-reliability-safety-audit-2026-11-12.md)
 - [Repository map and cleanup record](repository-structure.md)
 - [Contribution and verification conventions](../CONTRIBUTING.md)
@@ -114,6 +123,7 @@ records what was actually measured.
 
 ### Device performance and optional hardware
 
+- [Bagdar obstacle warning reliability plan for LiDAR, ARKit and ARCore, 2026-12-12](bagdar-lidar-reliability-plan-2026-12-12.md)
 - [Дорожная карта Bagdar с LiDAR, ARKit и ARCore](bagdar-rgbd-roadmap-2026-11-10.md)
 - [Условное использование аппаратуры телефона](optional-hardware-plan-2026-10-05.md)
 - [План производительности Bagdar на Android](phone-performance-plan-2026-10-05.md)
@@ -133,6 +143,13 @@ records what was actually measured.
 
 ### Perception, scene experiments and replay evidence
 
+- [Holding the side-unknown follow-up while a nearer warning is armed, 2026-12-15](research-followup-hold-2026-12-15.md)
+- [Turn timing and movement direction in Research replay, 2026-12-14](research-turn-heading-2026-12-14.md)
+- [Investigation of 17 later Research warning requests, 2026-12-14](research-warning-delays-2026-12-14.md)
+- [Android Research warning and side evidence audit, 2026-12-14](research-warning-audit-2026-12-14.md)
+- [Stage 3 reminder decision, overhead coverage and motion checks, 2026-12-12](bagdar-stage3-followup-2026-12-12.md)
+- [Stage 3 replay of chair warnings, turns and reminders, 2026-12-12](bagdar-stage3-geometry-2026-12-12.md)
+- [LiDAR through the app's warning code on 41 development walks, 2026-12-12](bagdar-lidar-replay-2026-12-12.md)
 - [Approach flags while the phone moves (H-07), 2026-12-09](approach-flags-ego-motion-2026-12-09.md)
 - [Bagdar AI — план исследования предупреждений о препятствиях](bagdar-obstacle-warning-research-plan.md)
 - [Bagdar research plan v2: what a phone's depth sensor can warn about](bagdar-research-plan-v2-2026-12-06.md)

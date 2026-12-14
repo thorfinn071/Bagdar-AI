@@ -5,6 +5,7 @@ internal data class LiveDepthReading(
     val sourceNs: Long,
     val receivedNs: Long,
     val decidedNs: Long,
+    val inspection: SideInspection? = null,
 ) {
     val processingNs: Long get() = decidedNs - receivedNs
 

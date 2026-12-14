@@ -253,10 +253,190 @@ flutter test --no-pub tool/app_replay/lowobs_bands_test.dart   # about 4 minutes
 python -B tool/app_replay/lowobs_bands.py                      # about 30 s; writes report.md and report.json next to it
 ```
 
+## Recorded LiDAR comparison
+
+The [development report](../../docs/bagdar-lidar-replay-2026-12-12.md) explains the five
+streams, known reference errors and limits. Run from the repository root after exporting the
+app inputs above. Use Python 3.11+ with NumPy and Pillow, a JDK 17+ and the existing Android
+research Kotlin classes. To rebuild those classes, run `.\gradlew.bat :app:compileResearchDebugKotlin`
+in `android/`. The exporter locates Kotlin's standard library in the Gradle cache.
+
+```powershell
+powershell -File tool/app_replay/check.ps1
+python -B tool/app_replay/export_lidar.py --jdk 'C:/Program Files/Android/Android Studio/jbr'
+flutter test --no-pub tool/app_replay/lidar_comparison_test.dart
+python -B tool/app_replay/evaluate_lidar.py
+python -B tool/app_replay/review_lidar.py
+```
+
+Stop on any failed step. The exporter and reviewer accept `--captures` pointing to the
+local BagdarCaptures folder. Keep `output/app-lidar/` private. The review sheet can show
+people. The run reads development ZIPs listed in `walks.json` and leaves the frozen pilot alone.
+
+- `samples.json` contains per-frame measurements, pose, calibration and hashes. Raw depth
+  and confidence go through temporary binary files to the compiled Kotlin detector.
+- `comparison.jsonl` records the decisions, output channels and arbitration traces.
+  The replay must reproduce Core camera dispatches and outputs before completing.
+- `summary.json`, `walks.csv`, `walks.md` and `warnings.csv` contain paired scores, times
+  and input identities. A blank channel time means there was no recorded output on that channel.
+- `review.png` groups dispatched requests by capture frame. C, L, B, P and F stand for
+  camera, LiDAR, combined, travel-checked low and faster LiDAR. Cyan marks the saved target,
+  red a low patch when present. Each line spans the estimated floor to 15 cm above it.
+  `patches.csv` compares high-confidence returns near the two positions for LiDAR additions
+  to the travel-checked stream. These review steps run after scoring.
+
+## Stage 3 geometry and reminders
+
+Run the recorded LiDAR comparison above first. Stage 3 reads those outputs, the saved
+Core log, exported camera inputs and the same development ZIPs. Stop if any command fails.
+
+```powershell
+python -B tool/app_replay/stage3_features.py
+flutter test --no-pub tool/app_replay/stage3_replay_test.dart
+python -B tool/app_replay/stage3_results.py
+python -B tool/app_replay/stage3_fixtures.py
+```
+
+Use `--captures` on the first command for a different local BagdarCaptures folder.
+Keep `output/app-lidar-stage3/` private. It contains the following files.
+
+- `features.json` records floor support, chair positions, heading, head-height coverage
+  and motion diagnostics per camera tick. Overhead and person estimates never request speech.
+- `replay.jsonl` contains requests including filtered repeats, arbitration, dispatches and
+  simulated outputs. The runner checks every Stage 2 control dispatch and output.
+- `summary.json` includes source hashes and a separate scoring check with manually
+  marked box edges in `stage3_results.py`. This check leaves the saved labels unchanged.
+  `walks.csv` has six streams per walk. `warnings.csv` links dispatched warnings
+  to supporting frames, target offsets, camera and depth evidence, delivery times
+  and a check for matching requests while a command waited in the queue.
+- `review.png` can show people. P, T, A and 3 mark Stage 2, travel-only chairs, aligned
+  chairs and the first reminder rule. L requires continuous lane support. C filters
+  only ordinary chair repeats. Yellow outlines show candidate chairs.
+  The upper tag marks a return above the body band without enough support below it.
+- `fixtures.json` contains the separate synthetic overhead and velocity checks. The
+  last command can also run by itself with the restored Blender fixture assets.
+  It only reads validation layouts for metric motion.
+
+See the [first Stage 3 report](../../docs/bagdar-stage3-geometry-2026-12-12.md)
+and the [follow-up decision](../../docs/bagdar-stage3-followup-2026-12-12.md).
+The scorer rejects a change in critical deliveries for `chair_only` compared
+with `aligned_chair`, including changes to channel timing.
+
+## Stationary Android Research comparison
+
+After the Stage 3 replay, run from the repository root with the same local ZIPs.
+This replays the Research worker and its speech sequence. It has no phone output.
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+Push-Location android
+.\gradlew.bat :app:testResearchDebugUnitTest
+Pop-Location
+python -B tool/app_replay/audit_side_check.py --full
+```
+
+Stop on any failure. Omitting `--full` runs just the 3,543 camera ticks.
+The full comparison adds all 21,151 indexed frames for depth-only policies.
+The hybrid comparison consumes the exact 345 pre-arbitration `aligned_chair`
+requests from 12 December. Camera evidence is unavailable between sampled frames.
+The tool verifies both original control traces by SHA-256 and checks the
+overlapping frame identities, raw detector states and patch comparisons.
+Keep `output/side-check/audit/` private.
+
+- `sampled.json` and `full.json` give group totals, unmatched patches, durations
+  and the measurements that interrupted each run of side evidence.
+- `*-frames.csv` contains the original `request` and each parallel speech
+  sequence. A dash means no new cue. Floor columns count fully supported cells
+  out of 16. The mask contains four bits per band from low to head height.
+- `*-walks.csv` separates the first warning anywhere from the first within 2.5 m.
+  Positive time differences mean a later request. Blank fields mean missing data.
+
+See the [warning audit](../../docs/research-warning-audit-2026-12-14.md)
+for the interpretation, limitations and required follow-up.
+
+## Investigating the 17 later warning requests
+
+Use the frozen development inputs from the recorded LiDAR, Stage 3 and
+stationary comparisons above. The tool checks hashes, the Core baseline,
+the camera and depth schedules, and the recorded Stage 3 support stream.
+
+```powershell
+python -B tool/app_replay/investigate_delays.py --replay --images
+```
+
+Omit `--replay` for frame analysis alone. With `--replay`, set `JAVA_HOME`
+as above or pass `--jdk`. The fresh sampled control must reproduce the
+entire audited CSV before the four comparisons run. The optional `--images`
+sheets may show people. Keep all of `output/side-check/delays/` private.
+
+- `delays.csv` compares first in-range requests and reports the first
+  sampled distance below 1.5 m. `timeline.csv` covers both endpoints
+  and every intervening camera tick. Blank slow decisions mean no scheduled
+  check. The three `near_*` columns are scoring diagnostics only.
+- `review-*.png` shows the original request, first compatible return at
+  30 cm, middle tick, preceding tick and trial request. Cyan marks the
+  saved target and red marks a low return. Short intervals repeat images.
+- `opportunities.csv` lists additional low evidence before the first
+  trial warning. `--replay` tests all qualifying ticks, including later
+  ones. Read `probe-frames.csv` and `probe-walks.csv` for actual requests
+  and `summary.json` for input hashes and group totals.
+
+See the [delay investigation](../../docs/research-warning-delays-2026-12-14.md)
+for the definition of each comparison and the per-recording findings.
+
+## Turn timing and movement direction
+
+Run after `investigate_delays.py --replay`. Keep the same JDK and put
+the Flutter SDK's `dart` executable on PATH. Run from the repository root.
+
+```powershell
+python -B tool/app_replay/replay_turns.py
+```
+
+The tool checks the frozen inputs and reproduces every `first_low` cue
+before comparing motion and paused-view supplements. It calls the existing
+Dart chair pairing policy and the Kotlin Research warning sequence. Keep
+`output/side-check/turns/` local.
+
+- `directions.csv` contains the reason for each estimate, axes in degrees
+  from world −Z toward +X, and retrospective errors against subsequent
+  phone motion. Blank estimates or errors mean unavailable.
+- `frames.csv` compares every request and follow-up. `walks.csv` gives the
+  first request anywhere and within 2.5 m. Positive `gain_vs_first_low_us`
+  means earlier than the delay experiment. The `delta_*` columns retain
+  the original Research reference and are positive for later requests.
+- `summary.json` includes stream totals, counts of added evidence,
+  movement diagnostics and input hashes. See the [turn report](../../docs/research-turn-heading-2026-12-14.md)
+  for timing, limitations and test coverage.
+
+### Side-unknown follow-up hold
+
+Run after `replay_turns.py`, with the rebuilt Research Kotlin classes
+(`.\gradlew.bat :app:compileResearchDebugKotlin` in `android/`).
+
+```powershell
+python -B tool/app_replay/replay_followups.py
+```
+
+The tool replays each turn stream twice: unchanged, and with
+`SideCheckSequence(holdUnknownWhileClosing = true)`. It stops if an
+unchanged stream differs from the saved turn `frames.csv` or if the hold
+moves any warning request. Output goes to `output/side-check/followups/`.
+
+- `frames.csv` adds a `_hold` column for each stream.
+- `interruptions.csv` lists requests that another request replaced before
+  the 1.5 s simulated utterance ended. A cancellation with no new request
+  is not listed.
+- `unknown_outcomes.csv` shows what became of each unchanged side-unknown
+  request: same tick, delayed, the nearer warning first, or dropped.
+- See the [follow-up report](../../docs/research-followup-hold-2026-12-15.md).
+
 ## Tests
 
 ```powershell
 python -m unittest discover -s tool/app_replay -p "test_*.py" -v
 flutter test --no-pub test/app_replay_tool_test.dart
+flutter test --no-pub tool/app_replay/lidar_gate_test.dart test/rgbd_replay_admission_test.dart test/recorded_rgbd_test.dart
+flutter test --no-pub tool/app_replay/stage3_policy_test.dart
 flutter test --no-pub test/tracker_ego_motion_test.dart test/ego_motion_estimator_test.dart
 ```
