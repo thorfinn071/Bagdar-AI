@@ -15,6 +15,8 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.CheckBox
@@ -30,6 +32,9 @@ class SingleOwnerCaptureActivity : Activity() {
     private lateinit var consent: CheckBox
     private lateinit var start: Button
     private lateinit var startLive: Button
+    private lateinit var startVoice: Button
+    private lateinit var testSignal: Button
+    private var voice: SideCheckVoice? = null
     private lateinit var stop: Button
     private lateinit var armSignal: Button
     private lateinit var benchStatus: TextView
@@ -47,9 +52,11 @@ class SingleOwnerCaptureActivity : Activity() {
             val now = SystemClock.elapsedRealtimeNanos()
             val reading = live?.reading(now)
             val result = reading?.observation
-            val message = when (result?.state) {
+            val spoken = voice?.update(reading, now)
+            val message = spoken ?: when (result?.state) {
                 LaneState.OBSTACLE -> "Стенд видит препятствие впереди."
-                LaneState.NO_OBSERVATION -> "Стенд пока не видит препятствия. Безопасность прохода неизвестна."
+                LaneState.NO_OBSERVATION -> if (reading.inspection != null) "Впереди низкое препятствие."
+                    else "Стенд пока не видит препятствия. Безопасность прохода неизвестна."
                 LaneState.UNAVAILABLE, null -> "Свежая глубина недоступна."
             }
             if (status.text.toString() != message) status.text = message
@@ -64,7 +71,7 @@ class SingleOwnerCaptureActivity : Activity() {
                     }
                 }
             }
-            ui.postDelayed(this, 100)
+            ui.postDelayed(this, if (voice == null) 100L else 50L)
         }
     }
 
@@ -75,13 +82,23 @@ class SingleOwnerCaptureActivity : Activity() {
             val padding = (20 * resources.displayMetrics.density).toInt()
             setPadding(padding, padding, padding, padding)
         }
+        layout.addView(TextView(this).apply {
+            text = "Bagdar Research"
+            textSize = 22f
+            setTextColor(android.graphics.Color.BLACK)
+            setPadding(0, 0, 0, (8 * resources.displayMetrics.density).toInt())
+            isAccessibilityHeading = true
+        })
         status = TextView(this).apply {
-            text = "Bagdar Research. Стойте на месте. Снимайте согласованную сцену без посторонних. " +
-                "Живой стенд показывает результат на экране. Подсказки движения отключены."
+            text = "Стойте на месте. Снимайте согласованную сцену без посторонних. " +
+                "Голосовой тест подсказывает, какую сторону проверить, оставаясь на месте."
+            minLines = 4
+            setTextColor(android.graphics.Color.DKGRAY)
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         consent = CheckBox(this).apply {
-            text = "Я стою на месте. При запуске записи согласен сохранить эту сцену локально."
+            text = "Я стою на месте. Сохранить сцену на телефоне разрешаю только при выборе записи."
+            minimumHeight = (48 * resources.displayMetrics.density).toInt()
         }
         start = Button(this).apply {
             text = "Начать запись до 10 секунд"
@@ -91,11 +108,16 @@ class SingleOwnerCaptureActivity : Activity() {
             text = "Проверить глубину в реальном времени"
             setOnClickListener { startInspection() }
         }
+        startVoice = Button(this).apply {
+            text = "Голосовой тест на месте. Препятствие впереди и проверка сторон"
+            setOnClickListener { startInspection(withVoice = true) }
+        }
         stop = Button(this).apply {
             text = "Остановить"
             isEnabled = false
             setOnClickListener {
                 recorder?.stop("user_stop")
+                stopVoice()
                 live?.stop()
                 disarmSignal()
                 armSignal.isEnabled = false
@@ -103,7 +125,7 @@ class SingleOwnerCaptureActivity : Activity() {
                 stop.isEnabled = false
             }
         }
-        val testSignal = Button(this).apply {
+        testSignal = Button(this).apply {
             text = "Ручной тест звука и вибрации"
             setOnClickListener { playTestSignal() }
         }
@@ -122,13 +144,22 @@ class SingleOwnerCaptureActivity : Activity() {
         }
         layout.addView(status)
         layout.addView(consent)
-        layout.addView(start)
-        layout.addView(startLive)
-        layout.addView(stop)
-        layout.addView(testSignal)
-        layout.addView(armSignal)
+        for (control in listOf(start, startLive, startVoice, stop, testSignal, armSignal)) {
+            control.isAllCaps = false
+            layout.addView(control)
+        }
         layout.addView(benchStatus)
-        setContentView(ScrollView(this).apply { addView(layout) })
+        setContentView(ScrollView(this).apply {
+            setOnApplyWindowInsetsListener { view, insets ->
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                insets
+            }
+            addView(layout)
+        })
+        val icons = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+            WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(icons, icons)
     }
 
     override fun onResume() {
@@ -136,7 +167,7 @@ class SingleOwnerCaptureActivity : Activity() {
         activityResumed = true
     }
 
-    private fun claimCamera(): Boolean {
+    private fun claimCamera(control: Button): Boolean {
         if (!activityResumed || recorder != null || live != null) return false
         if (!consent.isChecked) {
             status.text = "Подтвердите, что стоите на месте."
@@ -144,12 +175,12 @@ class SingleOwnerCaptureActivity : Activity() {
         }
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.CAMERA), 71)
-            status.text = "После разрешения камеры нажмите «Начать» ещё раз."
+            status.text = "После разрешения камеры снова нажмите «${control.text}»."
             return false
         }
         try {
             if (ArCoreApk.getInstance().requestInstall(this, true) == ArCoreApk.InstallStatus.INSTALL_REQUESTED) {
-                status.text = "После установки ARCore нажмите «Начать» ещё раз."
+                status.text = "После установки ARCore снова нажмите «${control.text}»."
                 return false
             }
         } catch (error: Exception) {
@@ -162,6 +193,7 @@ class SingleOwnerCaptureActivity : Activity() {
         }
         start.isEnabled = false
         startLive.isEnabled = false
+        startVoice.isEnabled = false
         consent.isEnabled = false
         stop.isEnabled = true
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -169,7 +201,7 @@ class SingleOwnerCaptureActivity : Activity() {
     }
 
     private fun startCapture() {
-        if (!claimCamera()) return
+        if (!claimCamera(start)) return
         val next = SingleOwnerCaptureRecorder(this) { message, finished ->
             runOnUiThread {
                 if (finished) {
@@ -184,11 +216,23 @@ class SingleOwnerCaptureActivity : Activity() {
         next.start()
     }
 
-    private fun startInspection() {
-        if (!claimCamera()) return
+    private fun startInspection(withVoice: Boolean = false) {
+        if (!claimCamera(if (withVoice) startVoice else startLive)) return
         status.text = "Запускается камера. Стойте на месте."
-        val next = LiveRgbdInspection(applicationContext) { reason ->
+        if (withVoice) {
+            // The test owns speech. Avoid reading every camera update over it.
+            status.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
+            testSignal.isEnabled = false
+            benchStatus.text = "Стойте на месте. Сторона для проверки тростью не означает, что можно идти."
+            voice = SideCheckVoice(this) {
+                stopVoice()
+                testSignal.isEnabled = true
+                benchStatus.text = "Голосовой тест недоступен. Проверьте установленные офлайн-голоса."
+            }
+        }
+        val next = LiveRgbdInspection(applicationContext, inspectSides = withVoice) { reason ->
             runOnUiThread {
+                stopVoice()
                 live = null
                 ui.removeCallbacks(updateLiveStatus)
                 val message = when (reason) {
@@ -201,8 +245,17 @@ class SingleOwnerCaptureActivity : Activity() {
         }
         live = next
         next.start()
-        armSignal.isEnabled = true
+        armSignal.isEnabled = !withVoice
         ui.post(updateLiveStatus)
+    }
+
+    private fun stopVoice() {
+        if (voice == null) return
+        voice?.close()
+        voice = null
+        benchStatus.text = ""
+        status.text = ""
+        status.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
 
     private fun releaseCameraControls(message: String) {
@@ -213,6 +266,8 @@ class SingleOwnerCaptureActivity : Activity() {
         status.text = message
         start.isEnabled = true
         startLive.isEnabled = true
+        startVoice.isEnabled = true
+        testSignal.isEnabled = true
         consent.isEnabled = true
         consent.isChecked = false
         stop.isEnabled = false
@@ -259,6 +314,7 @@ class SingleOwnerCaptureActivity : Activity() {
 
     override fun onPause() {
         activityResumed = false
+        stopVoice()
         ui.removeCallbacks(updateLiveStatus)
         disarmSignal()
         benchStatus.text = ""
@@ -272,6 +328,7 @@ class SingleOwnerCaptureActivity : Activity() {
     }
 
     override fun onDestroy() {
+        stopVoice()
         recorder?.stop("activity_destroyed")
         live?.stop()
         super.onDestroy()

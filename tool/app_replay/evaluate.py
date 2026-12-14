@@ -136,7 +136,7 @@ def ahead_result(walk, dispatches):
     return first, early
 
 
-def evaluate(run, walks, expected):
+def evaluate(run, walks, expected, *, streams=STREAMS):
     missing = [walk["id"] for walk in expected if walk["id"] not in walks]
     unknown = sorted(set(walks) - {walk["id"] for walk in expected})
     if unknown:
@@ -158,7 +158,7 @@ def evaluate(run, walks, expected):
         "streams": {},
         "raw_alert_episodes": {},
     }
-    for stream in STREAMS:
+    for stream in streams:
         empty_us, empty_by_key, beside_warned, caught, distances, early_total = 0, Counter(), [], [], [], 0
         counts, real_hazard = Counter(), {}
         for walk in sorted(walks.values(), key=lambda w: w.id):

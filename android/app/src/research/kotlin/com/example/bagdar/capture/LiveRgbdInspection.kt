@@ -33,8 +33,17 @@ internal fun Session.configureResearchRgbd() {
 /** Live research only. Session, images and GL stay on one worker. */
 internal class LiveRgbdInspection(
     private val context: Context,
+    inspectSides: Boolean = false,
     private val onClosed: (String) -> Unit,
 ) {
+    private class Sample(
+        val lane: LaneObservation,
+        val pose: FloatArray? = null,
+        val comparison: FloorComparison? = null,
+    )
+
+    private fun unavailable(reason: String) = Sample(LiveDepthLane.unavailable(reason))
+    private val sideTracker = if (inspectSides) SideInspectionTracker() else null
     private val worker = HandlerThread("bagdar-live-rgbd")
     private lateinit var handler: Handler
     private val stopping = AtomicBoolean(false)
@@ -94,15 +103,18 @@ internal class LiveRgbdInspection(
                     close(rejected)
                     return
                 }
-                val observation = if (rejected == null) inspect(frame) else LiveDepthLane.unavailable(rejected)
-                val decision = SystemClock.elapsedRealtimeNanos()
-                if (stopping.get()) return
-                val reading = LiveDepthReading(observation, source, received, decision)
+                val sample = if (rejected == null) inspect(frame) else unavailable(rejected)
+                val observation = sample.lane
                 // Between raw-depth updates ARCore routinely reprojects an older image.
                 // This can neither publish a decision nor extend the last real sample's age.
                 val newSample = observation.reason != "reprojected_depth_ignored" &&
                     observation.reason != "duplicate_camera_frame"
                 val lowObstacleConfirmed = newSample && lowObstacles.observe(source, observation.lowObstacle)
+                val inspection = if (newSample) sideTracker?.observe(source, received, observation,
+                    lowObstacleConfirmed, sample.pose, sample.comparison) else null
+                val decision = SystemClock.elapsedRealtimeNanos()
+                if (stopping.get()) return
+                val reading = LiveDepthReading(observation, source, received, decision, inspection)
                 if (newSample) latest.set(reading)
                 if (decision - lastLogNs >= 250_000_000L || observation.state == LaneState.OBSTACLE ||
                     lowObstacleConfirmed
@@ -112,7 +124,8 @@ internal class LiveRgbdInspection(
                         "processingNs=${reading.processingNs} rangeM=${observation.nearRangeM} " +
                         "coverage=${observation.validFraction} cells=${observation.supportedCells} " +
                         "lowObstacleConfirmed=$lowObstacleConfirmed lowRangeM=${observation.lowObstacle?.nearRangeM} " +
-                        "lowCells=${observation.lowObstacle?.supportedCells}")
+                        "lowCells=${observation.lowObstacle?.supportedCells}" +
+                        if (sideTracker != null) " patches=${sample.comparison} stable=${inspection?.side}" else "")
                     lastLogNs = decision
                 }
                 handler.postDelayed(this, 16)
@@ -122,9 +135,9 @@ internal class LiveRgbdInspection(
         }
     }
 
-    private fun inspect(frame: Frame): LaneObservation {
+    private fun inspect(frame: Frame): Sample {
         val camera = frame.camera
-        if (camera.trackingState != TrackingState.TRACKING) return LiveDepthLane.unavailable("pose_not_tracking")
+        if (camera.trackingState != TrackingState.TRACKING) return unavailable("pose_not_tracking")
         val intrinsics = camera.imageIntrinsics
         val rgbSize = intrinsics.imageDimensions
         try {
@@ -140,20 +153,20 @@ internal class LiveRgbdInspection(
                             val reason = if (errors == listOf("depth_not_new_for_frame") &&
                                 depth.timestamp in 1L until frame.timestamp) "reprojected_depth_ignored"
                             else errors.first()
-                            return LiveDepthLane.unavailable(reason)
+                            return unavailable(reason)
                         }
                         if (rgb.format != ImageFormat.YUV_420_888 || depth.planes.size != 1 ||
                             confidence.planes.size != 1 || !fullCrop(depth) || !fullCrop(confidence) ||
                             depth.width !in 2..640 || depth.height !in 2..480
-                        ) return LiveDepthLane.unavailable("unsupported_image_layout")
+                        ) return unavailable("unsupported_image_layout")
                         return projectDepth(frame, depth, confidence)
                     }
                 }
             }
         } catch (_: NotYetAvailableException) {
-            return LiveDepthLane.unavailable("waiting_for_depth")
+            return unavailable("waiting_for_depth")
         } catch (_: NotTrackingException) {
-            return LiveDepthLane.unavailable("pose_not_tracking")
+            return unavailable("pose_not_tracking")
         }
     }
 
@@ -161,11 +174,11 @@ internal class LiveRgbdInspection(
         it.left == 0 && it.top == 0 && it.right == image.width && it.bottom == image.height
     }
 
-    private fun projectDepth(frame: Frame, depth: Image, confidence: Image): LaneObservation {
+    private fun projectDepth(frame: Frame, depth: Image, confidence: Image): Sample {
         val stride = maxOf(1, (depth.width + 159) / 160, (depth.height + 119) / 120)
         val width = (depth.width + stride - 1) / stride
         val height = (depth.height + stride - 1) / stride
-        if (width < 2 || height < 2) return LiveDepthLane.unavailable("unsupported_image_layout")
+        if (width < 2 || height < 2) return unavailable("unsupported_image_layout")
         val size = width * height
         val depthBytes = depth.planes[0].let {
             CapturePlanePacker.pack(it.buffer, depth.width, depth.height, it.rowStride, it.pixelStride, 2)
@@ -193,8 +206,15 @@ internal class LiveRgbdInspection(
         val intrinsics = camera.imageIntrinsics
         val matrix = FloatArray(16)
         camera.pose.toMatrix(matrix, 0)
-        return LiveDepthLane.observe(width, height, depths, confidences, imagePixels,
+        val lane = LiveDepthLane.observe(width, height, depths, confidences, imagePixels,
             intrinsics.focalLength, intrinsics.principalPoint, matrix)
+        val range = lane.nearRangeM ?: lane.lowObstacle?.nearRangeM
+        val floor = lane.floorBelowCameraM
+        val comparison = if (sideTracker != null && range != null && floor != null) {
+            FloorSideCheck.compare(range, floor, depths, confidences, imagePixels,
+                intrinsics.focalLength, intrinsics.principalPoint, matrix)
+        } else null
+        return Sample(lane, matrix, comparison)
     }
 
     private fun close(reason: String) {
