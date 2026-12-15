@@ -1,6 +1,6 @@
 # Проверка предупреждений Bagdar в corridor_08
 
-Сравниваем пять вариантов на одних записях. Первый, `camera_only`, — только камера: YOLO и MiDaS по кадру RGB без LiDAR, как в обычном режиме приложения. Затем исходное объединение YOLO, MiDaS и LiDAR, отсеивание сигнала от плоского пола, добавление подтверждённых низких препятствий и продолжение их предупреждений по свежим данным. Список методов, параметры и SHA-256 зафиксированы 3 декабря 2026 года. 5 декабря, до съёмки, в оценщик добавлен запас времени до контакта с порогом 1,5 с; методы не менялись. 8 декабря, тоже до съёмки, добавлен `camera_only` и обязательное поле `split`; методы LiDAR, модели и параметры не менялись. Прогон проверяет решения по сохранённым кадрам iPhone. Задержка до звука и вибрации измеряется отдельно на Android. [Версии и параметры](frozen.json) · [План проверки](../../../docs/bagdar-obstacle-warning-research-plan.md#7-настройка-заморозка-и-итоговый-анализ)
+Сравниваем пять вариантов на одних записях. Первый, `camera_only`, — только камера: YOLO и MiDaS по кадру RGB без LiDAR, как в обычном режиме приложения. Затем исходное объединение YOLO, MiDaS и LiDAR, отсеивание сигнала от плоского пола, добавление подтверждённых низких препятствий и продолжение их предупреждений по свежим данным. Список методов, параметры и SHA-256 зафиксированы 3 декабря 2026 года. 5 декабря, до съёмки, в оценщик добавлен запас времени до контакта с порогом 1,5 с; методы не менялись. 8 декабря, тоже до съёмки, добавлен `camera_only` и обязательное поле `split`; методы LiDAR, модели и параметры не менялись. Прогон проверяет решения по сохранённым кадрам iPhone. Задержка до звука и вибрации измеряется отдельно на Android. [Версии и параметры](frozen.json) · [План проверки](../../../docs/bagdar-obstacle-warning-research-plan.md#7-настройка-заморозка-и-итоговый-анализ) · [Лист для съёмки](CHECKLIST.md)
 
 ## 1. Снять проходы
 
@@ -52,6 +52,34 @@ python -B tool/research_capture/suggest_walk_window.py "$pilot/corridor_08/long_
 Поле `split` в шаблоне равно `test`: corridor_08 — первое место для итоговой проверки. Метку ставят до съёмки и потом не меняют. Если кто-то настраивал метод на этих записях, они становятся `dev`, а для проверки нужно новое место; запиши это в журнал решений плана. Без `split` прогон не запустится.
 
 ## 3. Запустить с ноутбука
+
+### Замороженная копия
+
+Запускай прогон из отдельной копии репозитория на коммите `fc6c3cd`, последней поправке протокола. В `main` с 15 декабря (`27c94ac`) в `LiveDepthReading` добавлено поле, поэтому собранные там классы `LiveDepthOrder` и `LiveDepthReading` больше не совпадают с `class_sha256`, и прогон из основной папки остановится. Хеш `model_export/candidates/manifest.json` в протоколе снят с копии с окончаниями строк CRLF, а свежий checkout даёт LF (`26d46b27…`), поэтому файл нужно перевести в CRLF.
+
+```powershell
+$frozen = "$env:TEMP/bagdar-frozen-fc6c3cd"
+git worktree add --detach $frozen fc6c3cd
+Copy-Item android/local.properties, android/gradlew.bat "$frozen/android/"
+Copy-Item android/gradle/wrapper/gradle-wrapper.jar "$frozen/android/gradle/wrapper/"
+$deps = (Resolve-Path 'scratch/stray-second-deps').Path
+Push-Location $frozen
+try {
+    $m = 'model_export/candidates/manifest.json'
+    [IO.File]::WriteAllText((Resolve-Path $m), ([IO.File]::ReadAllText((Resolve-Path $m)) -replace "(?<!`r)`n", "`r`n"))
+    if ((Get-FileHash $m).Hash -ne '85192B3E676F410310847CD23E6AB6C4CF2EBB225194D342863251A9E96D7493') { throw 'manifest.json differs from the frozen hash' }
+    flutter pub get --offline
+    $env:JAVA_HOME = 'C:/Program Files/Android/Android Studio/jbr'
+    Push-Location android
+    try { .\gradlew.bat :app:compileResearchDebugKotlin } finally { Pop-Location }
+} finally {
+    Pop-Location
+}
+```
+
+Дальше выполняй команды ниже из `$frozen`: вместо проверки `scratch/stray-second-deps` задай `$env:PYTHONPATH = $deps`, а `$run` укажи полным путём в папку `output` основной копии, чтобы результат не остался во временной папке. Прогон сам сверяет все хеши из `frozen.json` и остановится при любом расхождении. Пробный прогон 15 декабря на записях `corridor_07` (`dev`) из такой копии дал те же решения, опоры предупреждений и LiDAR-повтор для четырёх методов LiDAR, что и репетиция 3 декабря, а `camera_only` предупредил на 192 из 2 711 кадров, как 8 декабря.
+
+### Команды
 
 Из корня Bagdar, с Python 3.11, установленными моделями проекта, собранными классами `researchDebug`, JDK и FFmpeg. В папке `$pilot` используются уже сохранённые модули из `h3-pilot-2026-11-23/all-archives` и `source-quality-2026-11-24`. На ноутбуке для NCNN используется установка из `scratch/stray-second-deps`, если она есть. `$ffmpeg` указывает на папку с `ffmpeg.exe` и `ffprobe.exe`. Если обе программы уже доступны через `PATH`, параметр `--ffmpeg-bin` можно опустить.
 
