@@ -104,17 +104,23 @@ has 9 tests of the comparison itself.
 
 ```powershell
 $env:JAVA_HOME = 'C:/Program Files/Android/Android Studio/jbr'
-python -B tool/lidar_port/compare_java_dart.py --output output/lidar-port-check-NEW
+$frozen = "$env:TEMP/bagdar-frozen-fc6c3cd"  # frozen copy, built as described below
+python -B tool/lidar_port/compare_java_dart.py --output output/lidar-port-check-NEW `
+    --kotlin-classes "$frozen/build/app/tmp/kotlin-classes/researchDebug"
 python -m unittest discover -s tool/lidar_port -p "test_*.py" -v
 flutter test --no-pub test/depth_sensor_lane_test.dart
 ```
 
 The script checks the SHA-256 of the compiled research classes, the Kotlin runtime and
-the frozen sources against `frozen.json` before it runs. Compile
-`:app:compileResearchDebugKotlin` first if `build/app/tmp/kotlin-classes/researchDebug`
-is missing, and pass `--kotlin-classes` when running from a worktree without a build
-folder. The archives must match the SHA-256 in `walks.json`, and only `dev` walks are
-accepted.
+the frozen sources against `frozen.json` before it runs. Since 15 December (`27c94ac`)
+`main` adds a field to `LiveDepthReading`, so classes compiled from `main` fail the
+check on `LiveDepthOrder` and `LiveDepthReading`. Compile them in a detached copy at
+`fc6c3cd`, as in the [corridor_08 instructions](../tool/research_capture/corridor_08/README.md#замороженная-копия),
+and pass that copy's class folder with `--kotlin-classes`. The script, the Dart files and
+the walks still come from this checkout. The Kotlin and Java sources it hashes are
+unchanged since `fc6c3cd`. On 16 December this ran on the first three walks with
+0 mismatched frames. The archives must match the SHA-256 in `walks.json`, and only `dev`
+walks are accepted.
 
 ## What this does and does not show
 
