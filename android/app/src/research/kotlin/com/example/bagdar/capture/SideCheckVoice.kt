@@ -59,10 +59,7 @@ internal class SideCheckVoice(context: Context, private val onFailure: () -> Uni
             "ru" -> listOf("ru", "en")
             else -> listOf("en", "ru")
         }
-        val voices = engine.voices.orEmpty().filter {
-            !it.isNetworkConnectionRequired &&
-                TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
-        }
+        val voices = engine.voices.orEmpty().filter(InspectionSpeech::installedOffline)
         val voice = preferred.firstNotNullOfOrNull { lang ->
             voices.firstOrNull { it.locale.language == lang }
         } ?: return fail()
@@ -112,27 +109,6 @@ internal class SideCheckVoice(context: Context, private val onFailure: () -> Uni
     }
 
     companion object {
-        fun phrase(cue: InspectionCue, language: String): String = when (cue) {
-            InspectionCue.WARNING -> when (language) {
-                "ru" -> "Стоп. Впереди препятствие."
-                "kk" -> "Тоқтаңыз. Алда кедергі бар."
-                else -> "Stop. Obstacle ahead."
-            }
-            InspectionCue.CHECK_LEFT -> when (language) {
-                "ru" -> "Не сходя с места, проверьте тростью слева."
-                "kk" -> "Орныңыздан қозғалмай, сол жақты таяқпен тексеріңіз."
-                else -> "Stay still. Check the left side with your cane."
-            }
-            InspectionCue.CHECK_RIGHT -> when (language) {
-                "ru" -> "Не сходя с места, проверьте тростью справа."
-                "kk" -> "Орныңыздан қозғалмай, оң жақты таяқпен тексеріңіз."
-                else -> "Stay still. Check the right side with your cane."
-            }
-            InspectionCue.UNKNOWN -> when (language) {
-                "ru" -> "Не удалось определить сторону."
-                "kk" -> "Қай жақты тексеру керегін анықтай алмадым."
-                else -> "I can't tell which side to check."
-            }
-        }
+        fun phrase(cue: InspectionCue, language: String) = InspectionSpeech.phrase(cue, language)
     }
 }

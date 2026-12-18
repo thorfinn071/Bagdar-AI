@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bagdar · Listening test</title>
+<style>
+*{box-sizing:border-box} body{margin:2rem auto;padding:0 1rem;max-width:52rem;font:1rem/1.45 system-ui;color:#143342;background:#f4f7f9}
+header,footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem}
+strong{letter-spacing:.1em;color:#136052}h1{line-height:1.2;font-size:1.6em}
+select,button{font:inherit;border:1px solid #577681;background:white;color:inherit;padding:.55rem;border-radius:.35rem}
+button{color:white;background:#125e51;cursor:pointer;padding:.65rem 1.2rem}
+:focus-visible{outline:3px solid #bf6600;outline-offset:2px}
+table{width:100%;border-collapse:collapse;background:white;margin:1rem 0}
+caption{text-align:left;font-weight:bold;margin:.5rem 0}th,td{padding:.45rem;text-align:left;border-bottom:1px solid #cdd9dd}
+thead{background:#deebef}td select{width:100%}td{width:44%}th[scope=row]{text-align:center}
+@media(max-width:32rem){th,td{padding:.2rem}td select{padding:.5rem .1rem;font-size:.93rem}body{padding:0 .45rem}}
+@media print{body{margin:0;background:white}footer,#privacy{display:none}td select{appearance:none;border:0;background:white}
+td select:invalid{visibility:hidden}select{padding:.25rem}th,td{height:3.1rem}}
+</style>
+<header><strong>BAGDAR</strong><select id="lang" aria-label="Language / Язык / Тіл">
+<option value="en">English</option><option value="ru">Русский</option><option value="kk">Қазақша</option></select></header>
+<main>
+<h1 id="title"></h1><p id="guide"></p>
+<table><caption id="caption"></caption><thead><tr><th scope="col">№</th><th id="middle" scope="col"></th><th id="last" scope="col"></th></tr></thead><tbody></tbody></table>
+<p id="privacy"></p><footer><button type="button" id="save"></button><button type="button" id="print"></button></footer>
+</main>
+<script>
+const texts = {
+ en:["Listening test","Stay seated. Ignore the commands. After the seven single phrases, listen to nine groups of three. Record what you heard, even if it was unclear. A helper can mark the sheet.",
+ "Middle warning","Final warning","Full phrase","Stop alone","Cut off","Silent","Unsure","Clear",
+ "Keep this page open. Selections stay in this tab until you close or reload it. Save all entered languages together and keep the file with the phone report.","Save CSV","Print"],
+ ru:["Проверка на слух","Оставайтесь сидеть. Не выполняйте команды. После семи отдельных фраз прозвучат девять групп по три предупреждения. Отмечайте то, что услышали. Помощник может заполнить таблицу.",
+ "Второе предупреждение","Третье предупреждение","Вся фраза","Только «Стоп»","Оборвалось","Тишина","Не уверен","Слышно чётко",
+ "Не закрывайте и не обновляйте вкладку до сохранения. Сохраните все заполненные языки в одном файле и оставьте его вместе с отчётом телефона.","Сохранить CSV","Печать"],
+ kk:["Есту сынағы","Орныңыздан тұрмаңыз. Айтылған нұсқауларды орындамаңыз. Жеті жеке сөйлемнен кейін үш ескертуден тұратын тоғыз топты тыңдаңыз. Естігеніңізді белгілеңіз. Кестені көмекші толтыра алады.",
+ "Екінші ескерту","Үшінші ескерту","Толық сөйлем","Тек «Тоқтаңыз»","Үзіліп қалды","Үнсіз","Анық емес","Анық естілді",
+ "Сақтағанша бетті жаппаңыз немесе жаңартпаңыз. Барлық тілдердегі жауаптарды бір файлға сақтап, телефон есебімен бірге ұстаңыз.","CSV сақтау","Басып шығару"]
+};
+const el = id => document.getElementById(id);
+const entries = {};
+function show() {
+ const lang = el("lang").value, t = texts[lang];
+ document.documentElement.lang = lang;
+ document.title = "Bagdar · " + t[0];
+ for (const [id,i] of Object.entries({title:0,guide:1,middle:2,last:3,privacy:10,save:11,print:12})) el(id).textContent=t[i];
+ el("caption").textContent=el("lang").selectedOptions[0].text;
+ const body=document.querySelector("tbody");
+ body.replaceChildren();
+ for (let n=1;n<=9;n++) {
+  const row=body.insertRow(), label=document.createElement("th");
+  label.scope="row"; label.textContent=n; row.append(label);
+  for (const col of [0,1]) {
+   const choice=document.createElement("select"), key=lang+"-"+n+"-"+col;
+   choice.setAttribute("aria-label", n+" · "+t[2+col]);
+   choice.required=true;
+   choice.add(new Option("—",""));
+   for (const [value,index] of Object.entries(col ? {clear:9,cut:6,silent:7,unsure:8} : {full:4,stop:5,cut:6,silent:7,unsure:8})) choice.add(new Option(t[index],value));
+   choice.value=entries[key]||"";
+   choice.onchange=()=>{entries[key]=choice.value};
+   row.insertCell().append(choice);
+  }
+ }
+}
+el("lang").onchange=show;
+el("print").onclick=()=>window.print();
+el("save").onclick=()=>{
+ const rows=["language,group,middle_heard,final_heard"];
+ for(const lang of Object.keys(texts)){
+  if(lang!==el("lang").value && !Object.keys(entries).some(k=>k.startsWith(lang+"-") && entries[k])) continue;
+  for(let n=1;n<=9;n++) rows.push([lang,n,entries[lang+"-"+n+"-0"]||"",entries[lang+"-"+n+"-1"]||""].join(","));
+ }
+ const a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob([rows.join("\r\n")+"\r\n"],{type:"text/csv"}));
+ a.download="bagdar-listening-"+Date.now()+".csv"; a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+show();
+</script>
+</html>

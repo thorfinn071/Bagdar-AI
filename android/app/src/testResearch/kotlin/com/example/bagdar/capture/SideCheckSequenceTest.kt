@@ -12,7 +12,7 @@ class SideCheckSequenceTest {
     private val pose = FloatArray(16) { if (it % 5 == 0) 1f else 0f }
     private val obstacle = LaneObservation(LaneState.OBSTACLE, "test", 1.1f, 0.9f, 16, 1.5f)
     private val empty = LaneObservation(LaneState.NO_OBSERVATION, "test", 1.1f, 0.9f)
-    private val tracker = SideInspectionTracker()
+    private var tracker = SideInspectionTracker()
     private val voice = SideCheckSequence()
 
     private fun frame(
@@ -238,6 +238,147 @@ class SideCheckSequenceTest {
     }
 
     private fun speakTo(sequence: SideCheckSequence, frame: LiveDepthReading) = sequence.update(frame, frame.decidedNs)
+
+    private fun slowApproach(
+        durationMs: Long?,
+        untilMs: Long = 1500L,
+        lastSupportMs: Long = 1500L,
+        speed: Float = .25f,
+    ): SideCheckSequence {
+        val sequence = SideCheckSequence(true, durationMs?.times(1_000_000L))
+        for (ms in 0L..untilMs step 100L) {
+            val reading = frame(ms, null, obstacle.copy(nearRangeM = 1.95f - speed * ms / 1000f))
+            if (ms == untilMs) sequence.finished()
+            speakTo(sequence, if (ms <= lastSupportMs) reading else reading.copy(inspection = null))
+        }
+        return sequence
+    }
+
+    @Test fun shortPhraseFitsOnSlowApproachAndCloserWarningCanStillPreemptIt() {
+        val sequence = slowApproach(1500)
+        assertEquals(InspectionCue.UNKNOWN, sequence.cue)
+        val sudden = frame(1600, null, obstacle.copy(nearRangeM = .95f))
+        assertEquals(InspectionCue.WARNING, speakTo(sequence, sudden))
+    }
+
+    @Test fun noDurationEstimateKeepsOriginalHold() {
+        assertNull(slowApproach(null).cue)
+    }
+
+    @Test fun longPhraseStillWaitsOnSlowApproach() {
+        assertNull(slowApproach(2000).cue)
+    }
+
+    @Test fun missingRecentEvidenceCanRenewTheWarningBeforeThePhraseEnds() {
+        assertNull(slowApproach(1500, lastSupportMs = 1200).cue)
+    }
+
+    @Test fun noForecastFromTwoHundredMillisecondsOfMovement() {
+        assertNull(slowApproach(1000, untilMs = 200, speed = .3f).cue)
+    }
+
+    @Test fun slowingDownCannotStartAPhraseMidHold() {
+        val sequence = slowApproach(1000, untilMs = 500L, speed = .7f)
+        assertNull(sequence.cue)
+        for (ms in 600L..900L step 100L) {
+            val reading = frame(ms, null, obstacle.copy(nearRangeM = 1.6f - .2f * (ms - 500) / 1000f))
+            assertNull(speakTo(sequence, reading))
+        }
+    }
+
+    @Test fun sideCheckWithContinuousSupportDoesNotWaitForSpeechBudget() {
+        val sequence = SideCheckSequence(true, 1_500_000_000L)
+        speakTo(sequence, frame(0))
+        speakTo(sequence, frame(200))
+        sequence.finished()
+        assertEquals(InspectionCue.CHECK_LEFT, speakTo(sequence, frame(400)))
+    }
+
+    private fun afterWarning(durationMs: Long? = 1500, distance: Float = 1.5f, guard: Boolean = true) =
+        SideCheckSequence(true, durationMs?.times(1_000_000L), true, guard).also {
+            tracker = SideInspectionTracker() // Each comparison starts its clock at zero.
+            assertEquals(InspectionCue.WARNING, speakTo(it, frame(0, null, obstacle.copy(nearRangeM = distance))))
+            it.finished()
+        }
+
+    private fun unsupported(ms: Long) = frame(ms, null).copy(inspection = null)
+
+    @Test fun visibleRangeDoesNotRefreshConfirmationOrDelayRenewal() {
+        val sequence = afterWarning()
+        assertNull(speakTo(sequence, unsupported(500)))
+        assertNull(speakTo(sequence, unsupported(1900)))
+        assertEquals(InspectionCue.WARNING, speakTo(sequence, frame(2000, null)))
+    }
+
+    @Test fun gapRequiresStaleConfirmationAndAConflictWithThePhrase() {
+        assertEquals(InspectionCue.UNKNOWN, speakTo(afterWarning(), unsupported(499)))
+        assertEquals(InspectionCue.UNKNOWN, speakTo(afterWarning(2500), unsupported(249)))
+        assertNull(speakTo(afterWarning(2500), unsupported(250)))
+        assertEquals(InspectionCue.UNKNOWN, speakTo(afterWarning(null), unsupported(1000)))
+        assertEquals(InspectionCue.UNKNOWN, speakTo(afterWarning(guard = false), unsupported(1000)))
+        assertEquals(InspectionCue.UNKNOWN, speakTo(afterWarning(distance = 1.15f), unsupported(1000)))
+    }
+
+    @Test fun supportCanReleaseAHoldButNearWarningHasPriority() {
+        val released = afterWarning()
+        assertNull(speakTo(released, unsupported(1000)))
+        assertEquals(InspectionCue.UNKNOWN, speakTo(released, frame(1100, null)))
+        val interrupted = afterWarning()
+        assertNull(speakTo(interrupted, unsupported(1000)))
+        assertEquals(InspectionCue.WARNING,
+            speakTo(interrupted, frame(1100, null, obstacle.copy(nearRangeM = 1f))))
+    }
+
+    @Test fun renewalHoldKeepsSupportedSideChecks() {
+        val sequence = SideCheckSequence(true, 2_500_000_000L, true, true)
+        speakTo(sequence, frame(0))
+        speakTo(sequence, frame(200))
+        sequence.finished()
+        assertEquals(InspectionCue.CHECK_LEFT, speakTo(sequence, frame(400)))
+    }
+
+    @Test fun missingRangeStillAllowsNeutralUncertaintyAndPendingMessagesExpire() {
+        val unavailable = LiveDepthLane.unavailable("test")
+        val sequence = afterWarning()
+        assertNull(speakTo(sequence, unsupported(1000)))
+        assertEquals(InspectionCue.UNKNOWN, speakTo(sequence, frame(1100, null, unavailable)))
+        // The wait cannot guarantee completion. Returning evidence still takes priority.
+        assertEquals(InspectionCue.WARNING, speakTo(sequence, frame(2000, null)))
+        val expired = afterWarning()
+        assertNull(speakTo(expired, unsupported(4900)))
+        assertNull(speakTo(expired, frame(5100, null, unavailable)))
+    }
+
+    private fun rearmDuringUnknown(): SideCheckSequence {
+        val sequence = SideCheckSequence(true, 1_500_000_000L, finishUnknownOnRearm = true)
+        assertEquals(InspectionCue.WARNING, speakTo(sequence, frame(0, null)))
+        sequence.finished()
+        for (ms in 100L..1100L step 100L) {
+            assertEquals(InspectionCue.UNKNOWN, speakTo(sequence, frame(ms, null, empty)))
+        }
+        assertTrue(sequence.awaitingFirstWarning)
+        return sequence
+    }
+
+    @Test fun rearmDoesNotRestartTheNeutralPhraseAfterCompletion() {
+        val sequence = rearmDuringUnknown()
+        sequence.finished()
+        assertNull(speakTo(sequence, frame(1200, null, empty)))
+    }
+
+    @Test fun newObstacleImmediatelyPreemptsFinishingPhraseAfterRearm() {
+        val sequence = rearmDuringUnknown()
+        assertEquals(InspectionCue.WARNING, speakTo(sequence, frame(1200)))
+    }
+
+    @Test fun finishingNeutralSpeechDoesNotKeepAStaleDirectionAlive() {
+        val sequence = SideCheckSequence(true, 1_500_000_000L, finishUnknownOnRearm = true)
+        speakTo(sequence, frame(0))
+        speakTo(sequence, frame(200))
+        sequence.finished()
+        assertEquals(InspectionCue.CHECK_LEFT, speakTo(sequence, frame(400)))
+        assertNull(speakTo(sequence, frame(500, null, empty)))
+    }
 
     @Test fun phrasesAskForAStationaryCheckInAllThreeLanguages() {
         for ((language, words) in mapOf("en" to ("left" to "right"), "ru" to ("слева" to "справа"),

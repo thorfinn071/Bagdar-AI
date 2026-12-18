@@ -11,6 +11,10 @@ pattern already affected 8 of the 25 side-unknown requests in the
 from the experiment and all 8 from the control. Every warning request
 stayed on the same tick. Keep the hold offline.
 
+The [speech timing follow-up](research-speech-timing-2026-12-15.md)
+also counts cancellations without replacement and clips that end before
+the simulated phrase can finish. It tests 12 pairs of phrase durations.
+
 ## Paired results
 
 Each row runs its own Kotlin Research sequence with simulated 1.5 s

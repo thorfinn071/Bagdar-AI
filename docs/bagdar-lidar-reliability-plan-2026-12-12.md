@@ -41,6 +41,96 @@ replay it removed all 11 cut-off requests in the combined rule and moved
 no warning. Side-unknown requests fell from 29 to 16. Measure stopping
 behaviour and speech duration on a phone before any live use.
 
+The [speech timing comparison](research-speech-timing-2026-12-15.md)
+retained the three avoided turn interruptions and restored two slow-approach
+follow-ups. The final replay also let an ongoing neutral phrase continue
+when detection reset. At 1.5 s per phrase, all 37 warnings stayed on the
+same frames. Six recordings ended too early to verify completion. Other
+speech durations still produced interruptions away from the turn examples.
+
+The [stationary Android speech test](physical-speech-timing-2026-12-15.md)
+is ready for English, Russian and Kazakh. It measures the four existing
+phrases and tests replacement warnings at 300, 500 and 1,000 ms. Physical
+timings and audible interruption checks remain pending. Keep the current
+replay assumptions until a phone run has been reviewed for each voice.
+
+**Update on 17 December.** The [four box recordings](research-interruptions-2026-12-17.md)
+accounted for 15 cutoffs across 12 simulated duration pairs. Confirmation
+returning after a gap caused 12 and the one-metre warning caused three.
+Waiting during a gap prevented all 15 without moving a warning, at the
+cost of five neutral messages that could have finished. Keep this option
+in replay and test how errors in the speech estimate affect interruption
+and lost feedback.
+
+The [approach-speed experiment](research-approach-speed-2026-12-17.md)
+advanced the first in-range warning by 0.60 to 1.30 seconds on five of
+20 approaches. The other 15 were unchanged. With a separate 2.5 m depth
+pass and repeated confirmations, removing the time threshold gave identical
+requests across 12 speech settings. Keep this in replay. Compare sampling
+rates and interrupted depth observations before testing faster approaches.
+
+**Update on 18 December.** The [sampling-rate comparison](research-depth-cadence-2026-12-18.md)
+tested every indexed depth frame. Checking every second frame, scaling
+the minimum movement by elapsed time and omitting the time threshold
+advanced seven first in-range requests compared with the previous preview
+when starting at frame zero. Shifting the start by one frame made two
+requests about 17 ms later than the previous preview. Every-frame replay
+added one warning on a slow approach. Keep these options offline. Test
+timing jitter, gaps and a second obstacle near the two-second duplicate
+limit before selecting a new rate.
+
+The [depth stress tests](research-depth-stress-2026-12-18.md) found ten
+missed in-range requests across 940 repeated approaches under 47 timing
+and depth schedules, including the clean run. The railing warning was
+lost in 14 schedules. On irregular delays, giving the worker only ordinary
+checks recovered both missed approaches and all seven lost railing warnings.
+Scripted pairs also showed that the duplicate filter can suppress a second
+object. Keep the preview offline. Test priority for ordinary depth checks,
+follow-up handling during missing depth and separate confirmation for a
+new object before considering live use.
+
+The [ordinary priority replay](research-depth-priority-2026-12-18.md)
+matched the ordinary-only schedule and requests across all 166,521
+ordinary ticks. Misses fell from ten to five in 940 repeated approach
+trials. Railing warnings rose from 33 to 42 in 47 runs. Keep optional
+proposals silent. They still suggest seven earlier clean warnings, but
+the previous merge rule would also produce 75 overlaps across the
+stress schedules. Test brief second objects and neutral follow-ups
+during missing depth next. Device resource contention remains unmeasured.
+
+The [low obstacle tracker](research-obstacle-tracking-2026-12-18.md)
+recognized all six scripted repeats and 53 of 65 changes. It left 12
+long gaps unresolved. The ordinary detector issued its warning in all
+12. Tracking stayed silent across 1,927 recording and schedule pairs.
+Next, test how to handle a confirmed second obstacle during speech,
+including the two brief cases that currently end without a second
+warning. Collect independent labels for both objects and repeated views
+of one object before relying on these IDs in the app.
+
+The [second warning comparison](research-tracked-speech-2026-12-18.md)
+recovered all 16 missing requests in the original scripts when a
+confirmed obstacle within 1 m could interrupt the first warning. That
+rule missed 26 of 60 switches in a separate test around the distance
+threshold. Interrupting on every switch cut off all 60 first warnings.
+Keep both options offline. Test a shorter second cue, measure intelligibility
+on hardware and collect independent labels for consecutive obstacles.
+
+The [short warning replay](research-short-warning-2026-12-19.md)
+tested the opening stop command alone after a confirmed switch. A
+500 ms command with the original follow-up timing avoided five repeat
+requests. In 12 three-object scripts, interruptions of the second
+warning fell from six to one. The 100 ms reminder conflict and the
+26 missed switches in the separate distance test remain. Measure
+clipping and comprehension on a stationary device before changing live
+speech.
+
+The [short warning phone test](physical-short-warning-2026-12-19.md)
+is ready in Bagdar Speech Timing 1.1. Compare the nine groups with
+the [listener sheet](short-warning-listener.html). The emulator
+checked English callback handling and missing Russian and Kazakh voices.
+Physical timing, listener recognition and TalkBack remain open in all
+three languages.
+
 **Stage 3 remains open.** The synthetic geometry checks cover overhead
 objects and moving blocks. The recorded scenes lack independently labelled
 head-height obstacles and moving people. Use the [development recording

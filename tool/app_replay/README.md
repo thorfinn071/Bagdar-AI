@@ -431,6 +431,304 @@ moves any warning request. Output goes to `output/side-check/followups/`.
   request: same tick, delayed, the nearer warning first, or dropped.
 - See the [follow-up report](../../docs/research-followup-hold-2026-12-15.md).
 
+### Follow-up speech timing
+
+Run after the follow-up hold comparison. Rebuild the Research classes
+after changing the Kotlin sequence. Use the same JDK as above.
+
+```powershell
+Push-Location android
+.\gradlew.bat :app:testResearchDebugUnitTest
+Pop-Location
+python -B tool/app_replay/replay_speech_timing.py
+```
+
+The [timing experiment](../../docs/research-speech-timing-2026-12-15.md)
+compares immediate speech, the existing hold, a selective hold and the
+selective hold with completion of a neutral phrase during detector reset.
+It verifies the saved 1.5 s traces and checks warning and side requests on
+every tick within each timing pair. Keep `output/side-check/speech-timing/` local.
+
+- `counts.csv` groups requests, replacements, cancellations and incomplete
+  observations by evidence stream, policy and simulated phrase duration.
+- `unknown.csv` describes each neutral follow-up. `observed_us` runs to
+  the next event or clip end. It can exceed the duration of the phrase.
+- `nominal.csv` aligns all four policies at 1.5 s per phrase. `CANCEL`
+  indicates a request stopped without replacement. A dash means no event.
+- `summary.json` records the input hashes, modes and sample counts.
+
+### Four interrupted box recordings
+
+Run from the repository root with the development captures, frozen follow-up
+trace and the same JDK as above. This [investigation](../../docs/research-interruptions-2026-12-17.md)
+uses the previous `finish` policy as the control. Only the new replay trial
+enables `holdAcrossRenewalGap`.
+
+```powershell
+Push-Location android
+try {
+    .\gradlew.bat :app:testResearchDebugUnitTest
+    if ($LASTEXITCODE -ne 0) { throw 'Research tests failed' }
+} finally {
+    Pop-Location
+}
+python -B tool/app_replay/investigate_interruptions.py
+```
+
+The runner checks warning and side cues at every tick and reconstructs
+the three December 15 control CSVs in temporary storage. It writes to
+`output/side-check/interruption-audit/` and leaves the controls untouched.
+
+- `comparison.csv` and `followups.csv` cover the original 12 duration
+  pairs on each of the three streams. Filter `stream` to `moving_and_paused`
+  and `control` to `replaced` for the four recordings.
+- `sweep.csv` and `sweep-followups.csv` include all 176 duration pairs for
+  that combined stream. The original 12 pairs are included.
+- `gap_at_request_us` measures time since the latest accepted confirmation
+  when the control requested a neutral phrase. `gap_at_warning_us` uses
+  the last accepted confirmation before the next warning. `start_only`
+  evidence cannot refresh an active warning. `margin_us` is time to the
+  next event or clip end minus simulated phrase duration.
+- `summary.json` records the input and result hashes.
+
+For the fixed-schedule sensitivity check, count retained requests with
+less spare time than the extra playback duration. The December 17 sweep
+had no cancellations, delayed requests or directional cues.
+
+```powershell
+$intervals = @(Import-Csv output/side-check/interruption-audit/sweep-followups.csv |
+    Where-Object { $_.trial -eq 'time_available' -and $_.next_warning -and $_.delay_us -eq '0' })
+foreach ($extra in 250000, 500000) {
+    $overlaps = @($intervals | Where-Object { [long]$_.margin_us -lt $extra })
+    "Extra $extra microseconds overlaps $($overlaps.Count) of $($intervals.Count) later warnings"
+}
+```
+
+### Approach speed and time to contact
+
+Run after the [interruption investigation](#four-interrupted-box-recordings).
+Keep the camera inputs, depth exports and frozen comparison files in place.
+Use the Gradle JDK. The longer depth lane is an offline option only.
+
+```powershell
+Push-Location android
+try {
+    .\gradlew.bat :app:testResearchDebugUnitTest
+    if ($LASTEXITCODE -ne 0) { throw 'Research tests failed' }
+} finally {
+    Pop-Location
+}
+python -B tool/app_replay/replay_approach_speed.py
+```
+
+The [speed comparison](../../docs/research-approach-speed-2026-12-17.md)
+uses the same 41 development walks and writes to `output/side-check/speed/`.
+It checks the historical control before scoring and reconstructs the
+176-pair comparison in temporary storage.
+
+- `frames.csv` records motion, available estimates, current patch positions
+  and requests at the nominal 1.5 s warning and follow-up lengths. `null`
+  means no estimate. The target column is for scoring only.
+- `walks.csv` gives first request and first in-range request separately.
+  Positive `gain_us` means an earlier in-range request. `camera-check.csv`
+  repeats scoring with the two previously marked camera positions.
+- `timings.csv` compares the original 12 speech-duration pairs.
+  `cutoffs.csv` lists interrupted neutral messages. `warning_overlap` in
+  the timing report counts warnings that would start over another warning.
+- `stable-sweep.csv` checks the final trial across 176 duration pairs.
+  `cadence.csv` is a separate idealized calculation of sampling limits.
+  `summary.json` gives nominal totals, coverage and hashes.
+
+### Recorded depth sampling rates
+
+Run the [depth frequency comparison](../../docs/research-depth-cadence-2026-12-18.md)
+after the speed replay above. Use the same Gradle JDK and Research classes.
+Keep the December 17 `speed/frames.csv`, `walks.csv` and `stable-sweep.csv`
+in place. The script checks their hashes before running.
+
+```powershell
+python -B tool/app_replay/replay_depth_cadence.py
+```
+
+The driver decodes all 41 development archives into temporary files. It
+recomputes the ordinary and extended depth geometry, then updates independent
+motion and confirmation histories for each stride and starting offset. The
+original camera requests, reminders and follow-ups keep their own timestamps.
+Only the extended low-object check uses the additional frames. Nothing here
+measures the rate of the live Android worker.
+
+Look under `output/side-check/cadence/` for the following files.
+
+- `measurements.csv` contains every indexed frame. Each stride column uses
+  the history for that frame's offset within the stride.
+- `controls.csv` contains the frozen ordinary request streams reconstructed
+  for 176 simulated duration pairs.
+- `walks.csv` and `phases.csv` give results for each recording and totals
+  per starting offset at 1.5 seconds per phrase. `stride` counts source frames
+  per sample. `step=scaled` adjusts the 1 cm step for intervals under 100 ms.
+  `timed=False` omits only the predicted time to 1.5 m. `gain_us` compares
+  the first in-range request with the ordinary 2 m detector and `vs_previous_us`
+  with December 17's extended preview. Positive values mean earlier.
+- `sweep.csv` varies speech lengths for each combination starting at frame zero.
+  `ideal.csv` models perfect detections on the measured clocks at hypothetical
+  speeds. `summary.json` records input, code and result hashes.
+
+### Missing depth, processing delays and consecutive obstacles
+
+Run the [stress tests](../../docs/research-depth-stress-2026-12-18.md)
+after the recorded sampling-rate comparison above. Use the same Research
+build, Gradle JDK, Dart SDK, original archives and saved replay inputs.
+
+```powershell
+python -B tool/app_replay/stress_depth.py
+python -B -m unittest discover -s tool/app_replay -p "test_stress_depth.py" -v
+```
+
+The command checks the cadence input hashes and clean request stream.
+It reconstructs depth from the 41 development archives, replays the
+Kotlin confirmation and speech logic and scores scripted observations.
+The script writes only local reports under `output/side-check/stress/`.
+
+- `runs.csv` totals each schedule over all recordings. `ordinary_only=True`
+  marks a separate worker run without preview jobs. Compare runs with the
+  same `mode` and `phase`.
+- `walks.csv` separates an in-range miss from a raw warning outside 2.5 m.
+  Positive `change_us` means later than the clean candidate, including
+  processing time. Empty values mean the comparison is unavailable.
+- `requests.csv` preserves the sample and completion timestamps. The
+  `ordinary` column is the detector on that worker's admitted frames.
+  `candidate` includes any early request and duplicate filtering.
+  `injected_us=-1` indicates explicit missing depth. Skipped frames have
+  no request row.
+- `pairs.csv` records synthetic second-object requests and same-object
+  controls. `suppressed` means the preview removed an ordinary request.
+  A missing second warning in both columns is a separate outcome.
+  `summary.json` records file hashes and scope.
+
+### Ordinary depth priority
+
+The [priority comparison](../../docs/research-depth-priority-2026-12-18.md)
+uses the stress and cadence reports above. Rebuild the Research classes
+with the Gradle JDK, then run from the repository root.
+
+```powershell
+Push-Location android
+try {
+    .\gradlew.bat :app:testResearchDebugUnitTest
+    if ($LASTEXITCODE -ne 0) { throw 'Research tests failed' }
+} finally {
+    Pop-Location
+}
+python -B tool/app_replay/replay_depth_priority.py
+```
+
+Each of 47 schedules has three independent traces. These cover ordinary
+work alone, ordinary work with priority and optional preview work. The
+runner checks every ordinary admission and decision against the isolated
+trace. It also verifies the previous 20 ordinary-only request streams.
+It writes under `output/side-check/priority/`.
+
+- `runs.csv` compares each schedule with the previous `shared_` totals.
+- `walks.csv` records each trial. `ordinary_only=True` means ordinary
+  requests alone determine the published score. `shadow_` fields show
+  what the earlier preview and duplicate rule would have requested.
+  Positive `change_us` still means later than the clean early-warning
+  candidate from the cadence study.
+- `requests.csv` lists source and completion times. Only `ordinary`
+  carries the primary speech decision. `preview=true` marks an early
+  proposal in the comparison stream. `summary.json` records hashes.
+
+### Low obstacle tracking
+
+Follow the [ordinary priority setup](#ordinary-depth-priority) above,
+including the Research build and the stress inputs. Run the tracker from
+the repository root with the same JDK and capture directory.
+
+```powershell
+python -B tool/app_replay/replay_obstacle_tracking.py
+```
+
+The [identity study](../../docs/research-obstacle-tracking-2026-12-18.md)
+runs after ordinary detection. It compares all three priority reports
+with their frozen hashes and checks the previous scripted requests.
+Results go to `output/side-check/tracking/`.
+
+- `pairs.csv` scores the 71 scripts. Times are microseconds since the
+  script began. A blank second request means none in the labelled window.
+  `conflict` marks distinct ordinary support during the first simulated
+  1.5 s phrase. A change of ID after expiry can still be unresolved.
+- `walks.csv` counts associations by recording and schedule. `missing_ticks`
+  includes frames without a usable low component. `skip_ticks` counts
+  inputs for which neither worker delivered a result.
+- `decisions.csv` lists speech events and selected tracking transitions.
+  `ordinary` is authoritative. `shadow` is the older preview comparison.
+  `relation` links the preview to the first ordinary warning when available.
+  Track numbers are local to one recording and schedule. Zero means unknown.
+- `summary.json` records source, trace and report hashes.
+
+### Speech for a second obstacle
+
+Use the [ordinary priority setup](#ordinary-depth-priority) and rebuild
+the Research classes. Run from the repository root with the same JDK.
+
+```powershell
+python -B tool/app_replay/replay_tracked_speech.py
+```
+
+The [speech comparison](../../docs/research-tracked-speech-2026-12-18.md)
+keeps the optional preview silent. Each alternative uses ordinary
+evidence and an independent speech sequence. The script checks the
+original tracking trace hash and writes to `output/side-check/tracked-speech/`.
+
+- `pairs.csv` reuses the 71 scripts at three warning durations.
+  Filter to `ordinary` and `brief` for the 47 two-warning tests. For
+  `handoff` and `expiry`, only the second window has ordinary support.
+- `sensitivity.csv` varies distance, visibility and processing. The
+  `repeat` rows hold the original surface in place. `timing.csv` varies
+  onset and includes five approaches to the second obstacle.
+- `second_us` is the first warning decision in the scripted second
+  window. `warning_cut` and `neutral_cut` count interrupted phrases.
+  `after` counts later requests. `warnings_us` retains all warning times.
+- `events.csv` and `walks.csv` cover the 41 recordings across 47 schedules
+  with 1.5 s phrases. `summary.json` lists trace, source and report hashes.
+
+### Short warnings for consecutive obstacles
+
+Use the [same Research build and inputs](#speech-for-a-second-obstacle).
+The fixed-duration [comparison](../../docs/research-short-warning-2026-12-19.md)
+requires the new Kotlin classes. Run from the repository root.
+
+```powershell
+python -B tool/app_replay/replay_short_warning.py
+```
+
+To include desktop audio, use a Python environment with
+`espeakng-loader==0.2.4` installed. The renderer uses synchronous
+synthesis to files without system playback. It reads the exact phrases
+from the JVM. These samples use eSpeak NG at 175 words per minute.
+
+```powershell
+python -B tool/app_replay/render_short_warning.py
+python -B tool/app_replay/replay_short_warning.py
+python -B tool/app_replay/listen_short_warning.py
+```
+
+Outputs are local under `output/side-check/short-warning/`.
+
+- `audio/durations.json` and six WAV files enable language-specific
+  comparisons when present. The replay checks sample hashes and uses
+  the entire file duration rounded up to the next millisecond.
+- `scripts.csv` records individual trials. `totals.csv` groups them.
+  `full` uses the original phrase, `short` advances the follow-up clock,
+  and `keep` preserves its original timing. `second_cut` counts when
+  the second warning request is interrupted. `repeat_requests` counts
+  subsequent warnings within the second window, including legitimate
+  near reminders in the approach scripts.
+- `walks.csv`, `events.csv` and `summary.json` verify the 1,500/500 ms
+  comparison against the previous recording trace.
+- `listen.html` embeds isolated and consecutive audio samples for
+  offline listening. It checks the replay timestamps before mixing.
+
 ## Tests
 
 ```powershell

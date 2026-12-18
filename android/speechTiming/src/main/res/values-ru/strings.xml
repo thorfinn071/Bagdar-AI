@@ -1,0 +1,28 @@
+<resources>
+    <string name="test">Тест</string>
+    <string name="short_mode">Сравнение коротких предупреждений</string>
+    <string name="standard_mode">Исходный тест длительности речи</string>
+    <string name="short_instructions">Запросов на язык — %1$d. В каждой из девяти троек слушайте второе предупреждение. Некоторые фразы прервутся. Остановите тест или выйдите с экрана, чтобы завершить его.</string>
+    <string name="group_progress">%1$s · Группа %2$d из 9</string>
+    <string name="title">Время озвучивания</string>
+    <string name="notice">Оставайтесь сидеть. Это тестовые фразы. Не выполняйте указания. Тест использует офлайн-голоса и сохраняет время и данные об устройстве. Звук не записывается.</string>
+    <string name="languages">Языки</string>
+    <string name="seated">Я сижу и готов к тесту.</string>
+    <string name="start">Начать тест на выбранных языках</string>
+    <string name="stop">Остановить тест</string>
+    <string name="instructions">На каждый язык приходится %1$d фраз. Для остановки нажмите кнопку или выйдите с этого экрана.</string>
+    <string name="save">Сохранить последний тест в JSON</string>
+    <string name="previous">Последний тест · %1$s</string>
+    <string name="read_error">Не удалось прочитать последний отчёт.</string>
+    <string name="checking">Проверка офлайн-голоса · %1$s</string>
+    <string name="progress">%1$s · %2$d / %3$d</string>
+    <string name="ended">серия завершена</string>
+    <string name="missing_voice">нет офлайн-голоса</string>
+    <string name="timeout">нет ответа от синтезатора</string>
+    <string name="aborted">остановлено</string>
+    <string name="write_error">Не удалось сохранить отчёт.</string>
+    <string name="partial">Тест остановлен. Частичные результаты сохранены на телефоне.</string>
+    <string name="finished">Тест завершён. Сохраните отчёт для анализа.</string>
+    <string name="exported">Отчёт экспортирован.</string>
+    <string name="export_error">Не удалось экспортировать отчёт. Данные остались в приложении.</string>
+</resources>

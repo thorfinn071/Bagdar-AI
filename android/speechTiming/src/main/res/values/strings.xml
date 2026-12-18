@@ -1,0 +1,28 @@
+<resources>
+    <string name="test">Test</string>
+    <string name="short_mode">Short warning comparison</string>
+    <string name="standard_mode">Original speech timing</string>
+    <string name="short_instructions">Requests per language · %1$d. Listen for the middle warning in nine groups of three. Some phrases will be interrupted. Stop or leave to end the test.</string>
+    <string name="group_progress">%1$s · Group %2$d of 9</string>
+    <string name="title">Speech timing</string>
+    <string name="notice">Stay seated. These are test phrases. Ignore the directions. The test uses offline voices and saves timing and device details. No audio is recorded.</string>
+    <string name="languages">Languages</string>
+    <string name="seated">I am seated and ready to hear the test.</string>
+    <string name="start">Start selected languages</string>
+    <string name="stop">Stop test</string>
+    <string name="instructions">Requests per language · %1$d. Stop or leave this screen to end the test.</string>
+    <string name="save">Save latest results as JSON</string>
+    <string name="previous">Last test · %1$s</string>
+    <string name="read_error">Could not read the latest report.</string>
+    <string name="checking">Checking offline voice · %1$s</string>
+    <string name="progress">%1$s · %2$d / %3$d</string>
+    <string name="ended">sequence ended</string>
+    <string name="missing_voice">missing offline voice</string>
+    <string name="timeout">voice timed out</string>
+    <string name="aborted">stopped</string>
+    <string name="write_error">Could not store this report.</string>
+    <string name="partial">Test stopped. Partial results saved locally.</string>
+    <string name="finished">Test ended. Save the report for analysis.</string>
+    <string name="exported">Report exported.</string>
+    <string name="export_error">Export failed. Results remain in app storage.</string>
+</resources>

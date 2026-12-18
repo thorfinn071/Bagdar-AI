@@ -52,12 +52,24 @@ def run(args, full):
     return replay(args, full, {} if full else support_map())
 
 
-def replay(args, full, cues, hold=False):
+SPEECH_MODES = ("immediate", "hold", "selective", "finish")
+
+
+def replay(args, full, cues, hold=False, timings=(), renewal=False, *, approach=None, horizons=()):
     """Run independent Research sequences with a time-keyed development cue stream.
 
     hold appends early_hold: early_patch with the side-unknown follow-up hold.
+    timings appends one column per speech policy for each pair of durations in ms.
+    renewal adds control evidence and a trial that waits during a confirmation gap.
+    approach supplies current floor validity and optional camera-localized chair coordinates.
     """
-    if hold and full:
+    if approach is not None:
+        if not horizons or not renewal:
+            raise ValueError("Approach trials require the renewal control and horizons")
+        approach = approach.copy()
+    if renewal and not timings:
+        raise ValueError("Renewal comparison requires speech timings")
+    if (hold or timings) and full:
         raise ValueError("The follow-up hold needs the sampled cue stream")
     walks = read_walks()["walks"]
     control = json.loads((HERE / "baseline.json").read_text(encoding="utf-8"))
@@ -75,16 +87,33 @@ def replay(args, full, cues, hold=False):
                 for f in packet["frames"]:
                     key = walk["id"], f["frame"], f["t_us"]
                     source = "unsampled" if full else cues.pop(key, "-")
-                    output.write(f"{f['t_us']},{source}\n")
+                    line = f"{f['t_us']},{source}"
+                    if approach is not None:
+                        valid, chair = approach.pop(key)
+                        x, z = chair if chair is not None else ("-", "-")
+                        line += f",{int(valid)},{x},{z}"
+                    output.write(line + "\n")
                     schedule.append((walk, f))
             paths.append(str(path))
-        if cues:
+        if cues or approach:
             raise ValueError("Unmatched camera requests")
         flags = ["-Dbagdar.audit=true"] + (["-Dbagdar.hold=true"] if hold else [])
+        if timings:
+            flags.append("-Dbagdar.speech=" + ",".join(f"{w}:{u}" for w, u in timings))
+        if renewal:
+            flags.append("-Dbagdar.renewal=true")
+        if approach is not None:
+            flags.append("-Dbagdar.approach=" + ",".join(f"{ms}:{m}" for ms, m in horizons.values()))
         lines = subprocess.run([str(java), *flags, "-cp", cp, DRIVER.stem, *paths],
                                check=True, stdout=subprocess.PIPE, text=True).stdout.splitlines()
     fields = (KEYS[3:] + EXTRA + ([] if full else HYBRID + ["recent_stop"]) + ["raised_patch"]
               + (["early_hold"] if hold else []))
+    modes = SPEECH_MODES + (("evidence", "renewal") if renewal else ())
+    fields += [f"{mode}_{w}_{u}" for w, u in timings for mode in modes]
+    if approach is not None:
+        fields += "motion speed_mps patch point_x point_z ttc_s low_x low_z normal_low fixed_preview preview".split()
+        fields += [f"{prefix}_{rule}_{w}_{u}" for w, u in timings for rule in horizons
+                   for prefix in ("speed", "early")]
     rows = []
     for (walk, frame), line in zip(schedule, lines, strict=True):
         kind = "real_hazard" if walk.get("real_hazard") else walk["kind"]

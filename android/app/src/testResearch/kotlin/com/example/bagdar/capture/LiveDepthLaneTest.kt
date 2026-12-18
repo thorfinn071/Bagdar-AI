@@ -75,6 +75,11 @@ class LiveDepthLaneTest {
         gaps: BoxGaps = BoxGaps.NONE,
         tallerHalf: Boolean = false,
         collectLowWithOrdinary: Boolean = false,
+        boxRange: Float = 1.4f,
+        farM: Float = 2f,
+        trace: LowFootprintTrace? = null,
+        cameraZ: Float = 0f,
+        secondRange: Float? = null,
     ): LaneObservation {
         val width = 128
         val height = 96
@@ -83,7 +88,7 @@ class LiveDepthLaneTest {
         val angle = (20 * Math.PI / 180).toFloat()
         val c = cos(angle)
         val s = sin(angle)
-        val pose = floatArrayOf(1f, 0f, 0f, 0f, 0f, c, -s, 0f, 0f, s, c, 0f, 0f, 0f, 0f, 1f)
+        val pose = floatArrayOf(1f, 0f, 0f, 0f, 0f, c, -s, 0f, 0f, s, c, 0f, 0f, 0f, cameraZ, 1f)
         val depth = IntArray(width * height)
         val quality = IntArray(depth.size) { confidence }
         val coordinates = FloatArray(depth.size * 2)
@@ -92,7 +97,7 @@ class LiveDepthLaneTest {
             val cameraY = (center[1] - y) / focal[1]
             val up = c * cameraY - s
             val floorDepth = if (up < 0f) -1.2f / up else Float.POSITIVE_INFINITY
-            val faceDepth = 1.4f / (c + s * cameraY)
+            val faceDepth = boxRange / (c + s * cameraY)
             val faceX = ((x - center[0]) / focal[0]) * faceDepth
             val boxHeight = 1.2f + up * faceDepth
             val top = if (tallerHalf && centerX != null && faceX < centerX) 0.30f else 0.12f
@@ -101,12 +106,67 @@ class LiveDepthLaneTest {
             val gap = hitsBox && x % 2 == 0 && y % 2 == 0
             if (gap && gaps == BoxGaps.MISSING_DEPTH) quality[i] = 0
             val hitsFace = hitsBox && !(gap && gaps == BoxGaps.MEASURED_FLOOR)
-            depth[i] = (1000f * minOf(3.5f, if (hitsFace) faceDepth else floorDepth)).toInt()
+            var visible = if (hitsFace) faceDepth else floorDepth
+            if (secondRange != null) {
+                val other = secondRange / (c + s * cameraY)
+                val otherX = ((x - center[0]) / focal[0]) * other
+                if (otherX in 0.03f..0.37f && 1.2f + up * other in 0f..0.12f) {
+                    visible = minOf(visible, other)
+                }
+            }
+            depth[i] = (1000f * minOf(3.5f, visible)).toInt()
             coordinates[2 * i] = x.toFloat()
             coordinates[2 * i + 1] = y.toFloat()
         }
         return LiveDepthLane.observe(width, height, depth, quality,
-            coordinates, focal, center, pose, collectLowWithOrdinary = collectLowWithOrdinary)
+            coordinates, focal, center, pose, collectLowWithOrdinary = collectLowWithOrdinary,
+            farM = farM, trace = trace)
+    }
+
+    @Test fun movingPastTheNearFaceSelectsTheSecondBoxAndReturningRecoversTheFirstId() {
+        val trace = LowFootprintTrace()
+        val tracker = ObstacleTracker()
+        // Two stationary faces at world Z -1.40 and -1.95. The first leaves the 0.75 m lane.
+        fun sample(tick: Int, travel: Float, expectedZ: Float): TrackResult {
+            lowBox(-.2f, boxRange = 1.40f - travel, secondRange = 1.95f - travel,
+                cameraZ = -travel, trace = trace)
+            val face = checkNotNull(trace.bounds)
+            assertEquals(expectedZ, face.minZ, .01f)
+            assertEquals(expectedZ, face.maxZ, .01f)
+            return tracker.observe(1L + tick * 100_000_000L, face)
+        }
+        assertEquals(TrackResult(Association.PENDING), sample(0, 0f, -1.40f))
+        assertEquals(TrackResult(Association.FIRST, 1), sample(1, .05f, -1.40f))
+        assertEquals(TrackResult(Association.SAME, 1), sample(2, .20f, -1.40f))
+        assertEquals(TrackResult(Association.PENDING), sample(3, .70f, -1.95f))
+        assertEquals(TrackResult(Association.NEW, 2), sample(4, .75f, -1.95f))
+        assertEquals(TrackResult(Association.PENDING), sample(5, .20f, -1.40f))
+        assertEquals(TrackResult(Association.RETURN, 1), sample(6, .05f, -1.40f))
+    }
+
+    @Test fun traceFollowsOnlyTheCurrentMeasuredLowFaceWithoutChangingDetection() {
+        val trace = LowFootprintTrace()
+        val ordinary = lowBox(.08f)
+        assertEquals(ordinary, lowBox(.08f, trace = trace))
+        val face = checkNotNull(trace.bounds)
+        assertEquals(-.09f, face.minX, .04f)
+        assertEquals(.25f, face.maxX, .05f)
+        assertEquals(-1.4f, face.minZ, .01f)
+        assertEquals(-1.4f, face.maxZ, .01f)
+        lowBox(.08f, confidence = 0, trace = trace)
+        assertNull(trace.bounds)
+        lowBox(.08f, boxRange = 2.2f, farM = 2.5f, trace = trace)
+        assertEquals(-2.2f, checkNotNull(trace.bounds).maxZ, .01f)
+        lowBox(null, trace = trace)
+        assertNull(trace.bounds)
+    }
+
+    @Test fun extendedRangeRequiresOptInAndCannotSeeBeyondTheTrialBoundary() {
+        assertNull(lowBox(0f, boxRange = 2.2f).lowObstacle)
+        val longer = lowBox(0f, boxRange = 2.2f, farM = 2.5f)
+        assertEquals(2.2f, checkNotNull(longer.lowObstacle).nearRangeM, .01f)
+        assertNull(lowBox(0f, boxRange = 2.6f, farM = 2.5f).lowObstacle)
+        assertNull(lowBox(.7f, boxRange = 2.2f, farM = 2.5f).lowObstacle)
     }
 
     @Test fun lowBoxProvidesEvidenceOnlyWithUsableDepthInsideTheLane() {

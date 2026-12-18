@@ -1,0 +1,28 @@
+<resources>
+    <string name="test">Сынақ</string>
+    <string name="short_mode">Қысқа ескертулерді салыстыру</string>
+    <string name="standard_mode">Бастапқы сөйлеу ұзақтығы сынағы</string>
+    <string name="short_instructions">Әр тілде %1$d сұрау бар. Тоғыз топтың әрқайсысында үш ескерту айтылады. Екінші ескертуге назар аударыңыз. Кейбір сөздер үзіліп қалады. Аяқтау үшін сынақты тоқтатыңыз немесе осы экраннан шығыңыз.</string>
+    <string name="group_progress">%1$s · 9 топтың %2$d-тобы</string>
+    <string name="title">Дыбыстау уақыты</string>
+    <string name="notice">Орныңыздан тұрмаңыз. Бұл сынаққа арналған сөздер. Нұсқауларды орындамаңыз. Сынақта офлайн дауыстар қолданылады. Уақыт пен құрылғы туралы деректер сақталады. Дыбыс жазылмайды.</string>
+    <string name="languages">Тілдер</string>
+    <string name="seated">Мен отырмын және сынаққа дайынмын.</string>
+    <string name="start">Таңдалған тілдерде бастау</string>
+    <string name="stop">Сынақты тоқтату</string>
+    <string name="instructions">Әр тілге %1$d сұрау жіберіледі. Сынақты аяқтау үшін тоқтату түймесін басыңыз немесе осы экраннан шығыңыз.</string>
+    <string name="save">Соңғы нәтижені JSON форматында сақтау</string>
+    <string name="previous">Соңғы сынақ · %1$s</string>
+    <string name="read_error">Соңғы есеп ашылмады.</string>
+    <string name="checking">Офлайн дауысты тексеру · %1$s</string>
+    <string name="progress">%1$s · %2$d / %3$d</string>
+    <string name="ended">аяқталды</string>
+    <string name="missing_voice">офлайн дауыс жоқ</string>
+    <string name="timeout">жауап күту уақыты аяқталды</string>
+    <string name="aborted">тоқтатылды</string>
+    <string name="write_error">Есеп сақталмады.</string>
+    <string name="partial">Сынақ тоқтатылды. Толық емес нәтиже телефонға сақталды.</string>
+    <string name="finished">Сынақ аяқталды. Талдау үшін есепті сақтаңыз.</string>
+    <string name="exported">Есеп экспортталды.</string>
+    <string name="export_error">Есеп экспортталмады. Деректер қолданбада сақталды.</string>
+</resources>

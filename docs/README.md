@@ -6,6 +6,17 @@ A passing replay or emulator run does not establish physical-device readiness.
 
 ## Current entry points
 
+- [Phone test for shorter warnings in English, Russian and Kazakh, 2026-12-19](physical-short-warning-2026-12-19.md)
+- [Short warnings for consecutive obstacles, 2026-12-19](research-short-warning-2026-12-19.md)
+- [Speech for a second obstacle, 2026-12-18](research-tracked-speech-2026-12-18.md)
+- [Recognizing a second low obstacle, 2026-12-18](research-obstacle-tracking-2026-12-18.md)
+- [Giving ordinary obstacle detection priority, 2026-12-18](research-depth-priority-2026-12-18.md)
+- [Missing depth, processing delays and consecutive obstacles, 2026-12-18](research-depth-stress-2026-12-18.md)
+- [Depth sampling rates and warning timing, 2026-12-18](research-depth-cadence-2026-12-18.md)
+- [Approach speed and earlier obstacle warnings, 2026-12-17](research-approach-speed-2026-12-17.md)
+- [Why four box recordings interrupted the side message, 2026-12-17](research-interruptions-2026-12-17.md)
+- [Physical speech timing test for English, Russian and Kazakh, 2026-12-15](physical-speech-timing-2026-12-15.md)
+- [Side-check speech timing and interrupted messages, 2026-12-15](research-speech-timing-2026-12-15.md)
 - [Holding the side-unknown follow-up while a nearer warning is armed, 2026-12-15](research-followup-hold-2026-12-15.md)
 - [Turn timing and movement direction in Research replay, 2026-12-14](research-turn-heading-2026-12-14.md)
 - [Investigation of 17 later Research warning requests, 2026-12-14](research-warning-delays-2026-12-14.md)
@@ -143,6 +154,17 @@ records what was actually measured.
 
 ### Perception, scene experiments and replay evidence
 
+- [Phone test for shorter warnings in English, Russian and Kazakh, 2026-12-19](physical-short-warning-2026-12-19.md)
+- [Short warnings for consecutive obstacles, 2026-12-19](research-short-warning-2026-12-19.md)
+- [Speech for a second obstacle, 2026-12-18](research-tracked-speech-2026-12-18.md)
+- [Recognizing a second low obstacle, 2026-12-18](research-obstacle-tracking-2026-12-18.md)
+- [Giving ordinary obstacle detection priority, 2026-12-18](research-depth-priority-2026-12-18.md)
+- [Missing depth, processing delays and consecutive obstacles, 2026-12-18](research-depth-stress-2026-12-18.md)
+- [Depth sampling rates and warning timing, 2026-12-18](research-depth-cadence-2026-12-18.md)
+- [Approach speed and earlier obstacle warnings, 2026-12-17](research-approach-speed-2026-12-17.md)
+- [Why four box recordings interrupted the side message, 2026-12-17](research-interruptions-2026-12-17.md)
+- [Physical speech timing test for English, Russian and Kazakh, 2026-12-15](physical-speech-timing-2026-12-15.md)
+- [Side-check speech timing and interrupted messages, 2026-12-15](research-speech-timing-2026-12-15.md)
 - [Holding the side-unknown follow-up while a nearer warning is armed, 2026-12-15](research-followup-hold-2026-12-15.md)
 - [Turn timing and movement direction in Research replay, 2026-12-14](research-turn-heading-2026-12-14.md)
 - [Investigation of 17 later Research warning requests, 2026-12-14](research-warning-delays-2026-12-14.md)

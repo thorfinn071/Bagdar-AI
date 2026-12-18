@@ -1,15 +1,19 @@
 package com.example.bagdar.capture
 
-internal enum class InspectionCue { WARNING, CHECK_LEFT, CHECK_RIGHT, UNKNOWN }
-
 /**
  * Main thread. A new cue replaces the previous one. Null means stop any queued speech.
- * [holdUnknownWhileClosing] is a replay experiment. The live voice test keeps the default.
+ * These options are replay experiments. The live voice test keeps the defaults.
  */
-internal class SideCheckSequence(private val holdUnknownWhileClosing: Boolean = false) {
+internal class SideCheckSequence @JvmOverloads constructor(
+    private val holdUnknownWhileClosing: Boolean = false,
+    private val unknownDurationNs: Long? = null,
+    private val finishUnknownOnRearm: Boolean = false,
+    private val holdAcrossRenewalGap: Boolean = false,
+) {
     private class Range(val sourceNs: Long, val metres: Float)
     private var warning: LiveDepthReading? = null
     private var warningFinished = false
+    private var justFinishedWarning = false
     private var quietSince = 0L
     private var lastQuiet = 0L
     private var lastEvidenceNs = 0L
@@ -21,19 +25,22 @@ internal class SideCheckSequence(private val holdUnknownWhileClosing: Boolean = 
 
     fun finished() {
         warningFinished = cue == InspectionCue.WARNING
+        justFinishedWarning = warningFinished
         cue = null
     }
 
     fun update(reading: LiveDepthReading?, nowNs: Long): InspectionCue? {
+        val firstFollowUpTick = justFinishedWarning
+        justFinishedWarning = false
         val current = reading?.currentAt(nowNs)
         if (holdUnknownWhileClosing) remember(current)
         val evidence = current?.inspection
         val first = warning
         // A closer hazard must preempt a side check. After a prolonged outage,
         // require a new warning before considering any new side information.
-        val renewed = evidence != null && current.receivedNs - lastEvidenceNs >= 2_000_000_000L
+        val renewed = evidence != null && current.receivedNs - lastEvidenceNs >= RENEWAL_NS
         val closer = evidence != null && first != null &&
-            range(first) > 1.15f && range(current) <= 1f
+            range(first) > ARM_NEAR_M && range(current) <= NEAR_WARNING_M
         if (evidence != null) lastEvidenceNs = current.receivedNs
         if (first == null || (cue != InspectionCue.WARNING && (renewed || closer))) {
             if (evidence != null) {
@@ -56,9 +63,11 @@ internal class SideCheckSequence(private val holdUnknownWhileClosing: Boolean = 
             if (lastQuiet - quietSince >= 1_000_000_000L && cue != InspectionCue.WARNING) {
                 warning = null
                 quietSince = 0L
-                cue = null
                 warningFinished = false
-                return null
+                // Reset detection immediately. An already playing, non-directional
+                // phrase may finish, but new evidence preempts it via first == null.
+                if (!finishUnknownOnRearm || cue != InspectionCue.UNKNOWN) cue = null
+                return cue
             }
         } else quietSince = 0L
 
@@ -73,23 +82,55 @@ internal class SideCheckSequence(private val holdUnknownWhileClosing: Boolean = 
         if (warningFinished) {
             if (nowNs - first.receivedNs !in 0L..5_000_000_000L) {
                 warningFinished = false
-            } else if (next != InspectionCue.UNKNOWN || !closing(first)) {
-                warningFinished = false
-                cue = next
+                return cue
             }
+            if (next == InspectionCue.UNKNOWN) {
+                if (renewalRisk(first, current, nowNs)) return cue
+                if (closing(first) && !(firstFollowUpTick && fitsBeforeWarning(nowNs))) return cue
+            }
+            warningFinished = false
+            cue = next
         } else if ((cue == InspectionCue.CHECK_LEFT || cue == InspectionCue.CHECK_RIGHT) && next != cue) {
             cue = null
         }
         return cue
     }
 
-    // After a warning from beyond 1.15 m a nearer warning is still armed. If the
-    // range fell by over 5 cm in the last 400 ms, the user has not stopped and
-    // the nearer warning would cut the abstention short. Missing or stale depth
-    // never holds it. The hold ends with the original five-second window.
+    // Replay only. A range can stay visible after corroboration stops.
+    // While a nearer warning is armed, wait if a renewed warning could
+    // interrupt UNKNOWN. Keep the existing response to missing range.
+    private fun renewalRisk(first: LiveDepthReading, current: LiveDepthReading?, nowNs: Long): Boolean {
+        if (!holdAcrossRenewalGap || unknownDurationNs == null || current == null ||
+            !range(current).isFinite() || range(first) <= ARM_NEAR_M
+        ) return false
+        val gap = nowNs - lastEvidenceNs
+        return gap >= LiveDepthReading.RESULT_TTL_NS && unknownDurationNs >= RENEWAL_NS - gap
+    }
+
+    // A range decrease can precede another warning. It does not identify
+    // the obstacle or prove the user is moving. Missing depth ends the hold.
     private fun closing(first: LiveDepthReading): Boolean =
-        holdUnknownWhileClosing && range(first) > 1.15f && ranges.size >= 2 &&
+        holdUnknownWhileClosing && range(first) > ARM_NEAR_M && ranges.size >= 2 &&
             ranges.maxOf { it.metres } - ranges.last().metres > 0.05f
+
+    // Replay only. On the original follow-up tick, allow a measured slow
+    // approach enough time for the whole phrase plus one freshness interval.
+    // Once held, do not start it partway through a changing approach.
+    private fun fitsBeforeWarning(nowNs: Long): Boolean {
+        val duration = unknownDurationNs ?: return false
+        if (duration !in 1L until RENEWAL_NS || ranges.size < 3) return false
+        val budget = duration + LiveDepthReading.RESULT_TTL_NS
+        val evidenceAge = nowNs - lastEvidenceNs
+        if (evidenceAge !in 0L until (RENEWAL_NS - budget)) return false
+        val first = ranges.first()
+        val last = ranges.last()
+        val span = last.sourceNs - first.sourceNs
+        if (span < LiveDepthReading.RESULT_TTL_NS || ranges.zipWithNext().any { (a, b) -> b.metres > a.metres }) {
+            return false
+        }
+        val drop = (first.metres - last.metres).toDouble()
+        return last.metres - drop * budget / span > NEAR_WARNING_M
+    }
 
     private fun remember(current: LiveDepthReading?) {
         val last = ranges.lastOrNull()
@@ -105,4 +146,10 @@ internal class SideCheckSequence(private val holdUnknownWhileClosing: Boolean = 
 
     private fun range(reading: LiveDepthReading): Float =
         reading.observation.nearRangeM ?: reading.observation.lowObstacle?.nearRangeM ?: Float.NaN
+
+    companion object {
+        private const val RENEWAL_NS = 2_000_000_000L
+        private const val ARM_NEAR_M = 1.15f
+        const val NEAR_WARNING_M = 1f
+    }
 }

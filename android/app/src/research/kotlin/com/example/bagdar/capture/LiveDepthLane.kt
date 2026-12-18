@@ -56,7 +56,12 @@ internal object LiveDepthLane {
         floorReferenceM: Float? = null,
         laneDirection: FloatArray? = null,
         collectLowWithOrdinary: Boolean = false,
+        // Only the offline approach-speed comparison requests a longer lane.
+        farM: Float = FAR,
+        trace: LowFootprintTrace? = null,
     ): LaneObservation {
+        trace?.clear()
+        require(farM in FAR..2.50f)
         val size = width * height
         require(width in 2..161 && height in 2..121 && depthMm.size == size && confidence.size == size)
         require(imageCoordinates.size == size * 2 && focalLength.size == 2 && principalPoint.size == 2)
@@ -136,13 +141,13 @@ internal object LiveDepthLane {
         var validCount = 0
         val hit = BooleanArray(size)
         for (i in 0 until size) {
-            if (!intersects(lateral[i], vertical[i], forward[i], floor)) continue
+            if (!intersects(lateral[i], vertical[i], forward[i], floor, farM)) continue
             rayCount++
             if (!valid[i]) continue
             validCount++
             val depthM = depthMm[i] / 1000f
             hit[i] = abs(lateral[i] * depthM) <= HALF_WIDTH &&
-                forward[i] * depthM in NEAR..FAR && vertical[i] * depthM + floor in LOW..HIGH
+                forward[i] * depthM in NEAR..farM && vertical[i] * depthM + floor in LOW..HIGH
         }
 
         val ranges = FloatArray(size)
@@ -159,7 +164,7 @@ internal object LiveDepthLane {
             (!ordinaryObstacle || collectLowWithOrdinary)
         ) {
             findLowObstacle(width, height, depthMm, valid, lateral, vertical, forward, floor,
-                forwardX, forwardZ, cameraToWorld)
+                forwardX, forwardZ, cameraToWorld, farM, trace)
         } else null
         if (ordinaryObstacle) {
             ranges.sort(0, cells)
@@ -181,14 +186,15 @@ internal object LiveDepthLane {
     private fun findLowObstacle(
         width: Int, height: Int, depthMm: IntArray, valid: BooleanArray,
         lateral: FloatArray, vertical: FloatArray, forward: FloatArray, floor: Float,
-        forwardX: Float, forwardZ: Float, cameraToWorld: FloatArray,
+        forwardX: Float, forwardZ: Float, cameraToWorld: FloatArray, farM: Float,
+        trace: LowFootprintTrace?,
     ): LowObstacleEvidence? {
         val ranges = FloatArray(depthMm.size)
         for (index in ranges.indices) {
             if (!valid[index]) continue
             val depthM = depthMm[index] / 1000f
             val range = forward[index] * depthM
-            if (range in NEAR..FAR && abs(lateral[index] * depthM) <= HALF_WIDTH &&
+            if (range in NEAR..farM && abs(lateral[index] * depthM) <= HALF_WIDTH &&
                 vertical[index] * depthM + floor in MIN_LOW_HEIGHT_M..LOW
             ) ranges[index] = range
         }
@@ -269,6 +275,7 @@ internal object LiveDepthLane {
                 nearRangeM = nearRange,
                 supportedCells = count,
             )
+            trace?.select(pending, count, anchors, ranges, lateral, depthMm, cameraToWorld, forwardX, forwardZ)
         }
         return closest
     }
@@ -326,10 +333,10 @@ internal object LiveDepthLane {
         return count >= 48 && maxX - minX >= 0.30f && maxZ - minZ >= 0.25f
     }
 
-    private fun intersects(x: Float, y: Float, z: Float, floor: Float): Boolean {
+    private fun intersects(x: Float, y: Float, z: Float, floor: Float, farM: Float): Boolean {
         if (z <= 0) return false
         var start = NEAR / z
-        var end = FAR / z
+        var end = farM / z
         if (abs(x) > 0.000001f) end = min(end, HALF_WIDTH / abs(x))
         val low = LOW - floor
         val high = HIGH - floor
