@@ -1,0 +1,30 @@
+{
+ "frozen": "2026-12-22, before any holdout recording was opened",
+ "rule": "LiveFloorFinder with the settings in its companion object",
+ "pass_rules": {
+  "more_right_floors": "The right floor is found in at least 15 points more of all readings",
+  "most_homes_gain": "At least 6 of 8 homes gain right floors, and none loses more than 2 points",
+  "wrong_floors": "Wrong floors are no larger a share of all readings than before",
+  "reports_hold": "At most 2% of laser-checked obstacle reports have nothing in or near the lane",
+  "nothing_real_lost": "No obstacle or low-obstacle reading that had the right floor before is lost"
+ },
+ "files": {
+  "LiveDepthLane.class": "5c5496d5a7567ece036bea6b61593d3722abef62b5837ac3f9ec69a17ca95e40",
+  "FloorEstimate.class": "189886c1edee0278cd6bbd38f460e7f7d5da7890100c942de335abfc6c1cf086",
+  "LiveFloorFinder.class": "221dae52a128f0dea9720be231736270a04518c67b4ba02b0b8d30b65140f822",
+  "LiveFloorFinder$Companion.class": "c8b88bee81853e017a2ebc785a7eac5ca64a033d90ec2f85174b9dd73cedb04c",
+  "LiveFloorFinder$Sighting.class": "3f67b04a5093112b40cb68701e18eb1ccd4d9c77a97e74f4a375be0d627ecea4",
+  "LowObstacleConfirmation.class": "52740f99cf92db66657b737f59ceffaa63147db871e140566d0c890c155de8e3",
+  "replay_lane.py": "9c45e47a5b7120de1e4a42c080137dc93cc6eb91e51a13241c5908243c313058",
+  "compare_floor.py": "91e031bf0006b5306b0d19073a81bf4bed36f1342f28e5d54ecaa2ee8f2ff4b6",
+  "recordings.json": "fe662b84dc55d6a3c1ffb9e5bbd8a2bad6ea63e376a8617509113cef4f403f78",
+  "FloorFinderReplay.java": "0044e842d57aea4427f8d8833295504a9b90ee64405a24d1b80d45493951b854",
+  "StrayLowObstacleBenchmark.java": "a78b8af42789485b0bff97abae763a30933c7e087022f1850a1b8311e266bbfb",
+  "LidarSamples.java": "f033833d19b8cbf1fce774593d91935c0d12f389d0c5d3264f788581c0f9d2af",
+  "DepthCadence.java": "a6fc182a7fab50764fbde90bef9742deb9560f30a7a4889839f87bef9d6b9d5c",
+  "TrajectoryLane.java": "53716ecae35421586094f905d21a0376c44776c46f8a641c57b7697995e7d6a7",
+  "lidar_gate.dart": "89a098d12a5ba5275d1bd83cccce4524925051cba442b7ce77b6a88bd7bfe641",
+  "fault_gates.dart": "6e7c8f1d7f618d34a510426810b4d6eac4d451485a97cbab7708f213f86b0e07",
+  "trajectory_warning.py": "c99846e4fcc6d1d4e64a1179e6b835e18b707f6c5cb20a3b9daf7e4acb059322"
+ }
+}

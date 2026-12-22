@@ -13,6 +13,15 @@ class DepthStress {
     static final long SECOND_NS = Long.getLong("bagdar.secondMs", WARNING_NS / 1_000_000L) * 1_000_000L;
     static final boolean KEEP_FOLLOW_UP = Boolean.getBoolean("bagdar.keepFollowUp");
     static final LaneObservation MISSING = LiveDepthLane.INSTANCE.unavailable("injected_gap");
+    // Replay only. An injected depth fault leaves the separate pose stream intact.
+    // With this flag the forward trial keeps its heading history through the gap.
+    // The pose-only lane carries no range, patch or support and cannot warn.
+    static final boolean POSE_ACROSS_GAPS = Boolean.getBoolean("bagdar.poseAcrossGaps");
+    static final LaneObservation POSE_ONLY =
+        new LaneObservation(LaneState.NO_OBSERVATION, "pose_only_depth_gap", null, null, 0, null, false, null);
+    // Replay only. Each schedule gets support labels rebuilt from the depth it admitted,
+    // read from <capture>.fault.plan: one label per schedule after the trial costs.
+    static final boolean FAULT_LABELS = Boolean.getBoolean("bagdar.faultLabels");
 
     record Sample(float[] pose, LaneObservation normal, LaneObservation longer, boolean floor,
                   FloorComparison comparison, int[] depth, int[] confidence, float[] uv,
@@ -78,8 +87,10 @@ class DepthStress {
             if (!previewOnly && frame % 6 == 0) {
                 boolean confirmed = near.observe(ns, lane.getLowObstacle());
                 var inspection = ordinary.observe(ns, ns, lane, confirmed, s.pose, valid ? s.comparison : null);
-                boolean raised = s.depth != null && forward.observe(ns, lane, confirmed, s.pose, 128,
+                var heading = valid || !POSE_ACROSS_GAPS ? lane : POSE_ONLY;
+                boolean raised = s.depth != null && forward.observe(ns, heading, confirmed, s.pose, 128,
                     s.depth, s.confidence, s.uv, s.focal, s.centre).getRaisedPatch();
+                if (!valid && raised) throw new IllegalStateException("Pose-only tick raised a patch");
                 boolean steady = switch (support) {
                     case "chair" -> lane.getState() == LaneState.OBSTACLE;
                     case "low" -> confirmed;
@@ -124,6 +135,8 @@ class DepthStress {
         Trial[] trials = new Trial[Integer.parseInt(plan.readLine())];
         if (TRACKING && !PRIORITY) throw new IllegalArgumentException("Tracking requires priority admission");
         if (PRIORITY && trials.length % 3 != 0) throw new IllegalArgumentException("Expected trial triples");
+        if (FAULT_LABELS && !PRIORITY) throw new IllegalArgumentException("Schedule labels require priority admission");
+        int labels = FAULT_LABELS ? trials.length / 3 : 0;
         java.util.Arrays.setAll(trials, i -> new Trial());
         float[] uv = new float[2*w*h], pose = new float[16];
         for (int i = 0; i < w*h; i++) {
@@ -138,7 +151,7 @@ class DepthStress {
             }
             long us = in.readLong();
             String[] input = plan.readLine().split(",");
-            if (input.length != trials.length + 3 || j != Integer.parseInt(input[0]) || us != Long.parseLong(input[1]))
+            if (input.length != trials.length + 3 + labels || j != Integer.parseInt(input[0]) || us != Long.parseLong(input[1]))
                 throw new IllegalArgumentException("Unpaired stress plan");
             float[] focal = {in.readFloat(), in.readFloat()}, centre = {in.readFloat(), in.readFloat()};
             for (int i = 0; i < 16; i++) pose[i] = in.readFloat();
@@ -156,7 +169,8 @@ class DepthStress {
                 var primary = new Sample(pose, lane, null, false, comparison, depth, confidence, uv, focal, centre);
                 for (int i = 0; i < trials.length; i++) {
                     if (i % 3 == 2) continue;
-                    results[i] = trials[i].update(primary, j, us, input[2], Integer.parseInt(input[3+i]), false);
+                    String support = FAULT_LABELS ? input[3 + trials.length + i / 3] : input[2];
+                    results[i] = trials[i].update(primary, j, us, support, Integer.parseInt(input[3+i]), false);
                 }
             }
             // Trace only after the ordinary workers have returned. Re-extract the selected
@@ -231,7 +245,7 @@ class DepthStress {
         if (files.length == 0) { synthetic(); return; }
         for (String file : files) {
             try (var in = new DataInputStream(new BufferedInputStream(Files.newInputStream(Path.of(file))));
-                 var plan = Files.newBufferedReader(Path.of(file + ".plan"))) {
+                 var plan = Files.newBufferedReader(Path.of(file + (FAULT_LABELS ? ".fault.plan" : ".plan")))) {
                 recorded(in, plan);
             }
         }

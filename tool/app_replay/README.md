@@ -729,6 +729,211 @@ Outputs are local under `output/side-check/short-warning/`.
 - `listen.html` embeds isolated and consecutive audio samples for
   offline listening. It checks the replay timestamps before mixing.
 
+### Trajectory warnings with an off-axis phone
+
+The [development comparison](../../docs/research-trajectory-warnings-2026-12-19.md)
+uses the existing December 12–18 replay inputs and Research Kotlin classes.
+Keep the original comparison log, Stage 3 features and request stream,
+side-check audit and cadence exports. Use the same JDK, Dart SDK, Python
+environment and local development ZIPs as the priority replay. Run at the
+repository root in PowerShell.
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+powershell -File tool/app_replay/check.ps1
+if ($LASTEXITCODE -ne 0) { throw 'Core replay failed' }
+python -B tool/app_replay/replay_trajectory.py
+python -B -m unittest discover -s tool/app_replay -p 'test_trajectory.py' -v
+```
+
+The runner verifies the fresh Core dispatches against the pinned comparison
+and reconstructs all 47 priority schedules before evaluating the candidate.
+It accepts `--captures` and `--jdk`. Keep the generated files in
+`output/trajectory/` local.
+
+- `walks.csv` compares Core dispatches with the ordinary Research requests
+  (`old`), the 20 cm candidate (`new`) and the 40 cm comparison (`wide`).
+  The widths are maximum lateral distances of patch centres from the fitted
+  travel axis. `first_us` includes out-of-range warnings. `us` and `metres`
+  describe the first request within 2.5 m, if any.
+- `schedules.csv` contains each recording and schedule. Positive `gain_us`
+  means earlier than the ordinary control. Check `added` for extra requests
+  even when `regressions` is empty. An overlap assumes 1.5 s per warning.
+- `events.csv` preserves request, source and decision times. Distances are
+  estimated at the source frame. The saved target is used only for scoring.
+- `summary.json` records scope, totals, checksums and verified controls.
+
+### Box and railing recovery during simulated failures
+
+The [paired development report](../../docs/research-warning-recovery-2026-12-19.md)
+uses the 20 cm trajectory candidate above as its reference. Keep the same
+recordings, Core replay log, pinned research inputs and environment, including
+NumPy for checking the two disputed box positions. Run at the repository root.
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+python -B tool/app_replay/replay_warning_recovery.py
+if ($LASTEXITCODE -ne 0) { throw 'Recovery replay failed' }
+python -B -m unittest discover -s tool/app_replay -p 'test_*.py' -v
+```
+
+The runner accepts `--captures` and `--jdk`. It regenerates the trajectory
+comparison in a temporary directory and checks the hashes of all three
+CSVs. It does not overwrite `output/trajectory/`. Outputs are local under
+`output/trajectory-recovery/`.
+
+- `schedules.csv` pairs every recording, mode and phase. `walks.csv` is the
+  clean subset and `changes.csv` includes any changed cue. `before` refers
+  to the trajectory candidate and `after` includes recovery. `gain_us` is
+  positive for earlier warnings within 2.5 m or earlier first warnings on
+  the railing. A blank means the comparison lacks a time on one or both sides.
+- `events.csv` retains the original request even if the candidate combines
+  two starts. Check `source_us`, `decision_us`, `input_status` and `reason`.
+  The target and alternate distances are for scoring only. `return_m` is a
+  measured lane return and can refer to a different surface.
+- `summary.json` records counts and checksums. A cut means another cue starts
+  within 1.5 s. A final phrase extending past the clip has unknown completion.
+  Inspect changes in neutral messages separately from warning regressions.
+
+### Late warnings after simulated failures
+
+The [late-warning report](../../docs/research-late-warnings-2026-12-19.md)
+uses the recovery result above as its reference. Keep the same inputs and
+environment. Run at the repository root.
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+python -B tool/app_replay/replay_late_warnings.py
+if ($LASTEXITCODE -ne 0) { throw 'Late-warning replay failed' }
+python -B -m unittest discover -s tool/app_replay -p 'test_*.py' -v
+```
+
+The runner accepts `--captures` and `--jdk`. It rebuilds the recovery
+comparison in a temporary directory and checks all four of its CSV hashes.
+It then reruns the ordinary worker with `-Dbagdar.poseAcrossGaps=true` and
+passes the new requests through the unchanged trajectory and recovery
+layers. The property is off by default, so the other runners in this folder
+keep their outputs. Outputs are local under `output/late-warnings/`.
+
+- `schedules.csv` pairs every recording, mode and phase. `before` is the
+  recovery result and `after` adds the pose history. `faulted` marks a
+  schedule with at least one invalid or stale ordinary tick.
+- `late.csv` lists every first in-range warning below 1.5 m in the recovery
+  result, with its cause, the clean run's first warning frame and the first
+  admitted tick after it. The cause is assigned after both policies finish.
+- `changes.csv` holds the changed pairs. `events.csv` is the new cue trace,
+  in the recovery format.
+- `summary.json` records counts and hashes. `label_partner_faults` counts
+  ordinary warnings that used a LiDAR-derived label after a removed tick.
+
+### Support labels rebuilt for each fault schedule
+
+The [fault-label report](../../docs/research-fault-labels-2026-12-19.md)
+replaces the shared Stage 2 and Stage 3 labels with labels rebuilt from the
+depth each schedule admitted. Keep the same inputs and environment, plus the
+Dart SDK. Run at the repository root.
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+python -B tool/app_replay/replay_fault_labels.py
+if ($LASTEXITCODE -ne 0) { throw 'Fault-label replay failed' }
+python -B -m unittest discover -s tool/app_replay -p 'test_*.py' -v
+```
+
+The runner accepts `--captures` and `--jdk`. It first rebuilds and checks
+the recovery comparison, as the late-warning runner does. `fault_gates.dart`
+then reruns both Stage 2 LiDAR gates on every schedule.
+`fault_labels.py` rebuilds the Stage 3 heading, the chair localization and
+the post-turn estimate, and `turn_pairs.dart` applies ChairPair. A skipped
+tick reaches no gate or estimator. An invalid or expired tick is observed as
+unavailable. Camera labels are kept. On the clean schedule the runner
+requires an exact match with the Stage 2 decision log, the Stage 3 features
+and all 378 shared labels.
+
+The new labels go into `<capture>.fault.plan`, one column per schedule. The
+ordinary worker reads that file only with `-Dbagdar.faultLabels=true`,
+which is off by default. The runner replays the worker with the rebuilt
+labels, with and without `-Dbagdar.poseAcrossGaps=true`, through the
+unchanged trajectory and recovery layers. Outputs are local under
+`output/fault-labels/`.
+
+- `labels.csv` lists every tick whose label changed, with its cost.
+- `shared_vs_rebuilt.csv` pairs every recording, mode and phase. `before`
+  is the recovery result on shared labels and `after` uses rebuilt labels.
+  A schedule whose observed labels did not change must keep its ordinary cues.
+- `pose_on_rebuilt.csv` adds the pose history on rebuilt labels.
+- `late.csv` lists first in-range warnings below 1.5 m on rebuilt labels,
+  with the cause rules of the late-warning runner.
+- `events.csv` and `pose_events.csv` are the two new cue traces.
+- `summary.json` records label counts, both comparisons and hashes.
+
+### Movement history during depth failures
+
+The [motion comparison](../../docs/research-motion-history-2026-12-19.md)
+uses the same inputs and tools as the fault-label replay. Run from the
+repository root.
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+python -B tool/app_replay/replay_motion_history.py
+if ($LASTEXITCODE -ne 0) { throw 'Motion replay failed' }
+python -B -m unittest discover -s tool/app_replay -p 'test_*.py' -v
+```
+
+The runner accepts `--captures` and `--jdk`. It checks the hash of the
+rebuilt-label worker output and the full reference cue trace before
+comparing 41 recordings under the 47 schedules in `stress_depth.PRIMARY`.
+The extra pose updates are opt-in and supply no depth measurements.
+The other replay commands retain their previous defaults.
+
+Local results go to `output/motion-history/`. Both comparisons use the
+rebuilt-label reference in the `before` columns. Positive `gain_us` means
+an earlier first in-range warning, or an earlier first warning for the
+railing. A blank means at least one side lacks a comparable time.
+
+- `schedules.csv` tests the Stage 3 and post-turn heading changes.
+  `changes.csv` keeps pairs with changed requests or final cues.
+- `combined.csv` also enables the existing forward trial's
+  `-Dbagdar.poseAcrossGaps=true` option.
+- `supplement.csv` keeps all original support and lets new labels
+  start an episode only. `supplement_forward.csv` also enables the
+  forward trial. Their traces are `supplement_events.csv` and
+  `supplement_forward_events.csv`. Both use `supplement_labels.csv`.
+- `labels.csv` lists the changes in obstacle support by frame.
+  `reference.csv`, `events.csv` and `combined_events.csv` contain the
+  respective cue traces. Read `after` for each trace's final output.
+- `summary.json` records totals, source identities and output hashes.
+
+### First warnings after depth failures
+
+The [16-case investigation](../../docs/research-first-support-2026-12-19.md)
+uses the same inputs as the movement comparison above. The second command
+requires the first command's outputs and the pinned cadence measurements.
+Both are development experiments. Neither enables phone feedback.
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+python -B tool/app_replay/replay_first_support.py
+if ($LASTEXITCODE -ne 0) { throw 'First warning replay failed' }
+python -B tool/app_replay/replay_gap_recheck.py
+if ($LASTEXITCODE -ne 0) { throw 'Extra depth check failed' }
+```
+
+- `output/first-support/` contains the reconstructed motion reference,
+  ordinary replay comparisons (`chair.csv`, `broad.csv`, `schedules.csv`),
+  the corresponding event streams, supplemental labels in `support.csv`,
+  and the 16 original cases in `late.csv` with their `frames.csv` audit.
+- `output/gap-recheck/` contains a separate timing simulation over the
+  ordinary result. See `schedules.csv` for the restricted recheck,
+  `changes.csv` for its changed cues, and `unrestricted.csv` for the
+  rejected version without a pre-gap match.
+- In that second directory, `comparison.csv` links all three stages and
+  `late.csv` selects the 16 original cases. Positive `gain_us` means a
+  request moved earlier relative to the motion reference. Positive
+  `margin_us` means the simulated final request precedes the interpolated
+  first inward crossing of 1.5 m. Missing comparisons are blank.
+  Each directory's `summary.json` includes scores and result hashes.
+
 ## Tests
 
 ```powershell

@@ -17,7 +17,10 @@ import 'package:bagdar/utils/depth_hazard.dart';
 import 'app_replay.dart';
 import 'lidar_gate.dart';
 
-const root = 'output/app-lidar';
+const root = String.fromEnvironment(
+  'BAGDAR_LIDAR_ROOT',
+  defaultValue: 'output/app-lidar',
+);
 const control = 'output/app-replay/replay.jsonl';
 const manifest = 'tool/app_replay/walks.json';
 const samples = '$root/samples.json';
