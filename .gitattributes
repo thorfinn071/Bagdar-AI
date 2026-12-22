@@ -120,3 +120,6 @@
 /test/volume_authority_runtime_test.dart -text
 /tool/model_benchmark/depth_candidate_common.py -text
 /tool/model_benchmark/run_depth_anything_bakeoff.py -text
+
+# Hashed in tool/arkitscenes/frozen_floor.json before the final check.
+/tool/arkitscenes/recordings.json -text

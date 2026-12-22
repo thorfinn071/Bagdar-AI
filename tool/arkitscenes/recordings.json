@@ -1,0 +1,127 @@
+{
+ "description": "ARKitScenes recordings fixed before opening any of them. Never move a recording from holdout to dev without recording it in the report.",
+ "seed": "bagdar-arkitscenes-2026-12-22",
+ "metadata_sha256": "ff4b3d3203525bdf12ebbb3fcaea0b9cf0bda5d584a48d42f21a096135c26621",
+ "recordings": [
+  {
+   "video_id": "41048262",
+   "visit_id": 381650,
+   "fold": "Training",
+   "split": "dev"
+  },
+  {
+   "video_id": "42444711",
+   "visit_id": 421010,
+   "fold": "Training",
+   "split": "dev"
+  },
+  {
+   "video_id": "47430820",
+   "visit_id": 469632,
+   "fold": "Training",
+   "split": "dev"
+  },
+  {
+   "video_id": "47430103",
+   "visit_id": 470867,
+   "fold": "Training",
+   "split": "dev"
+  },
+  {
+   "video_id": "47331495",
+   "visit_id": 470493,
+   "fold": "Training",
+   "split": "dev"
+  },
+  {
+   "video_id": "44358378",
+   "visit_id": 442394,
+   "fold": "Training",
+   "split": "dev"
+  },
+  {
+   "video_id": "45260947",
+   "visit_id": 466176,
+   "fold": "Training",
+   "split": "dev"
+  },
+  {
+   "video_id": "48458690",
+   "visit_id": 484568,
+   "fold": "Training",
+   "split": "dev"
+  },
+  {
+   "video_id": "42897455",
+   "visit_id": 422862,
+   "fold": "Training",
+   "split": "dev"
+  },
+  {
+   "video_id": "42445100",
+   "visit_id": 422200,
+   "fold": "Training",
+   "split": "dev"
+  },
+  {
+   "video_id": "42899624",
+   "visit_id": 435357,
+   "fold": "Training",
+   "split": "dev"
+  },
+  {
+   "video_id": "42445796",
+   "visit_id": 422195,
+   "fold": "Training",
+   "split": "dev"
+  },
+  {
+   "video_id": "44796598",
+   "visit_id": 466159,
+   "fold": "Training",
+   "split": "holdout"
+  },
+  {
+   "video_id": "47204506",
+   "visit_id": 471663,
+   "fold": "Training",
+   "split": "holdout"
+  },
+  {
+   "video_id": "44796473",
+   "visit_id": 466111,
+   "fold": "Training",
+   "split": "holdout"
+  },
+  {
+   "video_id": "47331279",
+   "visit_id": 468282,
+   "fold": "Training",
+   "split": "holdout"
+  },
+  {
+   "video_id": "47429671",
+   "visit_id": 470327,
+   "fold": "Training",
+   "split": "holdout"
+  },
+  {
+   "video_id": "48458650",
+   "visit_id": 484543,
+   "fold": "Validation",
+   "split": "holdout"
+  },
+  {
+   "video_id": "47670293",
+   "visit_id": 482873,
+   "fold": "Training",
+   "split": "holdout"
+  },
+  {
+   "video_id": "48458582",
+   "visit_id": 484445,
+   "fold": "Training",
+   "split": "holdout"
+  }
+ ]
+}

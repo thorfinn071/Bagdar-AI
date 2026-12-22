@@ -6,6 +6,13 @@ A passing replay or emulator run does not establish physical-device readiness.
 
 ## Current entry points
 
+- [Investigating the 16 late warnings after depth failures, 2026-12-19](research-first-support-2026-12-19.md)
+- [Movement history during simulated depth failures, 2026-12-19](research-motion-history-2026-12-19.md)
+- [Support labels rebuilt for each simulated failure, 2026-12-19](research-fault-labels-2026-12-19.md)
+- [Session recap: project review and offline obstacle-warning research, 2026-12-19](bagdar-session-recap-2026-12-19.md)
+- [The remaining late warnings during simulated failures, 2026-12-19](research-late-warnings-2026-12-19.md)
+- [Box and railing warnings during simulated failures, 2026-12-19](research-warning-recovery-2026-12-19.md)
+- [Trajectory warnings with an off-axis phone, 2026-12-19](research-trajectory-warnings-2026-12-19.md)
 - [Phone test for shorter warnings in English, Russian and Kazakh, 2026-12-19](physical-short-warning-2026-12-19.md)
 - [Short warnings for consecutive obstacles, 2026-12-19](research-short-warning-2026-12-19.md)
 - [Speech for a second obstacle, 2026-12-18](research-tracked-speech-2026-12-18.md)
@@ -155,6 +162,8 @@ records what was actually measured.
 
 ### Perception, scene experiments and replay evidence
 
+- [A better floor finder for the LiDAR obstacle rule, 2026-12-22](research-floor-finder-2026-12-22.md)
+- [The LiDAR obstacle rule in 12 unseen homes (ARKitScenes), 2026-12-22](research-arkitscenes-2026-12-22.md)
 - [Phone test for shorter warnings in English, Russian and Kazakh, 2026-12-19](physical-short-warning-2026-12-19.md)
 - [Short warnings for consecutive obstacles, 2026-12-19](research-short-warning-2026-12-19.md)
 - [Speech for a second obstacle, 2026-12-18](research-tracked-speech-2026-12-18.md)

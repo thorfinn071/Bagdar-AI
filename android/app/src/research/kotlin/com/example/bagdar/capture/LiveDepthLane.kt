@@ -18,6 +18,9 @@ internal data class LaneObservation(
     val lowObstacle: LowObstacleEvidence? = null,
 )
 
+/** Floor height chosen outside the lane. A height that is not [seenNow] can only support positive returns. */
+internal data class FloorEstimate(val belowCameraM: Float, val seenNow: Boolean)
+
 /** Development geometry. Positive returns describe visible surfaces in a fixed test lane. */
 internal object LiveDepthLane {
     private const val HALF_WIDTH = 0.40f
@@ -59,6 +62,8 @@ internal object LiveDepthLane {
         // Only the offline approach-speed comparison requests a longer lane.
         farM: Float = FAR,
         trace: LowFootprintTrace? = null,
+        // Replay of LiveFloorFinder only. Null keeps the estimate below.
+        chosenFloor: FloorEstimate? = null,
     ): LaneObservation {
         trace?.clear()
         require(farM in FAR..2.50f)
@@ -119,8 +124,9 @@ internal object LiveDepthLane {
                 }
             }
         }
-        val directFloor = estimateFloor(floorCandidates, floorCount)
-        val floor = directFloor ?: floorReferenceM?.takeIf {
+        val directFloor = if (chosenFloor == null) estimateFloor(floorCandidates, floorCount)
+            else chosenFloor.belowCameraM.takeIf { chosenFloor.seenNow }
+        val floor = directFloor ?: chosenFloor?.belowCameraM ?: floorReferenceM?.takeIf {
             nearReference != null && confirmsReference(width, height, nearReference, depthMm, lateral, vertical, forward)
         } ?: return unavailable("floor_unresolved")
         val usedReference = directFloor == null
